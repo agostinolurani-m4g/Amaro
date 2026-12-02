@@ -23,3 +23,8 @@ services:
         value: "1"
       - key: M4G_ADMIN_PASSWORD
         generateValue: true
+      # Gestionale AI-native: impostare a mano nel dashboard Render
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: AI_MODEL
+        value: claude-opus-5-5

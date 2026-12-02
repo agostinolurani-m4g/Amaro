@@ -1,0 +1,41 @@
+{% extends "gestionale/base.html" %}
+{% block title %}Libro soci{% endblock %}
+{% block heading %}Libro soci{% endblock %}
+{% block actions %}<a class="g-btn" href="/gestionale/soci.csv?q={{ q|urlencode }}&stato={{ stato }}&certificato={{ certificato }}">⤓ Esporta CSV</a>{% endblock %}
+{% block content %}
+<form class="g-filters" method="get">
+  <input type="search" name="q" value="{{ q }}" placeholder="Nome, email, codice fiscale" aria-label="Cerca" />
+  <select name="stato" aria-label="Stato">
+    <option value="">Tutti</option>
+    <option value="tesserati" {% if stato == 'tesserati' %}selected{% endif %}>Tesserati</option>
+    <option value="da_tesserare" {% if stato == 'da_tesserare' %}selected{% endif %}>Da tesserare</option>
+  </select>
+  <select name="certificato" aria-label="Certificato">
+    <option value="">Qualsiasi certificato</option>
+    {% for k, v in cert_labels.items() %}<option value="{{ k }}" {% if certificato == k %}selected{% endif %}>{{ v }}</option>{% endfor %}
+  </select>
+  <button class="g-btn" type="submit">Filtra</button>
+</form>
+<p class="g-muted small">{{ rows|length }} risultati · scheda completa e documenti nel <a href="/admin/member/list">pannello dati</a>.</p>
+<div class="g-table-wrap">
+<table class="g-table">
+  <thead><tr><th>Nome</th><th>Disciplina</th><th>Stato</th><th>Certificato</th><th>Contatti</th><th></th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td><strong>{{ r.nome }}</strong><br /><small class="g-muted">{{ r.codice_fiscale }}</small></td>
+      <td>{{ r.disciplina }}</td>
+      <td>{% if r.tesserato %}<span class="g-pill g-pill--green">Tesserato</span>{% else %}<span class="g-pill g-pill--grey">Da tesserare</span>{% endif %}
+        {% if r.pagamento != 'paid' %}<br /><small class="g-muted">pagamento: {{ r.pagamento }}</small>{% endif %}</td>
+      <td><span class="g-pill {{ {'valido':'g-pill--green','in_scadenza':'g-pill--amber','scaduto':'g-pill--red','mancante':'g-pill--grey'}[r.certificato_stato] }}">{{ cert_labels[r.certificato_stato] }}</span>
+        {% if r.certificato_scadenza %}<br /><small class="g-muted">{{ r.certificato_scadenza }}</small>{% endif %}</td>
+      <td><a href="mailto:{{ r.email }}">{{ r.email }}</a>{% if r.telefono %}<br /><small>{{ r.telefono }}</small>{% endif %}</td>
+      <td><a href="/admin/member/details/{{ r.id }}">Scheda</a></td>
+    </tr>
+  {% else %}
+    <tr><td colspan="6" class="g-muted">Nessun socio trovato.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

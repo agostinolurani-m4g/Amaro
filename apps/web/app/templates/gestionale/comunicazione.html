@@ -1,0 +1,48 @@
+{% extends "gestionale/base.html" %}
+{% block title %}{{ c.title }}{% endblock %}
+{% block heading %}{{ kinds.get(c.kind, [c.kind])[0] }}{% endblock %}
+{% block actions %}<a class="g-btn" href="/gestionale/comunicazioni">← Archivio</a>{% endblock %}
+{% block content %}
+<div class="g-grid g-grid--2 g-grid--wide-left">
+  <section class="g-card">
+    <form method="post" action="/gestionale/comunicazioni/{{ c.id }}" class="g-form">
+      <label>Titolo<input name="titolo" value="{{ c.title }}" required /></label>
+      <label>Testo{% if c.ai_generated %} <small class="g-muted">(bozza generata con AI: rileggi prima di usarla)</small>{% endif %}
+        <textarea name="testo" rows="22" class="g-mono" data-copy-source>{{ c.body }}</textarea>
+      </label>
+      <div class="g-inline">
+        <button class="g-btn g-btn--primary" type="submit">Salva</button>
+        <button class="g-btn" type="button" data-copy>Copia testo</button>
+      </div>
+    </form>
+    {% if c.brief %}<details class="g-muted"><summary>Indicazioni originali</summary><p>{{ c.brief }}</p></details>{% endif %}
+  </section>
+  <div class="g-stack">
+    <section class="g-card">
+      <h2>Invia via email</h2>
+      {% if c.sent_at %}
+        <p class="g-flash g-flash--ok">Inviata il {{ c.sent_at.strftime('%d/%m/%Y %H:%M') }} a {{ c.sent_count }} destinatari.</p>
+      {% endif %}
+      {% if not smtp %}
+        <p class="g-muted small">SMTP non configurato (<code>SMTP_HOST</code>, <code>SMTP_FROM</code>…): copia il testo e invialo dal tuo client.</p>
+      {% else %}
+      <form method="post" action="/gestionale/comunicazioni/{{ c.id }}/invia" class="g-form">
+        <label>Destinatari
+          <select name="destinatari">
+            {% for key, (label, n) in audiences.items() %}<option value="{{ key }}" {% if c.audience == key %}selected{% endif %}>{{ label }} ({{ n }})</option>{% endfor %}
+          </select>
+        </label>
+        <p class="g-muted small">Se la prima riga è <code>Oggetto: …</code> diventa l'oggetto dell'email. Salva prima di inviare.</p>
+        <label>Scrivi <strong>INVIA</strong> per confermare<input name="conferma" autocomplete="off" required pattern="INVIA" /></label>
+        <button class="g-btn g-btn--primary" type="submit">Invia</button>
+      </form>
+      {% endif %}
+    </section>
+    <section class="g-card">
+      <form method="post" action="/gestionale/comunicazioni/{{ c.id }}/elimina" onsubmit="return confirm('Eliminare questa comunicazione?')">
+        <button class="g-btn g-btn--danger" type="submit">Elimina</button>
+      </form>
+    </section>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,34 @@
+{% extends "gestionale/base.html" %}
+{% block title %}Certificati medici{% endblock %}
+{% block heading %}Scadenzario certificati medici{% endblock %}
+{% block actions %}
+<form method="post" action="/gestionale/certificati/promemoria"><button class="g-btn g-btn--primary" type="submit">✉ Prepara promemoria{% if ai_enabled %} con AI{% endif %}</button></form>
+{% endblock %}
+{% block content %}
+<form class="g-filters" method="get">
+  <label>Orizzonte
+    <select name="giorni" onchange="this.form.submit()">
+      {% for g in [30, 60, 90, 180] %}<option value="{{ g }}" {% if giorni == g %}selected{% endif %}>{{ g }} giorni</option>{% endfor %}
+    </select>
+  </label>
+</form>
+<p class="g-muted small">Tesserati con certificato scaduto o in scadenza entro {{ giorni }} giorni. Senza certificato valido il socio non può svolgere attività sportiva (D.M. 24/04/2013 e normativa regionale).</p>
+<div class="g-table-wrap">
+<table class="g-table">
+  <thead><tr><th>Socio</th><th>Disciplina</th><th>Scadenza</th><th>Stato</th><th>Contatti</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td><strong>{{ r.nome }}</strong></td>
+      <td>{{ r.disciplina }}</td>
+      <td>{{ r.certificato_scadenza }}</td>
+      <td>{% if r.giorni < 0 %}<span class="g-pill g-pill--red">scaduto da {{ -r.giorni }} gg</span>{% else %}<span class="g-pill g-pill--amber">tra {{ r.giorni }} gg</span>{% endif %}</td>
+      <td><a href="mailto:{{ r.email }}">{{ r.email }}</a>{% if r.telefono %} · <a href="https://wa.me/{{ r.telefono|replace(' ', '')|replace('+', '') }}" rel="noopener" target="_blank">WhatsApp</a>{% endif %}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="5" class="g-muted">Nessun certificato in scadenza. 💪</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

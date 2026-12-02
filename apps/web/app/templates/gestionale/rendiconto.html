@@ -1,0 +1,33 @@
+{% extends "gestionale/base.html" %}
+{% block title %}Rendiconto {{ year }}{% endblock %}
+{% block heading %}Rendiconto per cassa {{ year }}{% endblock %}
+{% block actions %}<button class="g-btn" type="button" onclick="window.print()">⎙ Stampa</button>{% endblock %}
+{% block content %}
+<section class="g-card g-print">
+  <header class="g-print__head">
+    <h2>{{ org.nome }}</h2>
+    <p class="g-muted">{% if org.codice_fiscale %}C.F. {{ org.codice_fiscale }} · {% endif %}{{ org.sede }} · Rendiconto per cassa dal 01/01/{{ year }} al 31/12/{{ year }}</p>
+  </header>
+  <table class="g-table">
+    <thead><tr><th>Sezione</th><th class="g-num">Entrate</th><th class="g-num">Uscite</th><th class="g-num">Avanzo/disavanzo</th></tr></thead>
+    <tbody>
+      {% for s in summary.sezioni %}
+      <tr><td>{{ s.label }}</td><td class="g-num">{{ eur(s.entrate) }}</td><td class="g-num">{{ eur(s.uscite) }}</td><td class="g-num">{{ eur(s.entrate - s.uscite) }}</td></tr>
+      {% endfor %}
+    </tbody>
+    <tfoot><tr><th>Totale</th><th class="g-num">{{ eur(summary.entrate_cents) }}</th><th class="g-num">{{ eur(summary.uscite_cents) }}</th><th class="g-num">{{ eur(summary.saldo_cents) }}</th></tr></tfoot>
+  </table>
+
+  <h3>Dettaglio per categoria</h3>
+  <table class="g-table">
+    <thead><tr><th>Categoria</th><th>Tipo</th><th>Sez.</th><th class="g-num">Importo</th></tr></thead>
+    <tbody>
+      {% for c in summary.categorie %}
+      <tr><td>{{ c.label }}</td><td>{{ c.kind }}</td><td>{{ c.section }}</td><td class="g-num">{{ eur(c.cents) }}</td></tr>
+      {% else %}<tr><td colspan="4" class="g-muted">Nessun movimento.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% if summary.da_categorizzare %}<p class="g-flash g-flash--warn">{{ summary.da_categorizzare }} movimenti senza categoria sono conteggiati in "Supporto generale".</p>{% endif %}
+  <p class="g-muted small">Schema ispirato al Mod. D (rendiconto per cassa) del D.M. 5/3/2020. Le entrate commerciali (sponsor, bar, merch) vanno monitorate per i limiti del regime fiscale scelto: verifica con il commercialista prima dell'approvazione in assemblea.</p>
+</section>
+{% endblock %}

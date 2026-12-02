@@ -1,17 +1,66 @@
 {% extends "base.html" %}
 
 {% block title %}Associazione · {{ settings.app_name }}{% endblock %}
+{% block description %}Chi siamo: Amaro Sport e Cultura è un'associazione sportiva dilettantistica di Milano nata da amici con la passione per la bici e la montagna.{% endblock %}
 
 {% block content %}
-  <section class="section">
-    <article class="card card--spacious prose">
-      <h1>Associazione</h1>
-      <p>
+  {% set photo = site_media.M4G_2025_IMAGES[4] %}
+  <header class="page-header">
+    <p class="eyebrow">Chi siamo</p>
+    <h1>Associazione</h1>
+  </header>
+
+  <section class="section intro-split">
+    <div class="prose">
+      <p class="page-header__lead">
         Amaro nasce da un gruppo di amici con la passione per la bici e per la montagna.
         Il nostro statuto ha al centro le persone e la collettività.
       </p>
+      <p>
+        Organizziamo uscite in bici e di corsa, partecipiamo a granfondo e gare, e portiamo lo sport fuori
+        dal solo risultato: momenti conviviali, iniziative culturali e progetti solidali come
+        <a class="link" href="/m4g">Move for Gaza</a>.
+      </p>
+      <div class="hero__actions">
+        <a class="btn btn-primary" href="/tesseramento">Tesserati</a>
+        <a class="btn btn-secondary" href="mailto:{{ site_media.CONTACT_EMAIL }}">Scrivici</a>
+      </div>
+    </div>
+    <figure class="intro-split__media">
+      <img
+        src="{{ url_for('static', path=photo.src) }}"
+        alt="{{ photo.alt }}"
+        width="{{ photo.width }}"
+        height="{{ photo.height }}"
+        loading="lazy"
+        decoding="async"
+      />
+    </figure>
+  </section>
 
-      <h2>Statuto</h2>
+  <section class="section" aria-labelledby="valori-title">
+    <header class="section__header">
+      <h2 id="valori-title">In cosa crediamo</h2>
+    </header>
+    <div class="feature-grid">
+      <article class="feature-card">
+        <h3>Sport per tutti</h3>
+        <p>Lo sport è un diritto: benessere, crescita personale, inclusione e valorizzazione delle diversità.</p>
+      </article>
+      <article class="feature-card">
+        <h3>In bici e dopo la bici</h3>
+        <p>Amicizia, solidarietà e convivialità tra soci e con le altre realtà associative.</p>
+      </article>
+      <article class="feature-card">
+        <h3>Natura e città</h3>
+        <p>Rispetto dei luoghi in cui pedaliamo e la bicicletta come mezzo di trasporto sicuro e condiviso.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="statuto-title">
+    <article class="card card--spacious prose">
+      <h2 id="statuto-title">Statuto</h2>
       <p>
         L'Associazione è costituita per il perseguimento, senza scopo di lucro, di finalità civiche,
         solidaristiche e di utilità sociale.

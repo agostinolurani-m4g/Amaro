@@ -1,0 +1,112 @@
+{% extends "gestionale/base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block heading %}Buongiorno 👋{% endblock %}
+{% block content %}
+{% set r = d.rendiconto %}
+<section class="g-kpis" aria-label="Indicatori">
+  <a class="g-kpi" href="/gestionale/soci?stato=tesserati"><span>Soci attivi</span><strong>{{ d.soci_attivi }}</strong><small>+{{ d.soci_nuovi_anno }} nel {{ d.oggi.year }}</small></a>
+  <a class="g-kpi{% if d.certificati_scaduti %} g-kpi--alert{% endif %}" href="/gestionale/certificati"><span>Certificati da rinnovare</span><strong>{{ d.certificati|length }}</strong><small>{{ d.certificati_scaduti }} già scaduti</small></a>
+  <a class="g-kpi" href="/gestionale/prima-nota"><span>Saldo {{ r.year }}</span><strong>{{ eur(r.saldo_cents) }}</strong><small>entrate {{ eur(r.entrate_cents) }}</small></a>
+  <a class="g-kpi{% if d.pagamenti_online_da_registrare %} g-kpi--warn{% endif %}" href="/gestionale/prima-nota"><span>Pagamenti online da registrare</span><strong>{{ d.pagamenti_online_da_registrare }}</strong><small>{{ r.da_categorizzare }} movimenti da categorizzare</small></a>
+  <a class="g-kpi" href="/gestionale/soci?stato=da_tesserare"><span>Richieste pendenti</span><strong>{{ d.richieste_pendenti }}</strong><small>tesseramenti non completati</small></a>
+</section>
+
+<section class="g-card g-briefing" aria-labelledby="briefing-title">
+  <div class="g-card__head">
+    <h2 id="briefing-title">✦ Briefing della settimana</h2>
+    <button class="g-btn g-btn--primary" type="button" data-briefing {% if not ai_enabled %}disabled title="Configura ANTHROPIC_API_KEY"{% endif %}>Genera con l'AI</button>
+  </div>
+  <div class="g-md" data-briefing-out>
+    <p class="g-muted">L'assistente legge soci, certificati, eventi, prima nota e scadenze e ti dice cosa fare per primo.{% if not ai_enabled %} <a href="/gestionale/impostazioni">Attiva l'AI</a>.{% endif %}</p>
+  </div>
+</section>
+
+<div class="g-grid">
+  <section class="g-card">
+    <div class="g-card__head"><h2>Adempimenti in arrivo</h2><a href="/gestionale/adempimenti">Tutti →</a></div>
+    {% if d.scadenze %}
+    <ul class="g-list">
+      {% for s in d.scadenze %}
+      <li>
+        <span class="g-pill {% if s.giorni < 0 %}g-pill--red{% elif s.giorni <= 14 %}g-pill--amber{% else %}g-pill--grey{% endif %}">
+          {% if s.giorni < 0 %}scaduto da {{ -s.giorni }} gg{% elif s.giorni == 0 %}oggi{% else %}tra {{ s.giorni }} gg{% endif %}
+        </span>
+        <div><strong>{{ s.titolo }}</strong><small class="g-muted">{{ s.area }} · {{ s.scadenza }}</small></div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="g-muted">Nessuna scadenza nei prossimi 45 giorni. 🎉</p>{% endif %}
+  </section>
+
+  <section class="g-card">
+    <div class="g-card__head"><h2>Prossimi eventi</h2><a href="/admin/event/list">Gestisci →</a></div>
+    {% if d.eventi %}
+    <ul class="g-list">
+      {% for e in d.eventi %}
+      <li>
+        <span class="g-date">{{ e.data[8:10] }}<small>{{ months[e.data[5:7]|int] }}</small></span>
+        <div>
+          <strong><a href="/eventi/{{ e.slug }}">{{ e.titolo }}</a></strong>
+          <small class="g-muted">{{ e.luogo }} · {{ e.iscritti }} iscritti{% if e.capienza %}/{{ e.capienza }}{% endif %} · {{ e.pagati }} pagati{% if e.lista_attesa %} · {{ e.lista_attesa }} in attesa{% endif %}</small>
+          {% if e.capienza %}<div class="g-bar"><span style="width: {{ [100, (e.iscritti * 100 / e.capienza)|round|int]|min }}%"></span></div>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="g-muted">Nessun evento in calendario.</p>{% endif %}
+  </section>
+
+  <section class="g-card">
+    <div class="g-card__head"><h2>Certificati medici</h2><a href="/gestionale/certificati">Scadenzario →</a></div>
+    {% if d.certificati %}
+    <ul class="g-list">
+      {% for c in d.certificati[:6] %}
+      <li>
+        <span class="g-pill {% if c.giorni < 0 %}g-pill--red{% else %}g-pill--amber{% endif %}">{{ c.certificato_scadenza }}</span>
+        <div><strong>{{ c.nome }}</strong><small class="g-muted">{{ c.disciplina }}</small></div>
+      </li>
+      {% endfor %}
+    </ul>
+    <form method="post" action="/gestionale/certificati/promemoria"><button class="g-btn" type="submit">✉ Prepara promemoria</button></form>
+    {% else %}<p class="g-muted">Tutti i certificati dei tesserati sono validi per i prossimi 30 giorni.</p>{% endif %}
+  </section>
+
+  <section class="g-card">
+    <div class="g-card__head"><h2>Cassa {{ r.year }}</h2><a href="/gestionale/rendiconto?anno={{ r.year }}">Rendiconto →</a></div>
+    <div class="g-chart" role="img" aria-label="Entrate e uscite per mese">
+      {% for m in r.mesi %}
+      <div class="g-chart__col" title="{{ months[m.mese] }}: entrate {{ eur(m.entrate) }}, uscite {{ eur(m.uscite) }}">
+        <div class="g-chart__bars">
+          <span class="g-chart__in" style="height: {{ (m.entrate * 100 / max_month)|round|int }}%"></span>
+          <span class="g-chart__out" style="height: {{ (m.uscite * 100 / max_month)|round|int }}%"></span>
+        </div>
+        <small>{{ months[m.mese][:1] }}</small>
+      </div>
+      {% endfor %}
+    </div>
+    <p class="g-legend"><span class="g-dot g-dot--in"></span>Entrate {{ eur(r.entrate_cents) }} <span class="g-dot g-dot--out"></span>Uscite {{ eur(r.uscite_cents) }}</p>
+    {% if r.commerciale_entrate_cents %}<p class="g-muted small">Di cui entrate commerciali: {{ eur(r.commerciale_entrate_cents) }}</p>{% endif %}
+  </section>
+
+  {% if d.per_disciplina %}
+  <section class="g-card">
+    <div class="g-card__head"><h2>Soci per disciplina</h2></div>
+    <ul class="g-hbars">
+      {% set top = d.per_disciplina[0][1] %}
+      {% for name, n in d.per_disciplina %}
+      <li><span>{{ name }}</span><div class="g-bar"><span style="width: {{ (n * 100 / top)|round|int }}%"></span></div><strong>{{ n }}</strong></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  <section class="g-card g-card--accent">
+    <h2>Chiedi all'assistente</h2>
+    <form action="/gestionale/assistente" method="get" class="g-ask">
+      <input name="q" placeholder="Es. chi non ha ancora pagato l'iscrizione al prossimo evento?" aria-label="Domanda" />
+      <button class="g-btn g-btn--primary" type="submit">Chiedi</button>
+    </form>
+    <p class="g-muted small">{{ d.bozze }} bozze di comunicazione in attesa · <a href="/gestionale/comunicazioni">Scrivi con l'AI</a></p>
+  </section>
+</div>
+{% endblock %}

@@ -51,6 +51,13 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .acsi import send_member_documents_for_manual_review
 from .admin import setup_admin
+from .gestionale import (
+    NotAuthenticated as GestionaleNotAuthenticated,
+    ensure_gestionale_schema,
+    not_authenticated_handler as gestionale_not_authenticated_handler,
+    router as gestionale_router,
+    seed_standard_deadlines,
+)
 from .m4g_common import (
     apply_m4g_payment_by_reference,
     ensure_bar_order_schema,
@@ -84,6 +91,7 @@ from .ocr import (
     validate_upload_file,
 )
 from .seed import seed_sample_data
+from . import site_media
 from .wattlab_auth import router as wattlab_router
 from .wattlab_companion import companion_login_url, router as wattlab_companion_router
 from .wattlab_strava import router as wattlab_strava_router
@@ -408,6 +416,7 @@ if (lupo_dir / "index.html").is_file():
     app.mount("/lupo", StaticFiles(directory=lupo_dir, html=True), name="lupo")
 templates = Jinja2Templates(directory=templates_dir)
 templates.env.globals["current_year"] = datetime.utcnow().year
+templates.env.globals["site_media"] = site_media
 logger = logging.getLogger(__name__)
 app.add_middleware(SessionMiddleware, secret_key=settings.session_secret, session_cookie="amaro_session")
 app.include_router(wattlab_router)
@@ -417,6 +426,8 @@ app.include_router(wattlab_sync_router)
 app.include_router(m4g_access_router)
 app.include_router(m4g_admin_router)
 app.include_router(m4g_router)
+app.include_router(gestionale_router)
+app.add_exception_handler(GestionaleNotAuthenticated, gestionale_not_authenticated_handler)
 setup_admin(app)
 
 
@@ -579,9 +590,13 @@ def on_startup() -> None:
     ensure_membership_payment_schema()
     ensure_bar_order_schema()
     ensure_m4g_registration_schema()
+    ensure_gestionale_schema()
     session = SessionLocal()
     try:
         seed_sample_data(session)
+        # Adempimenti standard: solo quelli futuri (anno corrente + prossimo).
+        seed_standard_deadlines(session, date.today().year, from_date=date.today())
+        seed_standard_deadlines(session, date.today().year + 1)
     finally:
         session.close()
 
@@ -1797,6 +1812,76 @@ def _apply_reference_payment(
     }
 
 
+def _home_event_cards(session: Session, limit: int = 3) -> tuple[list[dict[str, object]], bool]:
+    """Card eventi per la home: prossimi (in evidenza prima), altrimenti i più recenti.
+
+    Ritorna (cards, sono_prossimi).
+    """
+    today = date.today()
+    events = (
+        session.query(Event)
+        .filter(Event.date >= today)
+        .order_by(Event.is_featured.desc(), Event.date.asc())
+        .limit(limit)
+        .all()
+    )
+    upcoming = bool(events)
+    if upcoming:
+        events.sort(key=lambda e: e.date)
+    else:
+        events = (
+            session.query(Event)
+            .filter(Event.date.isnot(None), Event.date < today)
+            .order_by(Event.date.desc())
+            .limit(limit)
+            .all()
+        )
+    fallbacks = site_media.EVENT_FALLBACK_IMAGES
+    cards: list[dict[str, object]] = []
+    for index, event in enumerate(events):
+        cover = (event.cover_image_url or "").strip()
+        fallback = fallbacks[(event.id or index) % len(fallbacks)]
+        cards.append(
+            {
+                "title": event.title,
+                "slug": event.slug,
+                "day": f"{event.date.day:02d}" if event.date else "",
+                "month_short": _month_label(event.date.month)[:3] if event.date else "",
+                "date_label": (
+                    f"{event.date.day} {_month_label(event.date.month)} {event.date.year}"
+                    if event.date
+                    else ""
+                ),
+                "date_iso": event.date.isoformat() if event.date else "",
+                "location": event.location,
+                "activity": event.activity,
+                "teaser": event.teaser or event.summary,
+                "cover_url": cover or None,
+                "fallback": fallback,
+                "is_featured": bool(event.is_featured),
+            }
+        )
+    return cards, upcoming
+
+
+def _home_stats(session: Session) -> list[dict[str, object]]:
+    """Striscia «numeri» della home: valori dal DB, le voci a zero vengono nascoste."""
+    year = date.today().year
+    members = session.query(Member).filter(Member.payment_status == "paid").count()
+    events_year = (
+        session.query(Event)
+        .filter(Event.date >= date(year, 1, 1), Event.date <= date(year, 12, 31))
+        .count()
+    )
+    stats: list[dict[str, object]] = [
+        {"value": members, "label": "soci tesserati"},
+        {"value": events_year, "label": f"eventi in calendario nel {year}"},
+        {"value": 3, "label": "anime: bici, corsa e cultura"},
+        {"value": 2, "label": "edizioni di Move for Gaza"},
+    ]
+    return [item for item in stats if item["value"]]
+
+
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request, session: Session = Depends(get_session)) -> HTMLResponse:
     merch_preview: list[MerchItem] = []
@@ -1804,11 +1889,15 @@ def home(request: Request, session: Session = Depends(get_session)) -> HTMLRespo
         merch_preview = session.query(MerchItem).order_by(MerchItem.id).limit(3).all()
     calendar_view = _build_month_view(session)
     featured_events = _build_featured_events(session)
+    event_cards, events_upcoming = _home_event_cards(session)
     return templates.TemplateResponse(
         "home.html",
         {
             "request": request,
             "featured_events": featured_events,
+            "event_cards": event_cards,
+            "events_upcoming": events_upcoming,
+            "home_stats": _home_stats(session),
             "calendar_view": calendar_view,
             "weekday_labels": WEEKDAY_LABELS,
             "merch_preview": merch_preview,
@@ -2532,6 +2621,33 @@ def association(request: Request) -> HTMLResponse:
         "associazione.html",
         {
             "request": request,
+            "settings": settings,
+        },
+    )
+
+
+@app.get("/galleria", response_class=HTMLResponse)
+def gallery(request: Request) -> HTMLResponse:
+    drive_albums: list[dict[str, object]] = []
+    for collection in DRIVE_COLLECTIONS:
+        if not collection.get("folder_id") or not settings.google_drive_api_key:
+            continue
+        drive_albums.append(
+            {
+                "title": collection["title"],
+                "description": collection.get("description") or "",
+                "images": fetch_drive_images(
+                    collection["folder_id"], settings.google_drive_api_key
+                ),
+            }
+        )
+    has_drive_photos = any(album["images"] for album in drive_albums)
+    return templates.TemplateResponse(
+        "gallery.html",
+        {
+            "request": request,
+            "drive_albums": drive_albums if has_drive_photos else [],
+            "local_albums": site_media.LOCAL_ALBUMS,
             "settings": settings,
         },
     )

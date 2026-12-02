@@ -59,6 +59,9 @@ class Settings(BaseSettings):
     companion_url: str = Field('https://companion.amarobici.it', env='COMPANION_URL')
     strava_client_id: str | None = Field(None, env='STRAVA_CLIENT_ID')
     strava_client_secret: str | None = Field(None, env='STRAVA_CLIENT_SECRET')
+    # Gestionale AI-native (/gestionale): chiave Claude API e modello.
+    anthropic_api_key: str | None = Field(None, env='ANTHROPIC_API_KEY')
+    ai_model: str = Field('claude-opus-5-5', env='AI_MODEL')
 
     class Config:
         env_file = '.env'

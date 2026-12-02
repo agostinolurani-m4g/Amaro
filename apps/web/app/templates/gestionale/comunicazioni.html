@@ -1,0 +1,40 @@
+{% extends "gestionale/base.html" %}
+{% block title %}Comunicazioni{% endblock %}
+{% block heading %}Comunicazioni{% endblock %}
+{% block content %}
+<div class="g-grid g-grid--2">
+  <section class="g-card g-card--accent">
+    <h2>✦ Scrivi con l'AI</h2>
+    <form method="post" action="/gestionale/comunicazioni/genera" class="g-form" data-writing-form>
+      <label>Cosa vuoi scrivere?
+        <select name="tipo" required data-writing-kind>
+          {% for k, v in kinds.items() %}<option value="{{ k }}" data-placeholder="{{ v[2] }}" {% if selected == k %}selected{% endif %}>{{ v[0] }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Evento collegato (facoltativo)
+        <select name="evento_id">
+          <option value="">—</option>
+          {% for e in events %}<option value="{{ e.id }}">{{ e.data }} · {{ e.titolo }}</option>{% endfor %}
+        </select>
+      </label>
+      <label>Indicazioni<textarea name="brief" rows="6" data-writing-brief placeholder="{{ (kinds.get(selected) or kinds['newsletter'])[2] }}"></textarea></label>
+      <button class="g-btn g-btn--primary" type="submit" data-busy-label="Sto scrivendo…">{% if ai_enabled %}Genera bozza{% else %}Crea bozza (senza AI){% endif %}</button>
+      <p class="g-muted small">La bozza viene salvata: potrai modificarla e, se è un'email, inviarla a un gruppo di soci. Segnaposto: <code>{{ '{{nome}}' }}</code>, <code>{{ '{{scadenza_certificato}}' }}</code>.</p>
+    </form>
+  </section>
+  <section class="g-card">
+    <h2>Archivio</h2>
+    {% if items %}
+    <ul class="g-list">
+      {% for c in items %}
+      <li>
+        <span class="g-pill {% if c.sent_at %}g-pill--green{% else %}g-pill--grey{% endif %}">{% if c.sent_at %}inviata{% else %}bozza{% endif %}</span>
+        <div><strong><a href="/gestionale/comunicazioni/{{ c.id }}">{{ c.title }}</a></strong>
+          <small class="g-muted">{{ kinds.get(c.kind, [c.kind])[0] }}{% if c.ai_generated %} · ✦ AI{% endif %}{% if c.sent_at %} · {{ c.sent_count }} destinatari{% endif %}</small></div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="g-muted">Ancora nessuna comunicazione.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

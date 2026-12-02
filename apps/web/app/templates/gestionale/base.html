@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#4b0d36" />
+  <title>{% block title %}Gestionale{% endblock %} · {{ org.nome or 'ASD' }}</title>
+  <link rel="icon" href="{{ url_for('static', path='img/logo_ap.png') }}" />
+  <link rel="stylesheet" href="{{ url_for('static', path='css/gestionale.css') }}" />
+</head>
+<body class="g-body">
+  {% set nav = [
+    ('dashboard', '/gestionale', 'Dashboard', '◧'),
+    ('assistente', '/gestionale/assistente', 'Assistente AI', '✦'),
+    ('soci', '/gestionale/soci', 'Libro soci', '☺'),
+    ('certificati', '/gestionale/certificati', 'Certificati medici', '✚'),
+    ('prima_nota', '/gestionale/prima-nota', 'Prima nota', '€'),
+    ('adempimenti', '/gestionale/adempimenti', 'Adempimenti', '◷'),
+    ('comunicazioni', '/gestionale/comunicazioni', 'Comunicazioni', '✉'),
+    ('impostazioni', '/gestionale/impostazioni', 'Impostazioni', '⚙'),
+  ] %}
+  <div class="g-shell">
+    <aside class="g-side" id="g-side">
+      <a class="g-brand" href="/gestionale">
+        <img src="{{ url_for('static', path='img/logo_ap.png') }}" alt="" width="36" height="36" />
+        <span><strong>{{ org.nome or 'Gestionale ASD' }}</strong><small>Gestionale AI-native</small></span>
+      </a>
+      <nav aria-label="Gestionale">
+        {% for key, href, label, icon in nav %}
+          <a href="{{ href }}" class="g-nav{% if section == key %} is-active{% endif %}" {% if section == key %}aria-current="page"{% endif %}>
+            <span class="g-nav__icon" aria-hidden="true">{{ icon }}</span>{{ label }}
+          </a>
+        {% endfor %}
+      </nav>
+      <div class="g-side__foot">
+        <a href="/admin" class="g-nav"><span class="g-nav__icon" aria-hidden="true">▤</span>Dati grezzi (admin)</a>
+        <a href="/" class="g-nav"><span class="g-nav__icon" aria-hidden="true">↗</span>Sito pubblico</a>
+        <form method="post" action="/gestionale/logout"><button class="g-nav g-nav--btn" type="submit"><span class="g-nav__icon" aria-hidden="true">⏻</span>Esci</button></form>
+      </div>
+    </aside>
+    <div class="g-main">
+      <header class="g-top">
+        <button class="g-burger" type="button" aria-controls="g-side" aria-expanded="false" onclick="var s=document.getElementById('g-side');var o=s.classList.toggle('is-open');this.setAttribute('aria-expanded',o)">☰<span class="sr-only">Menu</span></button>
+        <h1 class="g-title">{% block heading %}{% endblock %}</h1>
+        <div class="g-top__actions">
+          {% if ai_enabled %}<span class="g-badge g-badge--ai" title="Claude collegato">✦ AI attiva</span>
+          {% else %}<a class="g-badge g-badge--muted" href="/gestionale/impostazioni" title="Imposta ANTHROPIC_API_KEY">AI non configurata</a>{% endif %}
+          {% block actions %}{% endblock %}
+        </div>
+      </header>
+      {% if flash %}
+        <div class="g-flash g-flash--{{ flash.kind }}" role="status">{{ flash.message }}</div>
+      {% endif %}
+      <main class="g-content">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+  <script src="{{ url_for('static', path='js/gestionale.js') }}" defer></script>
+</body>
+</html>

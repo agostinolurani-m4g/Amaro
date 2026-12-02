@@ -4,25 +4,53 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#4b0d36" />
-    <title>{% block title %}{{ settings.app_name }}{% endblock %}</title>
+    <title>{% block title %}{{ settings.app_name }} · Sport e Cultura a Milano{% endblock %}</title>
+    <meta name="description" content="{% filter trim %}{% block description %}Amaro Sport e Cultura: associazione sportiva dilettantistica di Milano. Uscite in bici su strada, gravel e MTB, corsa e trail, cultura e solidarietà.{% endblock %}{% endfilter %}" />
+    {% if request %}<link rel="canonical" href="{{ request.url.replace(query='') }}" />{% endif %}
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="it_IT" />
+    <meta property="og:site_name" content="{{ settings.app_name }} Sport e Cultura" />
+    <meta property="og:title" content="{{ self.title() | trim }}" />
+    <meta property="og:description" content="{{ self.description() | trim }}" />
+    {% if request %}<meta property="og:url" content="{{ request.url.replace(query='') }}" />{% endif %}
+    <meta property="og:image" content="{% filter trim %}{% block og_image %}{{ url_for('static', path='img/site/hero-1600.webp') }}{% endblock %}{% endfilter %}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', path='img/favicon-32.png') }}" />
+    <link rel="icon" type="image/png" sizes="512x512" href="{{ url_for('static', path='img/favicon-512.png') }}" />
+    <link rel="apple-touch-icon" href="{{ url_for('static', path='img/favicon-180.png') }}" />
     <link rel="stylesheet" href="{{ url_for('static', path='css/styles.css') }}" />
+    {% block head_extra %}{% endblock %}
   </head>
   <body>
     {% set _path = request.url.path if request else '' %}
+    <a class="skip-link" href="#contenuto">Vai al contenuto</a>
     <header class="site-header">
       <div class="brand">
-        <a href="/">
+        <a href="/" aria-label="{{ settings.app_name }}: torna alla home">
           <img
             src="{{ url_for('static', path='img/logo.png') }}"
             alt="{{ settings.app_name }}"
             class="brand__logo"
+            width="378"
+            height="133"
           />
         </a>
       </div>
-      <nav class="site-nav" aria-label="Navigazione principale">
+      <button
+        class="nav-toggle"
+        type="button"
+        aria-expanded="false"
+        aria-controls="site-nav"
+        hidden
+      >
+        <span class="nav-toggle__bars" aria-hidden="true"></span>
+        <span class="nav-toggle__label">Menu</span>
+      </button>
+      <nav class="site-nav" id="site-nav" aria-label="Navigazione principale">
         <a href="/" {% if _path == '/' %}aria-current="page"{% endif %}>Home</a>
         <a href="/associazione" {% if _path.startswith('/associazione') %}aria-current="page"{% endif %}>Associazione</a>
         <a href="/calendario" {% if _path.startswith('/calendario') or _path.startswith('/eventi') %}aria-current="page"{% endif %}>Calendario</a>
+        <a href="/galleria" {% if _path.startswith('/galleria') %}aria-current="page"{% endif %}>Galleria</a>
         <a href="/tesseramento" {% if _path.startswith('/tesseramento') %}aria-current="page"{% endif %}>Tesseramento</a>
         <a
           class="nav-icon"
@@ -34,28 +62,94 @@
           <img
             src="{{ url_for('static', path='img/logo_ap.png') }}"
             alt=""
+            width="30"
+            height="30"
           />
+          <span class="nav-icon__label">Area tesserati</span>
         </a>
       </nav>
     </header>
 
-    <main class="page">
+    <main class="page{% block page_class %}{% endblock %}" id="contenuto" tabindex="-1">
       {% block content %}{% endblock %}
     </main>
 
     <footer class="site-footer">
       <div class="site-footer__inner">
-        <p>
-          <strong>{{ settings.app_name }}</strong><br />
-          <small class="muted">&copy; {{ current_year }} &middot; Tutti i diritti riservati</small>
-        </p>
-        <nav aria-label="Link utili">
-          <a href="/associazione">Associazione</a>
-          <a href="/calendario">Calendario</a>
-          <a href="/tesseramento">Tesseramento</a>
-          <a href="/area-tesserati">Area tesserati</a>
+        <div class="site-footer__brand">
+          <img
+            src="{{ url_for('static', path='img/logo.png') }}"
+            alt="{{ settings.app_name }}"
+            width="378"
+            height="133"
+            loading="lazy"
+          />
+          <p>
+            <strong>{{ settings.app_name }} Sport e Cultura</strong><br />
+            Associazione sportiva dilettantistica · {{ site_media.CITY }}
+          </p>
+        </div>
+        <div class="site-footer__col">
+          <h2>Contatti</h2>
+          <ul>
+            <li><a href="mailto:{{ site_media.CONTACT_EMAIL }}">{{ site_media.CONTACT_EMAIL }}</a></li>
+            <li>
+              <a href="{{ site_media.INSTAGRAM_PROFILE_URL }}" target="_blank" rel="noopener">
+                Instagram {{ site_media.INSTAGRAM_HANDLE }}<span class="visually-hidden"> (si apre in una nuova scheda)</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+        <nav class="site-footer__col" aria-label="Link utili">
+          <h2>Il sito</h2>
+          <ul>
+            <li><a href="/associazione">Associazione</a></li>
+            <li><a href="/calendario">Calendario</a></li>
+            <li><a href="/galleria">Galleria</a></li>
+            <li><a href="/tesseramento">Tesseramento</a></li>
+          </ul>
+        </nav>
+        <nav class="site-footer__col" aria-label="Progetti e soci">
+          <h2>Progetti</h2>
+          <ul>
+            <li><a href="/m4g">Move for Gaza</a></li>
+            <li><a href="/area-tesserati#wattlab">App Lupo Ammaro</a></li>
+            <li><a href="/area-tesserati">Area tesserati</a></li>
+          </ul>
         </nav>
       </div>
+      <div class="site-footer__legal">
+        <small>&copy; {{ current_year }} {{ settings.app_name }} Sport e Cultura &middot; Tutti i diritti riservati</small>
+        {% if settings.privacy_policy_url %}
+          <small><a href="{{ settings.privacy_policy_url }}" target="_blank" rel="noopener">Privacy policy</a></small>
+        {% endif %}
+      </div>
     </footer>
+    <script>
+      (function () {
+        var toggle = document.querySelector(".nav-toggle");
+        var nav = document.getElementById("site-nav");
+        if (!toggle || !nav) return;
+        var header = toggle.closest(".site-header");
+        toggle.hidden = false;
+        header.classList.add("has-js");
+        function setOpen(open) {
+          toggle.setAttribute("aria-expanded", open ? "true" : "false");
+          header.classList.toggle("is-open", open);
+        }
+        toggle.addEventListener("click", function () {
+          setOpen(toggle.getAttribute("aria-expanded") !== "true");
+        });
+        document.addEventListener("keydown", function (e) {
+          if (e.key === "Escape" && header.classList.contains("is-open")) {
+            setOpen(false);
+            toggle.focus();
+          }
+        });
+        nav.addEventListener("click", function (e) {
+          if (e.target.closest("a")) setOpen(false);
+        });
+      })();
+    </script>
   </body>
 </html>

@@ -1,24 +1,67 @@
 {% extends "base.html" %}
 
+{% block title %}Galleria · {{ settings.app_name }}{% endblock %}
+{% block description %}Foto di Amaro Sport e Cultura: uscite in bici, eventi e la giornata solidale Move for Gaza a Milano.{% endblock %}
+
 {% block content %}
+  <header class="page-header">
+    <p class="eyebrow">Galleria</p>
+    <h1>Le nostre foto</h1>
+    <p class="page-header__lead">
+      Uscite, eventi e momenti insieme. Altre foto le trovi sul nostro Instagram
+      <a class="link" href="{{ site_media.INSTAGRAM_PROFILE_URL }}" target="_blank" rel="noopener">{{ site_media.INSTAGRAM_HANDLE }}<span class="visually-hidden"> (si apre in una nuova scheda)</span></a>.
+    </p>
+  </header>
+
   {% if drive_albums %}
     {% for album in drive_albums %}
       <section class="section">
         <header class="section__header">
           <h2>{{ album.title }}</h2>
-          <p>{{ album.description }}</p>
+          {% if album.description %}<p>{{ album.description }}</p>{% endif %}
         </header>
         {% if album.images %}
           <div class="gallery-grid">
             {% for image in album.images %}
               <figure class="gallery-card">
-                <img src="{{ image.url }}" alt="" loading="lazy" />
+                <img src="{{ image.url }}" alt="{{ image.caption }}" loading="lazy" decoding="async" width="800" height="800" />
               </figure>
             {% endfor %}
           </div>
         {% else %}
           <p class="muted">Nessuna immagine trovata (o la cartella non è condivisa). Carica le foto nel Drive per farle apparire qui.</p>
         {% endif %}
+      </section>
+    {% endfor %}
+  {% else %}
+    {% for album in local_albums %}
+      <section class="section" aria-labelledby="album-{{ loop.index }}">
+        <header class="section__header section__header--row">
+          <div>
+            <h2 id="album-{{ loop.index }}">{{ album.title }}</h2>
+            <p>{{ album.description }}</p>
+          </div>
+          {% if album.link %}
+            <a class="link" href="{{ album.link }}"{% if album.link.startswith('http') %} target="_blank" rel="noopener"{% endif %}>{{ album.link_label }}</a>
+          {% endif %}
+        </header>
+        <ul class="photo-grid{% if loop.index == 2 %} photo-grid--posters{% endif %}">
+          {% for image in album.images %}
+            <li class="photo-grid__item{% if image.is_portrait %} photo-grid__item--tall{% endif %}">
+              <a href="{{ url_for('static', path=image.full or image.src) }}" target="_blank" rel="noopener">
+                <img
+                  src="{{ url_for('static', path=image.src) }}"
+                  alt="{{ image.alt }}"
+                  width="{{ image.width }}"
+                  height="{{ image.height }}"
+                  loading="lazy"
+                  decoding="async"
+                />
+                <span class="visually-hidden"> (apri la foto a grandezza piena in una nuova scheda)</span>
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
       </section>
     {% endfor %}
   {% endif %}

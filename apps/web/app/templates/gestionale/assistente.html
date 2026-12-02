@@ -1,0 +1,24 @@
+{% extends "gestionale/base.html" %}
+{% block title %}Assistente AI{% endblock %}
+{% block heading %}✦ Assistente AI{% endblock %}
+{% block actions %}<button class="g-btn" type="button" data-chat-reset>Nuova conversazione</button>{% endblock %}
+{% block content %}
+<section class="g-card g-chat" data-chat data-enabled="{{ '1' if ai_enabled else '0' }}">
+  <div class="g-chat__log" data-chat-log aria-live="polite">
+    <div class="g-msg g-msg--ai">
+      <div class="g-md">
+        <p>Ciao! Conosco soci, certificati, eventi, prima nota e adempimenti di <strong>{{ org.nome }}</strong>. Chiedimi pure.</p>
+        {% if not ai_enabled %}<p class="g-out">L'AI non è configurata: imposta <code>ANTHROPIC_API_KEY</code> sul server (vedi Impostazioni).</p>{% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="g-chips" data-chat-suggestions>
+    {% for s in suggestions %}<button type="button" class="g-chip">{{ s }}</button>{% endfor %}
+  </div>
+  <form class="g-chat__form" data-chat-form>
+    <textarea rows="2" name="q" placeholder="Scrivi una domanda…" aria-label="Domanda" required {% if not ai_enabled %}disabled{% endif %}></textarea>
+    <button class="g-btn g-btn--primary" type="submit" {% if not ai_enabled %}disabled{% endif %}>Invia</button>
+  </form>
+  <p class="g-muted small">L'assistente legge i dati in sola lettura e può sbagliare: verifica le informazioni importanti. Le domande e i dati necessari a rispondere vengono inviati a Claude (Anthropic).</p>
+</section>
+{% endblock %}

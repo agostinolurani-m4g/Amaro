@@ -1,0 +1,107 @@
+{% extends "gestionale/base.html" %}
+{% block title %}Prima nota {{ year }}{% endblock %}
+{% block heading %}Prima nota {{ year }}{% endblock %}
+{% block actions %}
+<a class="g-btn" href="/gestionale/rendiconto?anno={{ year }}">Rendiconto</a>
+<a class="g-btn" href="/gestionale/prima-nota.csv?anno={{ year }}">⤓ CSV</a>
+{% endblock %}
+{% block content %}
+<nav class="g-years" aria-label="Anno">
+  {% for y in range(year - 2, year + 2) %}<a href="?anno={{ y }}" {% if y == year %}aria-current="page" class="is-active"{% endif %}>{{ y }}</a>{% endfor %}
+</nav>
+
+<section class="g-kpis g-kpis--sm">
+  <div class="g-kpi"><span>Entrate</span><strong class="g-in">{{ eur(summary.entrate_cents) }}</strong></div>
+  <div class="g-kpi"><span>Uscite</span><strong class="g-out">{{ eur(summary.uscite_cents) }}</strong></div>
+  <div class="g-kpi"><span>Saldo</span><strong>{{ eur(summary.saldo_cents) }}</strong></div>
+  <div class="g-kpi"><span>Entrate commerciali</span><strong>{{ eur(summary.commerciale_entrate_cents) }}</strong><small>sponsor, bar, merch</small></div>
+</section>
+
+<div class="g-grid g-grid--2">
+  <section class="g-card">
+    <h2>Nuovo movimento</h2>
+    <form method="post" action="/gestionale/prima-nota" class="g-form g-form--grid" data-ledger-form>
+      <label>Data<input type="date" name="data" value="{{ today }}" required /></label>
+      <label>Tipo
+        <select name="tipo" data-kind>
+          <option value="entrata">Entrata</option>
+          <option value="uscita">Uscita</option>
+        </select>
+      </label>
+      <label>Importo (€)<input name="importo" inputmode="decimal" placeholder="50,00" required /></label>
+      <label>Metodo
+        <select name="metodo">
+          {% for m in ['bonifico', 'contanti', 'carta', 'nexi', 'satispay', 'paypal', 'altro'] %}<option>{{ m }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="g-span2">Descrizione<input name="descrizione" required placeholder="Es. Quota iscrizione Gravel d'Autunno – Rossi" /></label>
+      <label>Controparte<input name="controparte" placeholder="Socio, fornitore, sponsor" /></label>
+      <label>Categoria
+        <select name="categoria" data-cats>
+          <option value="">— lascia decidere all'AI —</option>
+          <optgroup label="Entrate" data-for="entrata">{% for k, l in cats_in %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</optgroup>
+          <optgroup label="Uscite" data-for="uscita">{% for k, l in cats_out %}<option value="{{ k }}">{{ l }}</option>{% endfor %}</optgroup>
+        </select>
+      </label>
+      <button class="g-btn g-btn--primary g-span2" type="submit">Registra</button>
+    </form>
+  </section>
+
+  <section class="g-card">
+    <h2>Importa e automatizza</h2>
+    <div class="g-stack">
+      <form method="post" action="/gestionale/prima-nota/import-online">
+        <input type="hidden" name="anno" value="{{ year }}" />
+        <p><strong>{{ pending|length }}</strong> pagamenti online incassati (tesseramenti, eventi, Move for Gaza, bar) non sono ancora in prima nota.</p>
+        <button class="g-btn" type="submit" {% if not pending %}disabled{% endif %}>⇩ Importa pagamenti online</button>
+      </form>
+      <form method="post" action="/gestionale/prima-nota/import-csv" enctype="multipart/form-data">
+        <p>Estratto conto della banca in CSV (colonne <em>data</em>, <em>descrizione</em>, <em>importo</em> oppure <em>entrate/uscite</em>).</p>
+        <div class="g-inline"><input type="file" name="file" accept=".csv,text/csv" required aria-label="File CSV" /><button class="g-btn" type="submit">Importa CSV</button></div>
+      </form>
+      <form method="post" action="/gestionale/prima-nota/categorizza">
+        <input type="hidden" name="anno" value="{{ year }}" />
+        <p><strong>{{ summary.da_categorizzare }}</strong> movimenti senza categoria.</p>
+        <button class="g-btn g-btn--primary" type="submit" {% if not summary.da_categorizzare %}disabled{% endif %}>✦ Categorizza {% if ai_enabled %}con AI{% else %}automaticamente{% endif %}</button>
+      </form>
+    </div>
+  </section>
+</div>
+
+<section class="g-card">
+  <div class="g-card__head">
+    <h2>Movimenti</h2>
+    <div class="g-inline">
+      <a href="?anno={{ year }}" {% if not filtro %}class="is-active"{% endif %}>Tutti</a> ·
+      <a href="?anno={{ year }}&filtro=da_categorizzare" {% if filtro %}class="is-active"{% endif %}>Da categorizzare</a>
+    </div>
+  </div>
+  <div class="g-table-wrap">
+  <table class="g-table">
+    <thead><tr><th>Data</th><th>Descrizione</th><th>Categoria</th><th class="g-num">Importo</th><th></th></tr></thead>
+    <tbody>
+    {% for e in entries %}
+      <tr>
+        <td>{{ e.date.strftime('%d/%m') }}</td>
+        <td>{{ e.description }}{% if e.counterparty %}<br /><small class="g-muted">{{ e.counterparty }}</small>{% endif %}
+          <small class="g-muted">· {{ e.method or '' }} {% if e.source != 'manuale' %}· {{ e.source }}{% endif %}</small></td>
+        <td>
+          <form method="post" action="/gestionale/prima-nota/{{ e.id }}/categoria" class="g-inline">
+            <select name="categoria" onchange="this.form.submit()" aria-label="Categoria" class="{% if not e.category %}g-select--empty{% endif %}">
+              <option value="">Da categorizzare</option>
+              {% for k, l in (cats_in if e.kind == 'entrata' else cats_out) %}<option value="{{ k }}" {% if e.category == k %}selected{% endif %}>{{ l }}</option>{% endfor %}
+            </select>
+            {% if e.ai_suggested %}<span title="Suggerita dall'AI: verifica">✨</span>{% endif %}
+          </form>
+        </td>
+        <td class="g-num {{ 'g-in' if e.kind == 'entrata' else 'g-out' }}">{{ '+' if e.kind == 'entrata' else '−' }}{{ eur(e.amount_cents) }}</td>
+        <td><form method="post" action="/gestionale/prima-nota/{{ e.id }}/elimina" onsubmit="return confirm('Eliminare il movimento?')"><button class="g-link-btn" type="submit" aria-label="Elimina">✕</button></form></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="g-muted">Nessun movimento per il {{ year }}.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endblock %}

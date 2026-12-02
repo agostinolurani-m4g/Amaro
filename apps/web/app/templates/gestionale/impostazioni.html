@@ -1,0 +1,34 @@
+{% extends "gestionale/base.html" %}
+{% block title %}Impostazioni{% endblock %}
+{% block heading %}Impostazioni associazione{% endblock %}
+{% block content %}
+<div class="g-grid g-grid--2 g-grid--wide-left">
+  <section class="g-card">
+    <h2>Dati dell'ASD</h2>
+    <p class="g-muted small">Usati in rendiconto, comunicazioni e dall'assistente AI. Il gestionale è pensato per qualsiasi ASD/SSD italiana: cambia questi dati e funziona per la tua.</p>
+    <form method="post" action="/gestionale/impostazioni" class="g-form g-form--grid">
+      {% for key, label, _default in fields %}
+        {% if key == 'tono_comunicazioni' %}
+          <label class="g-span2">{{ label }}<textarea name="{{ key }}" rows="3">{{ org[key] }}</textarea></label>
+        {% else %}
+          <label>{{ label }}<input name="{{ key }}" value="{{ org[key] }}" /></label>
+        {% endif %}
+      {% endfor %}
+      <button class="g-btn g-btn--primary g-span2" type="submit">Salva</button>
+    </form>
+  </section>
+  <div class="g-stack">
+    <section class="g-card">
+      <h2>Intelligenza artificiale</h2>
+      <p>Stato: {% if ai_enabled %}<span class="g-pill g-pill--green">attiva</span>{% else %}<span class="g-pill g-pill--grey">non configurata</span>{% endif %}</p>
+      <p class="g-muted small">Modello: <code>{{ ai_model }}</code> (variabile <code>AI_MODEL</code>). Per attivare imposta <code>ANTHROPIC_API_KEY</code> nelle variabili d'ambiente del server (Render → Environment) e riavvia.</p>
+      <p class="g-muted small">Cosa fa l'AI: briefing settimanale, assistente sui dati, bozze di verbali/convocazioni/newsletter/post, categorizzazione della prima nota. I dati inviati sono solo quelli necessari alla singola richiesta.</p>
+    </section>
+    <section class="g-card">
+      <h2>Email</h2>
+      <p>SMTP: {% if smtp %}<span class="g-pill g-pill--green">configurato</span>{% else %}<span class="g-pill g-pill--grey">non configurato</span>{% endif %}</p>
+      <p class="g-muted small">Variabili <code>SMTP_HOST</code>, <code>SMTP_PORT</code>, <code>SMTP_USER</code>, <code>SMTP_PASSWORD</code>, <code>SMTP_FROM</code>.</p>
+    </section>
+  </div>
+</div>
+{% endblock %}

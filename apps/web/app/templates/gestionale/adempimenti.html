@@ -1,0 +1,56 @@
+{% extends "gestionale/base.html" %}
+{% block title %}Adempimenti {{ year }}{% endblock %}
+{% block heading %}Adempimenti {{ year }}{% endblock %}
+{% block content %}
+<nav class="g-years" aria-label="Anno">
+  {% for y in range(year - 1, year + 2) %}<a href="?anno={{ y }}" {% if y == year %}aria-current="page" class="is-active"{% endif %}>{{ y }}</a>{% endfor %}
+</nav>
+<div class="g-grid g-grid--2">
+  <section class="g-card">
+    <h2>Calendario</h2>
+    {% if rows %}
+    <ul class="g-list g-list--deadlines">
+      {% for d in rows %}
+      {% set late = d.status != done_status and d.due_date < today %}
+      <li class="{% if d.status == done_status %}is-done{% elif late %}is-late{% endif %}">
+        <form method="post" action="/gestionale/adempimenti/{{ d.id }}/stato">
+          <input type="hidden" name="fatto" value="{{ '0' if d.status == done_status else '1' }}" />
+          <button type="submit" class="g-check" aria-label="{{ 'Segna da fare' if d.status == done_status else 'Segna come fatto' }}">{{ '✓' if d.status == done_status else '' }}</button>
+        </form>
+        <div>
+          <strong>{{ d.title }}</strong>
+          <small class="g-muted">{{ d.due_date.strftime('%d/%m/%Y') }} · {{ area_labels.get(d.area, d.area) }}{% if late %} · <b class="g-out">in ritardo</b>{% endif %}</small>
+          {% if d.description %}<details><summary>Dettagli</summary><p>{{ d.description }}</p></details>{% endif %}
+        </div>
+        <form method="post" action="/gestionale/adempimenti/{{ d.id }}/elimina" onsubmit="return confirm('Eliminare la scadenza?')"><button class="g-link-btn" type="submit" aria-label="Elimina">✕</button></form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+      <p class="g-muted">Nessuna scadenza per il {{ year }}.</p>
+    {% endif %}
+  </section>
+  <div class="g-stack">
+    <section class="g-card">
+      <h2>Aggiungi scadenza</h2>
+      <form method="post" action="/gestionale/adempimenti" class="g-form">
+        <label>Titolo<input name="titolo" required placeholder="Es. Rinnovo polizza RC eventi" /></label>
+        <label>Data<input type="date" name="scadenza" required /></label>
+        <label>Area
+          <select name="area">{% for k, v in area_labels.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+        </label>
+        <label>Note<textarea name="descrizione" rows="3"></textarea></label>
+        <button class="g-btn g-btn--primary" type="submit">Aggiungi</button>
+      </form>
+    </section>
+    <section class="g-card">
+      <h2>Adempimenti standard ASD</h2>
+      <p class="g-muted small">Carica il calendario tipico di un'ASD (CU compensi sportivi, EAS, approvazione rendiconto, RASD, rinnovo affiliazione, IVA 398/91, Redditi ENC…). Le date sono indicative: verifica sempre con il commercialista e il tuo ente di affiliazione.</p>
+      <form method="post" action="/gestionale/adempimenti/standard">
+        <input type="hidden" name="anno" value="{{ year }}" />
+        <button class="g-btn" type="submit">Carica per il {{ year }}</button>
+      </form>
+    </section>
+  </div>
+</div>
+{% endblock %}

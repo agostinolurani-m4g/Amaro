@@ -1,41 +1,119 @@
 {% extends "base.html" %}
 
+{% macro img(image, class_name='', sizes=None, eager=False) -%}
+  <img
+    src="{{ url_for('static', path=image.src) }}"
+    alt="{{ image.alt }}"
+    width="{{ image.width }}"
+    height="{{ image.height }}"
+    {% if class_name %}class="{{ class_name }}"{% endif %}
+    {% if sizes %}sizes="{{ sizes }}"{% endif %}
+    {% if eager %}fetchpriority="high"{% else %}loading="lazy" decoding="async"{% endif %}
+  />
+{%- endmacro %}
+
+{% macro icon(name) -%}
+  <svg class="icon" viewBox="0 0 48 48" width="48" height="48" aria-hidden="true" focusable="false">
+    {% if name == 'bike' %}
+      <circle cx="11" cy="32" r="8" /><circle cx="37" cy="32" r="8" />
+      <path d="M11 32l8-14h12l6 14M19 18l7 14h11M24 12h6" />
+    {% elif name == 'run' %}
+      <circle cx="29" cy="8" r="4" />
+      <path d="M17 22l7-6 8 4 4 8M24 16l-4 12 8 6-2 10M20 28l-8 4M30 40h6" />
+    {% else %}
+      <path d="M6 10h14a4 4 0 014 4v26a3 3 0 00-3-3H6zM42 10H28a4 4 0 00-4 4v26a3 3 0 013-3h15z" />
+    {% endif %}
+  </svg>
+{%- endmacro %}
+
 {% block content %}
-  <section class="hero-photo">
-    <div class="hero-photo__media">
-      <img src="{{ url_for('static', path='img/hero.png') }}" alt="Volontari Amaro in bici" class="hero-photo__img" />
-    </div>
-    <div class="hero-photo__content">
-      <p class="hero-photo__quote">Questo nostro tempo è un tempo balordo, ma ci sono pur sempre le stelle in cielo e le biciclette sulle montagne</p>
+  {% set hero = site_media.HERO_IMAGE %}
+  <section class="home-hero" aria-labelledby="home-hero-title">
+    <picture class="home-hero__media">
+      <source media="(max-width: 700px)" srcset="{{ url_for('static', path='img/site/hero-800.webp') }}" />
+      {{ img(hero, 'home-hero__img', eager=True) }}
+    </picture>
+    <div class="home-hero__content">
+      <p class="eyebrow">Associazione sportiva dilettantistica · {{ site_media.CITY }}</p>
+      <h1 id="home-hero-title">{{ settings.app_name }} <span>Sport e Cultura</span></h1>
+      <blockquote class="home-hero__quote">
+        <p>Questo nostro tempo è un tempo balordo, ma ci sono pur sempre le stelle in cielo e le biciclette sulle montagne</p>
+      </blockquote>
       <div class="hero__actions">
-        <a class="btn btn-primary" href="/tesseramento">Tesserati</a>
-        <a class="btn btn-secondary" href="/calendario">Calendario eventi</a>
+        <a class="btn btn-primary btn-lg" href="/tesseramento">Tesserati</a>
+        <a class="btn btn-secondary btn-lg" href="/calendario">Calendario eventi</a>
       </div>
     </div>
   </section>
 
-  <section class="section" id="calendario">
+  {% if home_stats %}
+  <section class="stats-strip" aria-label="Amaro in numeri">
+    <ul>
+      {% for stat in home_stats %}
+        <li>
+          <strong>{{ stat.value }}</strong>
+          <span>{{ stat.label }}</span>
+        </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  <section class="section" aria-labelledby="attivita-title">
     <header class="section__header">
-      <h2>Calendario</h2>
-      <p>Eventi in evidenza e calendario del mese corrente.</p>
+      <p class="eyebrow">Cosa facciamo</p>
+      <h2 id="attivita-title">Pedalare, correre, stare insieme</h2>
+      <p>Siamo nati da un gruppo di amici con la passione per la bici e la montagna. Oggi siamo una comunità aperta.</p>
     </header>
-    {% if featured_events %}
-    <article class="card">
-      <h3>Eventi in evidenza</h3>
-      <ul class="calendar-list">
-        {% for event in featured_events %}
-          <li>
-            <span class="calendar-date">{{ event.date }}</span>
-            <div>
-              <strong>
-                <a class="link" href="/eventi/{{ event.slug }}">{{ event.title }}</a>
-              </strong>
-              <span class="muted small">{{ event.month }}</span>
+    <div class="feature-grid">
+      {% for activity in site_media.ACTIVITIES %}
+        <article class="feature-card">
+          {{ icon(activity.icon) }}
+          <h3>{{ activity.title }}</h3>
+          <p>{{ activity.text }}</p>
+        </article>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="section" id="calendario" aria-labelledby="eventi-title">
+    <header class="section__header section__header--row">
+      <div>
+        <p class="eyebrow">Calendario</p>
+        <h2 id="eventi-title">{% if events_upcoming %}Prossimi eventi{% else %}Eventi recenti{% endif %}</h2>
+      </div>
+      <a class="link" href="/calendario">Tutto il calendario</a>
+    </header>
+    {% if event_cards %}
+      {% if not events_upcoming %}
+        <p class="muted">Nessun nuovo evento in programma per ora: ecco gli ultimi. Seguici su Instagram per le prossime uscite.</p>
+      {% endif %}
+      <div class="event-cards">
+        {% for event in event_cards %}
+          <article class="event-card">
+            <a class="event-card__media" href="/eventi/{{ event.slug }}" tabindex="-1" aria-hidden="true">
+              {% if event.cover_url %}
+                <img src="{{ event.cover_url }}" alt="" width="800" height="533" loading="lazy" decoding="async" />
+              {% else %}
+                <img src="{{ url_for('static', path=event.fallback.src) }}" alt="" width="{{ event.fallback.width }}" height="{{ event.fallback.height }}" loading="lazy" decoding="async" />
+              {% endif %}
+              {% if event.day %}
+                <span class="event-card__date" aria-hidden="true"><strong>{{ event.day }}</strong>{{ event.month_short }}</span>
+              {% endif %}
+            </a>
+            <div class="event-card__body">
+              {% if event.date_label %}
+                <p class="event-card__meta"><time datetime="{{ event.date_iso }}">{{ event.date_label }}</time>{% if event.location %} · {{ event.location }}{% endif %}</p>
+              {% endif %}
+              <h3><a href="/eventi/{{ event.slug }}">{{ event.title }}</a></h3>
+              {% if event.teaser %}<p>{{ event.teaser | truncate(140) }}</p>{% endif %}
+              <a class="link" href="/eventi/{{ event.slug }}" aria-hidden="true" tabindex="-1">Dettagli</a>
             </div>
-          </li>
+          </article>
         {% endfor %}
-      </ul>
-    </article>
+      </div>
+    {% else %}
+      <p class="alert alert--info">Nessun evento in programma al momento. Torna a trovarci presto.</p>
     {% endif %}
 
     <article class="card calendar-month">
@@ -70,6 +148,83 @@
         {% endfor %}
       </div>
       <a class="link link--block" href="/calendario">Vedi calendario completo</a>
+    </article>
+  </section>
+
+  <section class="section m4g-teaser" aria-labelledby="m4g-title">
+    <div class="m4g-teaser__text">
+      <p class="eyebrow">Progetto solidale</p>
+      <h2 id="m4g-title">Move for Gaza</h2>
+      <p>
+        Una giornata di sport e solidarietà a Milano: pedalate su tre percorsi, corsa al Parco Agricolo Sud,
+        torneo di calcio a 5 aperto a tutti, poi talk, merch e cibo all'Arci Olmi. Il ricavato sostiene
+        Gaza Sunbirds, la squadra di paraciclismo di Gaza.
+      </p>
+      <div class="hero__actions">
+        <a class="btn btn-primary" href="/m4g">Scopri Move for Gaza</a>
+        <a class="btn btn-secondary" href="/galleria">Foto dell'edizione 2025</a>
+      </div>
+    </div>
+    <div class="m4g-teaser__photos">
+      {% for photo in site_media.M4G_HOME_IMAGES %}
+        <figure>{{ img(photo) }}</figure>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="ig-title">
+    <header class="section__header section__header--row">
+      <div>
+        <p class="eyebrow">Social</p>
+        <h2 id="ig-title">Dal nostro Instagram</h2>
+      </div>
+      <a class="link" href="{{ site_media.INSTAGRAM_PROFILE_URL }}" target="_blank" rel="noopener">{{ site_media.INSTAGRAM_HANDLE }}<span class="visually-hidden"> (si apre in una nuova scheda)</span></a>
+    </header>
+    <ul class="ig-grid">
+      {% for post in site_media.INSTAGRAM_IMAGES %}
+        <li>
+          <a href="{{ post.source_url }}" target="_blank" rel="noopener">
+            {{ img(post) }}
+            <span class="visually-hidden">{{ post.caption }} (post Instagram, si apre in una nuova scheda)</span>
+          </a>
+        </li>
+      {% endfor %}
+      <li class="ig-grid__cta">
+        <a href="{{ site_media.INSTAGRAM_PROFILE_URL }}" target="_blank" rel="noopener">
+          <svg class="icon" viewBox="0 0 48 48" width="48" height="48" aria-hidden="true" focusable="false">
+            <rect x="8" y="8" width="32" height="32" rx="9" /><circle cx="24" cy="24" r="7.5" /><circle cx="33.5" cy="14.5" r="1.5" />
+          </svg>
+          <strong>Seguici</strong>
+          <span>{{ site_media.INSTAGRAM_HANDLE }}</span>
+        </a>
+      </li>
+    </ul>
+  </section>
+
+  <section class="section cta-split" aria-label="Tesseramento e app per i soci">
+    <article class="cta-card cta-card--accent">
+      <p class="eyebrow">Unisciti a noi</p>
+      <h2>Tesserati ad Amaro</h2>
+      <p>
+        Con la tessera partecipi alle uscite e agli eventi dell'associazione e accedi all'area tesserati.
+        Quota ciclismo <strong>{{ membership_fee }} €</strong> all'anno; le opzioni per atletica e combinata
+        sono nella pagina del tesseramento.
+      </p>
+      <div class="hero__actions">
+        <a class="btn btn-primary" href="/tesseramento">Tesserati ora</a>
+        <a class="btn btn-secondary" href="/associazione">Chi siamo</a>
+      </div>
+    </article>
+    <article class="cta-card">
+      <p class="eyebrow">Per i tesserati</p>
+      <h2>App Lupo Ammaro</h2>
+      <p>
+        L'app di allenamento di Amaro: coach e calendario sul telefono, app per il rullo sul PC.
+        Entri con le stesse credenziali dell'area tesserati.
+      </p>
+      <div class="hero__actions">
+        <a class="btn btn-secondary" href="/area-tesserati#wattlab">Vai a Lupo Ammaro</a>
+      </div>
     </article>
   </section>
 

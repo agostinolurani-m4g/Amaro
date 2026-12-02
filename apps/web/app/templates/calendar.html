@@ -1,22 +1,25 @@
 {% extends "base.html" %}
 
 {% block title %}Calendario · {{ settings.app_name }}{% endblock %}
+{% block description %}Il calendario eventi di Amaro Sport e Cultura: uscite, granfondo, gare ed eventi dell'associazione mese per mese.{% endblock %}
 
 {% block content %}
+  <header class="page-header">
+    <p class="eyebrow">Calendario</p>
+    <h1>Calendario eventi</h1>
+    <p class="page-header__lead">
+      Mese per mese, le date principali da segnare: eventi dell'associazione, granfondo e gare da seguire.
+    </p>
+  </header>
   <section class="section">
-    <header class="section__header">
-      <h1>Calendario eventi</h1>
-      <p class="muted">
-        Calendario mese per mese con le date principali da segnare.
-      </p>
-    </header>
-    {% if not calendar_months %}
+    {% set months_with_events = calendar_months | selectattr('events') | list %}
+    {% if not months_with_events %}
       <p class="alert alert--info">Nessun evento in programma al momento. Torna a trovarci presto.</p>
     {% endif %}
-    <div class="card-grid">
-      {% for month in calendar_months %}
-        <article class="card">
-          <h3>{{ month.month }}</h3>
+    <div class="month-grid">
+      {% for month in months_with_events %}
+        <article class="card month-card">
+          <h2 class="month-card__title">{{ month.month }}</h2>
           <ul class="calendar-list">
             {% for event in month.events %}
               <li>

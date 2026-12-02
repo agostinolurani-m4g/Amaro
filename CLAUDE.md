@@ -7,9 +7,9 @@ Ambiente dev: Windows + PowerShell (usare `;` non `&&` in PowerShell 5).
 
 | Path | Cosa | Stack |
 |---|---|---|
-| `apps/web/` | Sito amarobici.it + sito Move for Gaza (`/m4g`) + API tesserati per Lupo Ammaro | FastAPI, Jinja2, SQLAlchemy, SQLite |
+| `apps/web/` | Sito amarobici.it + sito Move for Gaza (`/m4g`) + **gestionale ASD AI-native** (`/gestionale`) + API tesserati per Lupo Ammaro | FastAPI, Jinja2, SQLAlchemy, SQLite, Claude API |
 | `apps/lupo-ammaro/` | App allenamento "Lupo Ammaro" (desktop Tauri + web mobile `/lupo/`) + server Node dev con coach AI | React 19, Vite, Tauri 2 (Rust), Express |
-| `scripts/` | `copy-wattlab-release.mjs` (installer → `apps/web/releases/wattlab/`), ottimizzazione immagini M4G | Node / Python / sh |
+| `scripts/` | `copy-wattlab-release.mjs` (installer → `apps/web/releases/wattlab/`), `instagram_media.py` (foto da post Instagram pubblici), ottimizzazione immagini M4G | Node / Python / sh |
 | `docs/M4G-DOMAIN.md` | DNS/redirect `move-4-gaza.com` → `/m4g/` | — |
 | `render.yaml` | Deploy Render: solo `apps/web`, runtime Python, disco `/data` | — |
 | `.github/workflows/ci.yml` | CI: solo unittest di `apps/web` | — |
@@ -39,6 +39,12 @@ cd apps/lupo-ammaro; npm run dev:all      # server Node + Tauri dev
 ```
 
 ⚠️ Server Node e FastAPI usano entrambi la porta **8000**: avviarne uno solo (o cambiare `PORT`).
+
+## Organizzazione per Claude Code (`.claude/`)
+
+- **Subagent** (`.claude/agents/`): `web-backend`, `frontend-site`, `gestionale-ai`, `reviewer` (sola lettura, prima dei commit).
+- **Rules** (`.claude/rules/`, caricate per path): `python-web`, `templates-css`, `ai-claude`, `privacy-dati-soci`.
+- **Skills** (`.claude/skills/`): `web-test` (suite + fallimenti noti), `gestionale-feature` (aggiungere sezioni/AI al gestionale), `instagram-media` (importare foto da @amaro.bici).
 
 ## Regole
 
