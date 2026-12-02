@@ -142,8 +142,10 @@
     });
     var q = new URLSearchParams(location.search).get("q");
     if (q) {
+      // Precompila soltanto: un link esterno non deve far partire richieste all'AI.
       window.history.replaceState(null, "", location.pathname);
-      send(q);
+      input.value = q;
+      input.focus();
     }
   }
 

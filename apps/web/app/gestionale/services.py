@@ -6,6 +6,7 @@ semplici (dict/list) riusabili da rotte, template e strumenti dell'assistente AI
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import re
 from collections import defaultdict
@@ -115,6 +116,17 @@ def eur(cents: int | None) -> str:
     return f"€ {formatted}"
 
 
+MAX_AMOUNT_CENTS = 100_000_000_00  # 100 milioni di euro: oltre è sicuramente un errore
+
+
+def csv_safe(value: object) -> str:
+    """Neutralizza la formula injection nei CSV aperti con Excel/LibreOffice."""
+    text = "" if value is None else str(value)
+    if text and text[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + text
+    return text
+
+
 def parse_amount_to_cents(raw: str | None) -> int | None:
     """Accetta '1.234,50', '1234.50', '-20', '€ 15' → centesimi (con segno)."""
     if raw is None:
@@ -129,10 +141,18 @@ def parse_amount_to_cents(raw: str | None) -> int | None:
             value = value.replace(",", "")
     elif "," in value:
         value = value.replace(",", ".")
-    try:
-        return int(round(float(value) * 100))
-    except ValueError:
+    elif re.fullmatch(r"[+-]?\d{1,3}(\.\d{3})+", value):
+        # "1.500" / "12.000.000": punto come separatore delle migliaia
+        value = value.replace(".", "")
+    if not re.fullmatch(r"[+-]?\d+(\.\d+)?", value):
         return None
+    try:
+        cents = int(round(float(value) * 100))
+    except (ValueError, OverflowError):
+        return None
+    if abs(cents) > MAX_AMOUNT_CENTS:
+        return None
+    return cents
 
 
 def parse_date(raw: str | None) -> date | None:
@@ -232,13 +252,24 @@ def expiring_certificates(session: Session, days: int = 30, include_expired: boo
     for m in session.query(Member).filter(Member.membership_status == MEMBERSHIP_STATUS_COMPLETED):
         expiry = _as_date(m.medical_certificate_expiry)
         if expiry is None:
-            continue
+            continue  # vedi missing_certificates
         if expiry <= limit and (include_expired or expiry >= today):
             row = member_row(m, today)
             row["giorni"] = (expiry - today).days
             rows.append(row)
     rows.sort(key=lambda r: r["giorni"])
     return rows
+
+
+def missing_certificates(session: Session) -> list[dict]:
+    """Tesserati senza data di scadenza del certificato (OCR fallito, revisione manuale…)."""
+    return [
+        member_row(m)
+        for m in session.query(Member)
+        .filter(Member.membership_status == MEMBERSHIP_STATUS_COMPLETED)
+        .filter(Member.medical_certificate_expiry.is_(None))
+        .order_by(Member.last_name.asc())
+    ]
 
 
 def members_csv(rows: Iterable[dict]) -> str:
@@ -249,7 +280,7 @@ def members_csv(rows: Iterable[dict]) -> str:
     )
     for i, r in enumerate(rows, 1):
         writer.writerow(
-            [i, r["nome"], r["codice_fiscale"], r["email"], r["telefono"], r["disciplina"], "si" if r["tesserato"] else "no", r["pagamento"], r["certificato_scadenza"] or "", CERT_LABELS[r["certificato_stato"]], r["iscritto_il"] or ""]
+            [csv_safe(v) for v in [i, r["nome"], r["codice_fiscale"], r["email"], r["telefono"], r["disciplina"], "si" if r["tesserato"] else "no", r["pagamento"], r["certificato_scadenza"] or "", CERT_LABELS[r["certificato_stato"]], r["iscritto_il"] or ""]]
         )
     return out.getvalue()
 
@@ -425,7 +456,7 @@ def ledger_csv(entries: Iterable[LedgerEntry]) -> str:
     for e in entries:
         meta = LEDGER_CATEGORIES.get(e.category or "")
         writer.writerow(
-            [
+            [csv_safe(v) for v in [
                 e.date.strftime("%d/%m/%Y"),
                 e.kind,
                 f"{(e.amount_cents or 0) / 100:.2f}".replace(".", ","),
@@ -436,7 +467,7 @@ def ledger_csv(entries: Iterable[LedgerEntry]) -> str:
                 e.method or "",
                 e.reference or "",
                 e.source or "",
-            ]
+            ]]
         )
     return out.getvalue()
 
@@ -455,8 +486,9 @@ def parse_bank_csv(content: str) -> list[dict]:
     separate entrate/uscite (dare/avere). Restituisce dict pronti per LedgerEntry.
     """
     content = content.lstrip("﻿")
-    sample = content[:2000]
-    delimiter = ";" if sample.count(";") >= sample.count(",") else ","
+    header = content.splitlines()[0] if content.strip() else ""
+    counts = {d: header.count(d) for d in (";", ",", "\t")}
+    delimiter = max(counts, key=counts.get) if any(counts.values()) else ";"
     reader = csv.DictReader(io.StringIO(content), delimiter=delimiter)
     if not reader.fieldnames:
         return []
@@ -475,6 +507,7 @@ def parse_bank_csv(content: str) -> list[dict]:
             "Colonne non riconosciute: servono almeno 'data' e 'importo' (oppure 'entrate'/'uscite')."
         )
     rows = []
+    occurrences: dict[str, int] = defaultdict(int)
     for raw in reader:
         d = parse_date(raw.get(f_date))
         if not d:
@@ -492,6 +525,9 @@ def parse_bank_csv(content: str) -> list[dict]:
         if not cents:
             continue
         desc = re.sub(r"\s+", " ", (raw.get(f_desc) or "").strip()) if f_desc else ""
+        # Riferimento stabile: reimportare lo stesso estratto non duplica i movimenti
+        key = hashlib.sha1(f"{d.isoformat()}|{cents}|{desc}".encode("utf-8")).hexdigest()[:16]
+        occurrences[key] += 1
         rows.append(
             {
                 "date": d,
@@ -500,6 +536,7 @@ def parse_bank_csv(content: str) -> list[dict]:
                 "description": desc[:300] or "Movimento bancario",
                 "method": "bonifico",
                 "source": "csv",
+                "reference": f"csv:{key}:{occurrences[key]}",
             }
         )
     return rows
@@ -648,6 +685,7 @@ def complete_deadline(session: Session, deadline_id: int, done: bool = True) -> 
 AUDIENCES = {
     "tesserati": "Tutti i tesserati",
     "certificato_in_scadenza": "Tesserati con certificato scaduto o in scadenza (30 gg)",
+    "certificato_mancante": "Tesserati senza data di scadenza del certificato",
     "da_tesserare": "Richieste di tesseramento non completate",
 }
 
@@ -657,6 +695,8 @@ def audience_recipients(session: Session, audience: str) -> list[dict]:
         rows = list_members(session, stato="tesserati")
     elif audience == "certificato_in_scadenza":
         rows = expiring_certificates(session, days=30)
+    elif audience == "certificato_mancante":
+        rows = missing_certificates(session)
     elif audience == "da_tesserare":
         rows = list_members(session, stato="da_tesserare")
     else:
@@ -706,6 +746,7 @@ def dashboard_data(session: Session) -> dict:
         "richieste_pendenti": len(members) - len(active),
         "certificati": certs,
         "certificati_scaduti": sum(1 for c in certs if c["giorni"] < 0),
+        "certificati_mancanti": len(missing_certificates(session)),
         "rendiconto": summary,
         "entrate_mese_cents": sum(e.amount_cents for e in month_entries),
         "pagamenti_online_da_registrare": len(pending_online),
@@ -725,6 +766,7 @@ def snapshot_for_ai(session: Session) -> dict:
         "soci_attivi": data["soci_attivi"],
         "nuovi_soci_anno": data["soci_nuovi_anno"],
         "richieste_tesseramento_pendenti": data["richieste_pendenti"],
+        "tesserati_senza_data_certificato": data["certificati_mancanti"],
         "certificati_scaduti_o_in_scadenza_30gg": [
             {"nome": c["nome"], "scadenza": c["certificato_scadenza"], "giorni": c["giorni"]} for c in data["certificati"][:30]
         ],

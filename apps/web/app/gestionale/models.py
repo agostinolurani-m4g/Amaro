@@ -15,6 +15,7 @@ ENTRY_KIND_OUT = "uscita"
 
 DEADLINE_STATUS_OPEN = "aperta"
 DEADLINE_STATUS_DONE = "fatta"
+DEADLINE_STATUS_CANCELLED = "annullata"  # soft delete: il seed standard non la ricrea
 
 
 class LedgerEntry(Base):

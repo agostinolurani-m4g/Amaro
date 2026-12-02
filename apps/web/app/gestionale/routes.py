@@ -9,7 +9,8 @@ import secrets
 from datetime import date, datetime
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
@@ -18,6 +19,7 @@ from ..config import settings
 from ..database import get_session
 from . import ai, mailer, services
 from .models import (
+    DEADLINE_STATUS_CANCELLED,
     DEADLINE_STATUS_DONE,
     DEADLINE_STATUS_OPEN,
     ENTRY_KIND_IN,
@@ -35,6 +37,9 @@ templates.env.globals.update(
     cert_labels=services.CERT_LABELS,
     area_labels=services.AREA_LABELS,
 )
+
+YEAR = Query(None, ge=2000, le=2100)
+DAYS = Query(60, ge=0, le=3650)
 
 MONTHS = ["", "Gen", "Feb", "Mar", "Apr", "Mag", "Giu", "Lug", "Ago", "Set", "Ott", "Nov", "Dic"]
 
@@ -155,9 +160,10 @@ def soci_csv(q: str = "", stato: str = "", certificato: str = "", session: Sessi
 
 
 @router.get("/certificati", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
-def certificati(request: Request, giorni: int = 60, session: Session = Depends(get_session)):
+def certificati(request: Request, giorni: int = DAYS, session: Session = Depends(get_session)):
     rows = services.expiring_certificates(session, days=giorni)
-    return _render(request, "certificati.html", session, section="certificati", rows=rows, giorni=giorni)
+    missing = services.missing_certificates(session)
+    return _render(request, "certificati.html", session, section="certificati", rows=rows, missing=missing, giorni=giorni)
 
 
 @router.post("/certificati/promemoria", dependencies=[Depends(require_admin)])
@@ -190,7 +196,7 @@ def _year(anno: int | None) -> int:
 
 
 @router.get("/prima-nota", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
-def prima_nota(request: Request, anno: int | None = None, filtro: str = "", session: Session = Depends(get_session)):
+def prima_nota(request: Request, anno: int | None = YEAR, filtro: str = "", session: Session = Depends(get_session)):
     year = _year(anno)
     entries = services.ledger_rows(session, year, only_uncategorized=filtro == "da_categorizzare")
     summary = services.ledger_summary(session, year)
@@ -225,7 +231,7 @@ def prima_nota_add(
 ):
     d = services.parse_date(data)
     cents = services.parse_amount_to_cents(importo)
-    if not d or not cents:
+    if not d or not cents or not 2000 <= d.year <= 2100:
         _flash(request, "Data o importo non validi.", "error")
         return _back("/gestionale/prima-nota")
     kind = ENTRY_KIND_OUT if tipo == ENTRY_KIND_OUT else ENTRY_KIND_IN
@@ -293,10 +299,14 @@ async def prima_nota_import_csv(request: Request, file: UploadFile = File(...), 
     except ValueError as exc:
         _flash(request, str(exc), "error")
         return _back("/gestionale/prima-nota")
-    for r in rows:
+    known = {ref for (ref,) in session.query(LedgerEntry.reference).filter(LedgerEntry.reference.like("csv:%"))}
+    new_rows = [r for r in rows if r["reference"] not in known]
+    for r in new_rows:
         session.add(LedgerEntry(**r))
     session.commit()
-    _flash(request, f"Importati {len(rows)} movimenti dal CSV. Usa «Categorizza con AI» per classificarli.")
+    skipped = len(rows) - len(new_rows)
+    note = f" ({skipped} già presenti, saltati)" if skipped else ""
+    _flash(request, f"Importati {len(new_rows)} movimenti dal CSV{note}. Usa «Categorizza» per classificarli.")
     year = rows[0]["date"].year if rows else _year(None)
     return _back(f"/gestionale/prima-nota?anno={year}&filtro=da_categorizzare")
 
@@ -331,7 +341,7 @@ def prima_nota_categorize(request: Request, anno: int | None = Form(None), sessi
 
 
 @router.get("/prima-nota.csv", dependencies=[Depends(require_admin)])
-def prima_nota_csv(anno: int | None = None, session: Session = Depends(get_session)):
+def prima_nota_csv(anno: int | None = YEAR, session: Session = Depends(get_session)):
     year = _year(anno)
     entries = list(reversed(services.ledger_rows(session, year)))
     return Response(
@@ -342,7 +352,7 @@ def prima_nota_csv(anno: int | None = None, session: Session = Depends(get_sessi
 
 
 @router.get("/rendiconto", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
-def rendiconto(request: Request, anno: int | None = None, session: Session = Depends(get_session)):
+def rendiconto(request: Request, anno: int | None = YEAR, session: Session = Depends(get_session)):
     year = _year(anno)
     return _render(request, "rendiconto.html", session, section="prima_nota", summary=services.ledger_summary(session, year), year=year)
 
@@ -353,11 +363,12 @@ def rendiconto(request: Request, anno: int | None = None, session: Session = Dep
 
 
 @router.get("/adempimenti", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
-def adempimenti(request: Request, anno: int | None = None, session: Session = Depends(get_session)):
+def adempimenti(request: Request, anno: int | None = YEAR, session: Session = Depends(get_session)):
     year = _year(anno)
     rows = (
         session.query(Deadline)
         .filter(Deadline.due_date >= date(year, 1, 1), Deadline.due_date <= date(year, 12, 31))
+        .filter(Deadline.status != DEADLINE_STATUS_CANCELLED)
         .order_by(Deadline.due_date.asc())
         .all()
     )
@@ -400,7 +411,7 @@ def adempimenti_add(
 
 
 @router.post("/adempimenti/standard", dependencies=[Depends(require_admin)])
-def adempimenti_seed(request: Request, anno: int = Form(...), session: Session = Depends(get_session)):
+def adempimenti_seed(request: Request, anno: int = Form(..., ge=2000, le=2100), session: Session = Depends(get_session)):
     n = services.seed_standard_deadlines(session, anno)
     _flash(request, f"Aggiunti {n} adempimenti standard per il {anno}.")
     return _back(f"/gestionale/adempimenti?anno={anno}")
@@ -416,7 +427,8 @@ def adempimenti_toggle(deadline_id: int, request: Request, fatto: str = Form("1"
 def adempimenti_delete(deadline_id: int, request: Request, session: Session = Depends(get_session)):
     d = session.get(Deadline, deadline_id)
     if d:
-        session.delete(d)
+        # soft delete: gli adempimenti standard non vengono ricreati al riavvio
+        d.status = DEADLINE_STATUS_CANCELLED
         session.commit()
     return _back(request.headers.get("referer") or "/gestionale/adempimenti")
 
@@ -516,8 +528,10 @@ def comunicazione_send(
     comm = session.get(Communication, comm_id)
     if not comm:
         return _back("/gestionale/comunicazioni")
-    if conferma != "INVIA":
-        _flash(request, "Per inviare scrivi INVIA nel campo di conferma.", "error")
+    expected = "REINVIA" if comm.sent_at else "INVIA"
+    if conferma != expected:
+        msg = "Già inviata: per inviarla di nuovo scrivi REINVIA." if comm.sent_at else "Per inviare scrivi INVIA nel campo di conferma."
+        _flash(request, msg, "error")
         return _back(f"/gestionale/comunicazioni/{comm_id}")
     if not mailer.smtp_configured():
         _flash(request, "SMTP non configurato: impossibile inviare email.", "error")
@@ -571,7 +585,8 @@ async def api_assistente(request: Request, session: Session = Depends(get_sessio
     if not isinstance(history, list):
         return JSONResponse({"error": "Richiesta non valida."}, status_code=400)
     try:
-        result = ai.run_assistant(session, history, services.get_org_settings(session))
+        # run_assistant è sincrono (più chiamate di rete): fuori dal loop asyncio
+        result = await run_in_threadpool(ai.run_assistant, session, history, services.get_org_settings(session))
     except ai.AiError as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
     return result

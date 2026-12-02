@@ -52,6 +52,49 @@ class ServicesUnitTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             services.parse_bank_csv("foo;bar\n1;2\n")
 
+    def test_parse_amount_edge_cases(self) -> None:
+        self.assertEqual(services.parse_amount_to_cents("1.500"), 150000)
+        self.assertEqual(services.parse_amount_to_cents("12.000.000"), 1200000000)
+        self.assertEqual(services.parse_amount_to_cents("1.5"), 150)
+        for bad in ("inf", "1e400", "nan", "999999999999"):
+            self.assertIsNone(services.parse_amount_to_cents(bad), bad)
+
+    def test_parse_bank_csv_commas_in_description(self) -> None:
+        csv_text = (
+            "Data;Descrizione;Importo\n"
+            "01/02/2026;BONIFICO DA ROSSI, ORD: X, CAUS: QUOTA, CRO 123, TRN 9;1.234,50\n"
+        )
+        rows = services.parse_bank_csv(csv_text)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["amount_cents"], 123450)
+
+    def test_parse_bank_csv_stable_references(self) -> None:
+        csv_text = "Data;Descrizione;Importo\n01/02/2026;Quota;50\n01/02/2026;Quota;50\n"
+        refs = [r["reference"] for r in services.parse_bank_csv(csv_text)]
+        self.assertEqual(len(set(refs)), 2)
+        self.assertEqual(refs, [r["reference"] for r in services.parse_bank_csv(csv_text)])
+
+    def test_csv_formula_injection_neutralized(self) -> None:
+        out = services.members_csv(
+            [{"nome": "=cmd|calc!A0", "codice_fiscale": "", "email": "@x", "telefono": "+39", "disciplina": "", "tesserato": True,
+              "pagamento": "paid", "certificato_scadenza": None, "certificato_stato": "mancante", "iscritto_il": None}]
+        )
+        self.assertIn(";'=cmd|calc!A0;", out)
+        self.assertIn(";'@x;", out)
+
+    def test_ai_projection_hides_contacts(self) -> None:
+        row = {"id": 1, "nome": "A B", "email": "a@b.c", "telefono": "333", "codice_fiscale": "XX", "disciplina": "Bici",
+               "tesserato": True, "pagamento": "paid", "certificato_scadenza": None, "certificato_stato": "mancante", "iscritto_il": None}
+        projected = ai._member_for_ai(row)
+        for key in ("email", "telefono", "codice_fiscale"):
+            self.assertNotIn(key, projected)
+        ev = ai._event_for_ai({"evento": "E", "data": None, "iscrizioni": [
+            {"nome": "A", "email": "a@b.c", "telefono": "1", "disciplina": "", "percorso": "", "pranzo": "", "intolleranze": "Glutine",
+             "maglia": "", "pagamento": "paid"}]})
+        self.assertEqual(ev["intolleranze_aggregate"], {"glutine": 1})
+        self.assertNotIn("intolleranze", ev["iscrizioni"][0])
+        self.assertNotIn("email", ev["iscrizioni"][0])
+
     def test_certificate_status(self) -> None:
         today = date(2026, 6, 1)
         self.assertEqual(services.certificate_status(None, today), "mancante")
@@ -210,6 +253,38 @@ class GestionaleRoutesTests(unittest.TestCase):
         r = self.client.get(f"/gestionale/rendiconto?anno={year}")
         self.assertIn("Supporto generale", r.text)
 
+    def test_csv_reimport_does_not_duplicate(self) -> None:
+        self.login()
+        csv_bytes = b"Data;Descrizione;Importo\n07/02/2026;TEST-GEST dedup;10,00\n"
+        for _ in range(2):
+            self.client.post("/gestionale/prima-nota/import-csv", files={"file": ("e.csv", csv_bytes, "text/csv")})
+        with SessionLocal() as s:
+            n = s.query(LedgerEntry).filter(LedgerEntry.description == "TEST-GEST dedup").count()
+        self.assertEqual(n, 1)
+
+    def test_invalid_params_are_rejected_not_500(self) -> None:
+        self.login()
+        self.assertEqual(self.client.get("/gestionale/prima-nota?anno=10000").status_code, 422)
+        self.assertEqual(self.client.get("/gestionale/certificati?giorni=999999999").status_code, 422)
+        r = self.client.post("/gestionale/prima-nota", data={"data": "2026-01-01", "importo": "inf", "descrizione": "TEST-GEST inf"})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("non validi", r.text)
+
+    def test_deleted_standard_deadline_is_not_recreated(self) -> None:
+        self.login()
+        year = date.today().year + 6
+        with SessionLocal() as s:
+            services.seed_standard_deadlines(s, year)
+            d = s.query(Deadline).filter(Deadline.template_key == f"iva_398_q1:{year}").one()
+            did = d.id
+        self.client.post(f"/gestionale/adempimenti/{did}/elimina")
+        with SessionLocal() as s:
+            services.seed_standard_deadlines(s, year)
+            open_count = s.query(Deadline).filter(Deadline.template_key == f"iva_398_q1:{year}", Deadline.status == "aperta").count()
+            s.query(Deadline).filter(Deadline.template_key.like(f"%:{year}")).delete(synchronize_session=False)
+            s.commit()
+        self.assertEqual(open_count, 0)
+
     def test_deadlines_seed_is_idempotent(self) -> None:
         self.login()
         year = date.today().year + 5
@@ -236,9 +311,22 @@ class GestionaleRoutesTests(unittest.TestCase):
                     medical_certificate_expiry=date.today() + timedelta(days=5),
                 )
             )
+            s.add(
+                Member(
+                    name="Gest Senzadata",
+                    first_name="Gest",
+                    last_name="Senzadata",
+                    email="gest-test@example.test",
+                    membership_type="annuale",
+                    membership_status="tesserato",
+                    payment_status="paid",
+                )
+            )
             s.commit()
         r = self.client.get("/gestionale/certificati")
         self.assertIn("gest-test@example.test", r.text)
+        self.assertIn("Gest Senzadata", r.text)
+        self.assertIn("senza data", self.client.get("/gestionale").text)
         r = self.client.post("/gestionale/certificati/promemoria", follow_redirects=False)
         self.assertEqual(r.status_code, 303)
         r = self.client.get(r.headers["location"])
@@ -268,6 +356,13 @@ class GestionaleRoutesTests(unittest.TestCase):
             cid = c.id
         r = self.client.post(f"/gestionale/comunicazioni/{cid}/invia", data={"destinatari": "tesserati", "conferma": "no"}, follow_redirects=True)
         self.assertIn("scrivi INVIA", r.text)
+        with SessionLocal() as s:
+            c = s.get(Communication, cid)
+            from datetime import datetime as _dt
+            c.sent_at = _dt.utcnow()
+            s.commit()
+        r = self.client.post(f"/gestionale/comunicazioni/{cid}/invia", data={"destinatari": "tesserati", "conferma": "INVIA"}, follow_redirects=True)
+        self.assertIn("REINVIA", r.text)
 
     def test_assistant_api_without_key(self) -> None:
         self.login()

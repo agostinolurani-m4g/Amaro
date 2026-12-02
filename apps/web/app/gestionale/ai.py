@@ -359,19 +359,52 @@ ASSISTANT_SYSTEM = (
 )
 
 
+# Minimizzazione dei dati verso Claude: niente CF, email, telefono; intolleranze
+# (dati sanitari) solo aggregate e anonime. I dettagli restano nelle pagine del gestionale.
+_AI_MEMBER_FIELDS = ("id", "nome", "disciplina", "tesserato", "pagamento", "certificato_scadenza", "certificato_stato", "iscritto_il")
+
+
+def _member_for_ai(row: dict) -> dict:
+    return {k: row.get(k) for k in _AI_MEMBER_FIELDS}
+
+
+def _event_for_ai(data: dict) -> dict:
+    from collections import Counter
+
+    regs = data["iscrizioni"]
+    intolerances = Counter(r["intolleranze"].strip().lower() for r in regs if r["intolleranze"].strip())
+    return {
+        "evento": data["evento"],
+        "data": data["data"],
+        "totale_iscritti": len(regs),
+        "iscrizioni": [
+            {k: r[k] for k in ("nome", "disciplina", "percorso", "pranzo", "maglia", "pagamento")} for r in regs
+        ],
+        "intolleranze_aggregate": dict(intolerances),
+        "nota": "Contatti e intolleranze nominative sono visibili solo nel gestionale.",
+    }
+
+
 def _run_tool(session: Session, name: str, args: dict) -> Any:
     if name == "panoramica_associazione":
         return services.snapshot_for_ai(session)
     if name == "cerca_soci":
-        return services.list_members(
+        rows = services.list_members(
             session,
             query=str(args.get("testo") or ""),
             stato=str(args.get("stato") or ""),
             certificato=str(args.get("certificato") or ""),
             limit=min(int(args.get("limite") or 50), 200),
         )
+        return [_member_for_ai(r) for r in rows]
     if name == "certificati_in_scadenza":
-        return services.expiring_certificates(session, days=int(args.get("giorni") or 30))
+        giorni = max(0, min(int(args.get("giorni") or 30), 3650))
+        return {
+            "in_scadenza_o_scaduti": [
+                {**_member_for_ai(r), "giorni": r["giorni"]} for r in services.expiring_certificates(session, days=giorni)
+            ],
+            "senza_data_certificato": [_member_for_ai(r) for r in services.missing_certificates(session)],
+        }
     if name == "eventi":
         return services.events_overview(
             session, upcoming=args.get("periodo") != "passati", limit=min(int(args.get("limite") or 10), 50)
@@ -380,11 +413,11 @@ def _run_tool(session: Session, name: str, args: dict) -> Any:
         data = services.event_registrations(session, int(args["evento_id"]))
         if data is None:
             raise ValueError("Evento non trovato")
-        return data
+        return _event_for_ai(data)
     if name == "rendiconto":
         return services.ledger_summary(session, int(args.get("anno") or date.today().year))
     if name == "adempimenti":
-        return services.upcoming_deadlines(session, days=int(args.get("giorni") or 90))
+        return services.upcoming_deadlines(session, days=max(0, min(int(args.get("giorni") or 90), 3650)))
     raise ValueError(f"Strumento sconosciuto: {name}")
 
 

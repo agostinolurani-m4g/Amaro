@@ -31,4 +31,15 @@
   </tbody>
 </table>
 </div>
+{% if missing %}
+<section class="g-card">
+  <h2>Tesserati senza data di scadenza ({{ missing|length }})</h2>
+  <p class="g-muted small">Il certificato non è stato letto (OCR fallito o revisione manuale): verifica il documento nel pannello dati e inserisci la scadenza.</p>
+  <ul class="g-list">
+    {% for r in missing %}
+    <li><span class="g-pill g-pill--grey">mancante</span><div><strong>{{ r.nome }}</strong><small class="g-muted">{{ r.disciplina }} · <a href="/admin/member/edit/{{ r.id }}">Inserisci scadenza</a></small></div></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 {% endblock %}

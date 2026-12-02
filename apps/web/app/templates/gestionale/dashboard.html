@@ -5,7 +5,7 @@
 {% set r = d.rendiconto %}
 <section class="g-kpis" aria-label="Indicatori">
   <a class="g-kpi" href="/gestionale/soci?stato=tesserati"><span>Soci attivi</span><strong>{{ d.soci_attivi }}</strong><small>+{{ d.soci_nuovi_anno }} nel {{ d.oggi.year }}</small></a>
-  <a class="g-kpi{% if d.certificati_scaduti %} g-kpi--alert{% endif %}" href="/gestionale/certificati"><span>Certificati da rinnovare</span><strong>{{ d.certificati|length }}</strong><small>{{ d.certificati_scaduti }} già scaduti</small></a>
+  <a class="g-kpi{% if d.certificati_scaduti %} g-kpi--alert{% endif %}" href="/gestionale/certificati"><span>Certificati da rinnovare</span><strong>{{ d.certificati|length }}</strong><small>{{ d.certificati_scaduti }} già scaduti{% if d.certificati_mancanti %} · {{ d.certificati_mancanti }} senza data{% endif %}</small></a>
   <a class="g-kpi" href="/gestionale/prima-nota"><span>Saldo {{ r.year }}</span><strong>{{ eur(r.saldo_cents) }}</strong><small>entrate {{ eur(r.entrate_cents) }}</small></a>
   <a class="g-kpi{% if d.pagamenti_online_da_registrare %} g-kpi--warn{% endif %}" href="/gestionale/prima-nota"><span>Pagamenti online da registrare</span><strong>{{ d.pagamenti_online_da_registrare }}</strong><small>{{ r.da_categorizzare }} movimenti da categorizzare</small></a>
   <a class="g-kpi" href="/gestionale/soci?stato=da_tesserare"><span>Richieste pendenti</span><strong>{{ d.richieste_pendenti }}</strong><small>tesseramenti non completati</small></a>
@@ -68,7 +68,8 @@
       {% endfor %}
     </ul>
     <form method="post" action="/gestionale/certificati/promemoria"><button class="g-btn" type="submit">✉ Prepara promemoria</button></form>
-    {% else %}<p class="g-muted">Tutti i certificati dei tesserati sono validi per i prossimi 30 giorni.</p>{% endif %}
+    {% else %}<p class="g-muted">Nessun certificato con data in scadenza nei prossimi 30 giorni.</p>{% endif %}
+    {% if d.certificati_mancanti %}<p class="g-flash g-flash--warn">{{ d.certificati_mancanti }} tesserati non hanno la data di scadenza del certificato. <a href="/gestionale/certificati">Controlla</a></p>{% endif %}
   </section>
 
   <section class="g-card">

@@ -41,13 +41,14 @@ def send_bulk(messages: list[tuple[str, str, str]]) -> int:
             msg = EmailMessage()
             msg["Subject"] = subject
             msg["From"] = settings.smtp_from
-            msg["To"] = to_addr
             msg.set_content(body)
             try:
+                msg["To"] = to_addr
                 server.send_message(msg)
                 sent += 1
-            except smtplib.SMTPException:
-                logger.exception("Invio fallito a %s", to_addr)
+            except (smtplib.SMTPException, ValueError):
+                # ValueError: indirizzo con CR/LF o malformato (dati dal form pubblico)
+                logger.exception("Invio fallito a %r", to_addr)
     except (OSError, smtplib.SMTPException):
         logger.exception("Connessione SMTP fallita")
     finally:

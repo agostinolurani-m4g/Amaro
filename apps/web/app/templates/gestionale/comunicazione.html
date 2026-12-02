@@ -33,7 +33,8 @@
           </select>
         </label>
         <p class="g-muted small">Se la prima riga è <code>Oggetto: …</code> diventa l'oggetto dell'email. Salva prima di inviare.</p>
-        <label>Scrivi <strong>INVIA</strong> per confermare<input name="conferma" autocomplete="off" required pattern="INVIA" /></label>
+        {% set word = 'REINVIA' if c.sent_at else 'INVIA' %}
+        <label>Scrivi <strong>{{ word }}</strong> per confermare<input name="conferma" autocomplete="off" required pattern="{{ word }}" /></label>
         <button class="g-btn g-btn--primary" type="submit">Invia</button>
       </form>
       {% endif %}
