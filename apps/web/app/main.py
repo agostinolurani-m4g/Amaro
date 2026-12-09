@@ -3260,6 +3260,7 @@ def member_upload_documents(
     request_manual_review: str | None = Form(None),
     session: Session = Depends(get_session),
 ) -> RedirectResponse:
+    member = _member_from_session(request, session)
     if not member:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
