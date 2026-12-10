@@ -51,6 +51,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .acsi import send_member_documents_for_manual_review
 from .admin import setup_admin
+from .gestionale import ensure_gestionale_schema, setup_gestionale
 from .m4g_common import (
     apply_m4g_payment_by_reference,
     ensure_bar_order_schema,
@@ -408,6 +409,7 @@ app.include_router(m4g_admin_router)
 app.include_router(m4g_router)
 app.include_router(content.router)
 setup_admin(app)
+setup_gestionale(app)
 
 
 @app.exception_handler(M4gLoginRequired)
@@ -569,6 +571,7 @@ def on_startup() -> None:
     ensure_membership_payment_schema()
     ensure_bar_order_schema()
     ensure_m4g_registration_schema()
+    ensure_gestionale_schema()
     session = SessionLocal()
     try:
         seed_sample_data(session)

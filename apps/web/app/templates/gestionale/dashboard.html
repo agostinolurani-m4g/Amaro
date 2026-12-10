@@ -1,0 +1,99 @@
+{% extends "_layout.html" %}
+{% set page_title = "Cruscotto" %}
+{% block content %}
+{% call ui.page_head("Ciao " ~ (user.full_name or user.label).split(" ")[0], "Situazione di " ~ org.name ~ " al " ~ today|data) %}
+  {% if ctx.can("soci.edit") %}<a class="btn" href="{{ PREFIX }}/soci/nuovo">{{ ui.icon("plus", "icon-sm") }}Nuovo socio</a>{% endif %}
+  {% if ctx.can("eventi.edit") %}<a class="btn" href="{{ PREFIX }}/eventi/nuovo">{{ ui.icon("plus", "icon-sm") }}Nuovo evento</a>{% endif %}
+  {% if ctx.can("contabilita.edit") %}<a class="btn btn-primary" href="{{ PREFIX }}/contabilita/nuovo">{{ ui.icon("plus", "icon-sm") }}Movimento</a>{% endif %}
+{% endcall %}
+
+<div class="grid grid-4 mb">
+  {{ ui.stat("Soci attivi", kpis.total, kpis.new_30 ~ " nuovi negli ultimi 30 giorni", PREFIX ~ "/soci", "", "users") }}
+  {{ ui.stat("Tesserati", kpis.completed, kpis.pending ~ " da tesserare", PREFIX ~ "/soci?stato=tesserato", "ok" if kpis.completed else "", "id") }}
+  {{ ui.stat("Certificati scaduti", kpis.cert_expired, kpis.cert_expiring ~ " in scadenza entro 30 giorni", PREFIX ~ "/certificati", "bad" if kpis.cert_expired else "", "heart") }}
+  {% if accounting %}
+  {{ ui.stat("Saldo " ~ accounting.year, accounting.balance_cents|euro, "Entrate " ~ (accounting.income_cents|euro) ~ " · Uscite " ~ (accounting.expense_cents|euro), PREFIX ~ "/contabilita", "bad" if accounting.balance_cents < 0 else "", "wallet") }}
+  {% else %}
+  {{ ui.stat("Quota non pagata", kpis.unpaid, "soci senza pagamento registrato", PREFIX ~ "/soci?pagamento=da_pagare", "warn" if kpis.unpaid else "", "wallet") }}
+  {% endif %}
+</div>
+
+<div class="grid grid-sidebar">
+  <div class="stack">
+    <section class="card">
+      <div class="card-head"><h2>Da fare</h2></div>
+      <div class="card-body">
+        {% if todo %}
+        <ul class="list-plain">
+          {% for item in todo %}
+          <li>
+            <span class="badge badge-{{ item.kind }}"><span class="dot"></span></span>
+            <span class="grow">{{ item.text }}</span>
+            <a class="btn btn-sm" href="{{ item.href }}">Apri</a>
+          </li>
+          {% endfor %}
+        </ul>
+        {% else %}
+        {{ ui.empty("Tutto in ordine", "Nessuna scadenza o pratica in sospeso.", "check") }}
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Prossimi eventi</h2><a class="btn btn-sm btn-ghost" href="{{ PREFIX }}/eventi">Tutti</a></div>
+      {% if events %}
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Evento</th><th>Data</th><th class="num">Iscritti</th><th class="num">Pagati</th><th style="width:28%">Capienza</th></tr></thead>
+          <tbody>
+          {% for row in events %}
+            <tr>
+              <td><a class="cell-main" href="{{ PREFIX }}/eventi/{{ row.event.id }}/iscrizioni">{{ row.event.title }}</a><div class="cell-sub">{{ row.event.location or "" }}</div></td>
+              <td class="nowrap">{{ row.event.date|data }}<div class="cell-sub">{% if row.days == 0 %}oggi{% elif row.days == 1 %}domani{% else %}tra {{ row.days }} giorni{% endif %}</div></td>
+              <td class="num">{{ row.total }}</td>
+              <td class="num">{{ row.paid }}</td>
+              <td>
+                {% if row.capacity %}
+                <div class="progress" title="{{ row.total }} su {{ row.capacity }}"><span style="width: {{ [100, (row.total * 100 / row.capacity)|round|int]|min }}%"></span></div>
+                <div class="cell-sub">{{ row.total }} / {{ row.capacity }}</div>
+                {% else %}<span class="faint">illimitata</span>{% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="card-body">{{ ui.empty("Nessun evento in programma", None, "calendar") }}</div>
+      {% endif %}
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card">
+      <div class="card-head"><h3>Stagione {{ today.year }}</h3></div>
+      <div class="card-body">
+        <dl class="dl">
+          <dt>Soci della stagione</dt><dd>{{ kpis.season }}</dd>
+          <dt>Da tesserare</dt><dd>{{ kpis.pending }}</dd>
+          <dt>Quota da incassare</dt><dd>{{ kpis.unpaid }}</dd>
+          <dt>Certificati mancanti</dt><dd>{{ kpis.cert_missing }}</dd>
+          <dt>Staff</dt><dd>{{ staff_count }} persone</dd>
+        </dl>
+      </div>
+    </section>
+    {% if activity %}
+    <section class="card">
+      <div class="card-head"><h3>Ultime attività</h3><a class="btn btn-sm btn-ghost" href="{{ PREFIX }}/impostazioni/registro">Registro</a></div>
+      <div class="card-body">
+        <ul class="list-plain small">
+          {% for a in activity %}
+          <li><span class="grow"><strong>{{ a.user_label or "Sistema" }}</strong> · {{ a.action }} {{ a.entity }}{% if a.summary %}: <span class="muted">{{ a.summary|truncate(70) }}</span>{% endif %}<br><span class="faint">{{ a.created_at|dataora }}</span></span></li>
+          {% endfor %}
+        </ul>
+      </div>
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

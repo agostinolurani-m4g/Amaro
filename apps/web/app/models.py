@@ -1,7 +1,7 @@
 from sqlalchemy import Column, Date, DateTime, ForeignKey, Integer, String, Text, Boolean, func
 from sqlalchemy.orm import Mapped, relationship
 
-from .database import Base
+from .database import Base, TenantMixin
 
 DOCUMENT_CATEGORY_IDENTITY = "Carta d'identita / Passaporto"
 DOCUMENT_CATEGORY_HEALTH = "Tessera sanitaria"
@@ -11,7 +11,7 @@ MEMBERSHIP_STATUS_PENDING = "da_tesserare"
 MEMBERSHIP_STATUS_COMPLETED = "tesserato"
 
 
-class Event(Base):
+class Event(TenantMixin, Base):
     __tablename__ = "events"
 
     id: Mapped[int] = Column(Integer, primary_key=True)
@@ -78,7 +78,7 @@ class Event(Base):
     )
 
 
-class MerchItem(Base):
+class MerchItem(TenantMixin, Base):
     __tablename__ = "merch_items"
 
     id: Mapped[int] = Column(Integer, primary_key=True)
@@ -90,7 +90,7 @@ class MerchItem(Base):
     image_url: Mapped[str | None] = Column(String(255))
 
 
-class Member(Base):
+class Member(TenantMixin, Base):
     __tablename__ = "members"
 
     id: Mapped[int] = Column(Integer, primary_key=True)
@@ -129,6 +129,14 @@ class Member(Base):
     strava_refresh_token: Mapped[str | None] = Column(Text)
     strava_expires_at: Mapped[int | None] = Column(Integer)
     strava_athlete_id: Mapped[int | None] = Column(Integer)
+    # Gestionale: libro soci e tesseramento
+    member_number: Mapped[int | None] = Column(Integer)  # n. progressivo libro soci
+    admitted_at: Mapped[Date | None] = Column(Date)  # data ammissione
+    ended_at: Mapped[Date | None] = Column(Date)  # data cessazione (vuoto = socio attivo)
+    season_year: Mapped[int | None] = Column(Integer)  # anno sociale del tesseramento
+    card_number: Mapped[str | None] = Column(String(60))  # n. tessera ente (ACSI, FCI…)
+    card_expiry: Mapped[Date | None] = Column(Date)
+    internal_notes: Mapped[str | None] = Column(Text)
     created_at: Mapped[DateTime] = Column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -137,7 +145,7 @@ class Member(Base):
     )
 
 
-class MemberDocument(Base):
+class MemberDocument(TenantMixin, Base):
     __tablename__ = "member_documents"
 
     id: Mapped[int] = Column(Integer, primary_key=True)
@@ -156,7 +164,7 @@ class MemberDocument(Base):
     member: Mapped["Member"] = relationship("Member", back_populates="documents")
 
 
-class MembershipPayment(Base):
+class MembershipPayment(TenantMixin, Base):
     __tablename__ = "membership_payments"
 
     id: Mapped[int] = Column(Integer, primary_key=True)
@@ -172,7 +180,7 @@ class MembershipPayment(Base):
     member_id: Mapped[int | None] = Column(ForeignKey("members.id"))
 
 
-class EventRegistration(Base):
+class EventRegistration(TenantMixin, Base):
     __tablename__ = "event_registrations"
 
     id: Mapped[int] = Column(Integer, primary_key=True)
@@ -205,6 +213,10 @@ class EventRegistration(Base):
     payment_reference: Mapped[str | None] = Column(String(40))
     payment_status: Mapped[str | None] = Column(String(20))
     total_amount_cents: Mapped[int | None] = Column(Integer)
+    # Gestionale: giorno gara
+    bib_number: Mapped[str | None] = Column(String(20))  # pettorale
+    checked_in_at: Mapped[DateTime | None] = Column(DateTime(timezone=True))
+    admin_notes: Mapped[str | None] = Column(Text)
     created_at: Mapped[DateTime] = Column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -212,7 +224,7 @@ class EventRegistration(Base):
     event: Mapped["Event"] = relationship("Event", back_populates="registrations")
 
 
-class EventWaitlistEntry(Base):
+class EventWaitlistEntry(TenantMixin, Base):
     __tablename__ = "event_waitlist_entries"
 
     id: Mapped[int] = Column(Integer, primary_key=True)
@@ -252,7 +264,7 @@ class BarOrder(Base):
     redeemed_at: Mapped[DateTime | None] = Column(DateTime(timezone=True))
 
 
-class PhotoAlbum(Base):
+class PhotoAlbum(TenantMixin, Base):
     """Album foto del sito, gestito dal gestionale (/admin/foto)."""
 
     __tablename__ = "photo_albums"
@@ -276,7 +288,7 @@ class PhotoAlbum(Base):
     )
 
 
-class Photo(Base):
+class Photo(TenantMixin, Base):
     """Foto caricata dal gestionale: file in UPLOAD_PATH/media, servita su /media/."""
 
     __tablename__ = "photos"
@@ -310,7 +322,7 @@ class Photo(Base):
         return f"/media/{self.thumb_filename}"
 
 
-class BlogPost(Base):
+class BlogPost(TenantMixin, Base):
     __tablename__ = "blog_posts"
 
     id: Mapped[int] = Column(Integer, primary_key=True)
@@ -331,7 +343,7 @@ class BlogPost(Base):
     cover_photo: Mapped["Photo | None"] = relationship("Photo")
 
 
-class MemberRide(Base):
+class MemberRide(TenantMixin, Base):
     """Uscita riservata ai soci: compare solo nell'area tesserati (sola lettura)."""
 
     __tablename__ = "member_rides"

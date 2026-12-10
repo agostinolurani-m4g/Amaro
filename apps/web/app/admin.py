@@ -149,14 +149,46 @@ def _membership_status_label(status: str | None) -> str:
     return "Da tesserare"
 
 
+def _staff_superadmin(login: str | None, password: str | None) -> bool:
+    """Login di /admin con un superadmin del gestionale."""
+    from .gestionale.models import StaffUser
+    from .gestionale.security import verify_password
+
+    login = (login or "").strip().lower()
+    if not login or not password:
+        return False
+    with SessionLocal() as session:
+        user = session.query(StaffUser).filter(StaffUser.login == login).first()
+        return bool(
+            user and user.is_active and user.is_superadmin
+            and verify_password(password, user.password_hash)
+        )
+
+
+def _session_is_superadmin(request: Request) -> bool:
+    """Chi è entrato nel gestionale come superadmin vede anche /admin."""
+    from .gestionale.models import StaffUser
+
+    user_id = request.session.get("g_uid")
+    if not user_id:
+        return False
+    with SessionLocal() as session:
+        user = session.get(StaffUser, user_id)
+        return bool(user and user.is_active and user.is_superadmin)
+
+
 class AdminAuth(AuthenticationBackend):
     async def login(self, request: Request) -> bool:
-        if not settings.admin_username or not settings.admin_password:
-            return False
         form = await request.form()
         username = form.get("username")
         password = form.get("password")
-        if username == settings.admin_username and password == settings.admin_password:
+        env_ok = bool(
+            settings.admin_username
+            and settings.admin_password
+            and username == settings.admin_username
+            and password == settings.admin_password
+        )
+        if env_ok or await run_in_threadpool(_staff_superadmin, username, password):
             request.session["admin_authenticated"] = True
             return True
         return False
@@ -166,7 +198,12 @@ class AdminAuth(AuthenticationBackend):
         return True
 
     async def authenticate(self, request: Request) -> bool:
-        return bool(request.session.get("admin_authenticated"))
+        if request.session.get("admin_authenticated"):
+            return True
+        if await run_in_threadpool(_session_is_superadmin, request):
+            request.session["admin_authenticated"] = True
+            return True
+        return False
 
 
 def _format_it_date(value: object) -> str:
