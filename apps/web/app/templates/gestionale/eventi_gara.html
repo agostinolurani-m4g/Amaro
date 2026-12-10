@@ -1,0 +1,39 @@
+{% extends "_layout.html" %}
+{% set page_title = "Giorno gara · " ~ event.title %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/eventi.css?v=1">{% endblock %}
+{% block content %}
+{% call ui.page_head(event.title, event.date|data ~ " · " ~ (event.location or ""), [("Eventi", PREFIX ~ "/eventi")]) %}{% endcall %}
+{% set section = "gara" %}
+{% include "eventi_nav.html" %}
+<div class="gara-bar">
+  <div class="gara-count">{{ present }} <span class="muted">presenti su {{ total }}</span></div>
+  <form method="get" class="gara-search"><input type="search" name="q" value="{{ q }}" placeholder="Cerca nome o numero di pettorale" autofocus></form>
+</div>
+<section class="card">
+  {% for row in rows %}
+  {% set r = row.reg %}
+  <div class="gara-row{% if r.checked_in_at %} done{% elif row.unpaid or row.cert_missing %} alert-row{% endif %}">
+    <div class="gara-bib">{{ r.bib_number or "–" }}</div>
+    <div class="gara-main">
+      <div class="name">{{ row.name }}</div>
+      <div class="cell-sub">{{ row.route }}{% if r.team_name %} · {{ r.team_name }}{% endif %}</div>
+      <div>
+        {% if row.unpaid %}{{ ui.badge("Non pagato", "bad") }}{% endif %}
+        {% if row.cert_missing %}{{ ui.badge("Manca il certificato", "warn") }}{% endif %}
+        {% if r.checked_in_at %}{{ ui.badge("Presente", "ok") }}{% endif %}
+      </div>
+    </div>
+    {% if ctx.can("eventi.edit") %}
+    <form method="post" action="{{ PREFIX }}/eventi/{{ event.id }}/iscrizioni/{{ r.id }}/azione">
+      {{ csrf_input(csrf_token) }}
+      <input type="hidden" name="back" value="gara"><input type="hidden" name="q" value="{{ q }}">
+      {% if r.checked_in_at %}<input type="hidden" name="action" value="uncheckin"><button class="btn" type="submit">Annulla</button>
+      {% else %}<input type="hidden" name="action" value="checkin"><button class="btn btn-primary" type="submit">Check-in</button>{% endif %}
+    </form>
+    {% endif %}
+  </div>
+  {% else %}
+  {{ ui.empty("Nessun iscritto trovato", "Prova con un altro nome o numero.", "search") }}
+  {% endfor %}
+</section>
+{% endblock %}

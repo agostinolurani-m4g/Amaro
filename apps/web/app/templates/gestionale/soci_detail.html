@@ -1,0 +1,141 @@
+{% extends "_layout.html" %}
+{% import "soci__fields.html" as sf %}
+{% set page_title = label %}
+{% block content %}
+{% call ui.page_head(label, member.email ~ (" · socio n. " ~ member.member_number if member.member_number else ""), [("Soci", PREFIX ~ "/soci")]) %}
+  {% if member.ended_at %}{{ ui.badge("Cessato dal " ~ member.ended_at|data, "") }}{% elif member.membership_status == "tesserato" %}{{ ui.badge("Tesserato", "ok") }}{% else %}{{ ui.badge("Da tesserare", "warn") }}{% endif %}
+  {% if can_delete %}{{ ui.post_button(PREFIX ~ "/soci/" ~ member.id ~ "/elimina", "Elimina", csrf_token, "Eliminare definitivamente il socio e i suoi documenti? L'operazione non si può annullare.", "btn btn-danger", "trash") }}{% endif %}
+{% endcall %}
+
+{% if secret %}
+<div class="alert alert-warn mb">
+  <strong>{% if new_password %}Socio creato. {% endif %}Password per l'area soci:</strong> <span class="secret">{{ secret }}</span><br>
+  <span class="small">Copiala adesso e comunicala al socio: non verrà più mostrata.</span>
+</div>
+{% endif %}
+{% if errors %}<div class="alert alert-bad mb">Salvataggio non riuscito: controlla i campi evidenziati.</div>{% endif %}
+
+<nav class="tabs">
+  {% for key, name in tabs %}<a href="?tab={{ key }}"{% if key == tab %} class="active"{% endif %}>{{ name }}</a>{% endfor %}
+</nav>
+
+{% if tab == "anagrafica" %}
+<form method="post" action="{{ PREFIX }}/soci/{{ member.id }}">
+  {{ csrf_input(csrf_token) }}<input type="hidden" name="tab" value="anagrafica">
+  <fieldset class="section" {% if not can_edit %}disabled{% endif %}><legend>Anagrafica</legend>{{ sf.anagrafica(v, errors, can_sens) }}</fieldset>
+  {% if not can_sens %}<p class="muted small">Codice fiscale, residenza e documenti sono visibili solo al personale autorizzato.</p>{% endif %}
+  {% if can_edit %}<div class="form-actions"><button class="btn btn-primary" type="submit">Salva</button></div>{% endif %}
+</form>
+
+{% elif tab == "tesseramento" %}
+<div class="grid grid-sidebar">
+  <form method="post" action="{{ PREFIX }}/soci/{{ member.id }}">
+    {{ csrf_input(csrf_token) }}<input type="hidden" name="tab" value="tesseramento">
+    <fieldset class="section" {% if not can_edit %}disabled{% endif %}><legend>Tesseramento</legend>{{ sf.tesseramento(v, errors, statuses, payments_choices) }}</fieldset>
+    {% if can_edit %}<div class="form-actions"><button class="btn btn-primary" type="submit">Salva</button></div>{% endif %}
+  </form>
+  <div class="stack">
+    <section class="card"><div class="card-head"><h3>Situazione</h3></div><div class="card-body">
+      <dl class="dl">
+        <dt>Iscritto il</dt><dd>{{ member.created_at|data if member.created_at else "" }}</dd>
+        <dt>Certificato</dt><dd>{{ ui.cert_badge(member.medical_certificate_expiry, today) }}</dd>
+        <dt>Tessera ente</dt><dd>{{ member.card_number or "—" }}{% if member.card_expiry %} (scade {{ member.card_expiry|data }}){% endif %}</dd>
+        {% if member.acsi_submitted_at %}<dt>Inviato ad ACSI</dt><dd>{{ member.acsi_submitted_at|dataora }}</dd>{% endif %}
+      </dl>
+    </div></section>
+    {% if can_edit %}
+    <section class="card"><div class="card-head"><h3>{% if member.ended_at %}Socio cessato{% else %}Cessazione{% endif %}</h3></div><div class="card-body">
+      {% if member.ended_at %}
+      <p class="muted small">Cessato dal {{ member.ended_at|data }}.</p>
+      {{ ui.post_button(PREFIX ~ "/soci/" ~ member.id ~ "/riattiva", "Riattiva il socio", csrf_token) }}
+      {% else %}
+      <form method="post" action="{{ PREFIX }}/soci/{{ member.id }}/cessa" data-confirm="Segnare il socio come cessato?">
+        {{ csrf_input(csrf_token) }}
+        {{ ui.input("ended_at", "Data di cessazione", today.isoformat(), "date", False, "Il socio resta in archivio e nel libro soci.", True) }}
+        <div class="form-actions"><button class="btn" type="submit">Cessa il socio</button></div>
+      </form>
+      {% endif %}
+    </div></section>
+    {% if acsi_on %}
+    <section class="card"><div class="card-head"><h3>ACSI</h3></div><div class="card-body">
+      {{ ui.post_button(PREFIX ~ "/soci/" ~ member.id ~ "/acsi", "Invia ad ACSI", csrf_token, "Inviare la pratica di questo socio ad ACSI?", "btn", "send") }}
+    </div></section>
+    {% endif %}
+    {% endif %}
+  </div>
+</div>
+
+{% elif tab == "documenti" %}
+<section class="card mb">
+  <div class="card-head"><h2>Documenti</h2></div>
+  {% if documents %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>File</th><th>Categoria</th><th>Esito controllo</th><th>Caricato</th><th></th></tr></thead>
+    <tbody>
+    {% for d in documents %}
+      <tr>
+        <td><a class="cell-main" href="{{ PREFIX }}/soci/{{ member.id }}/documenti/{{ d.id }}">{{ d.original_name }}</a></td>
+        <td>{{ d.document_category or "—" }}</td>
+        <td>{% if d.ocr_valid is true %}{{ ui.badge("Valido", "ok") }}{% elif d.ocr_valid is false %}{{ ui.badge("Da controllare", "bad") }}{% elif d.ocr_status == "pending" or not d.ocr_status %}{{ ui.badge("In attesa", "") }}{% else %}{{ ui.badge("Non verificabile", "warn") }}{% endif %}
+          {% if d.ocr_notes %}<div class="cell-sub">{{ d.ocr_notes|truncate(120) }}</div>{% endif %}</td>
+        <td class="nowrap">{{ d.uploaded_at|dataora }}</td>
+        <td class="text-right">{% if can_edit %}{{ ui.post_button(PREFIX ~ "/soci/" ~ member.id ~ "/documenti/" ~ d.id ~ "/elimina", "Elimina", csrf_token, "Eliminare questo documento?", "btn btn-sm btn-danger") }}{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody></table></div>
+  {% else %}<div class="card-body">{{ ui.empty("Nessun documento", "Carica un documento d'identità, la tessera sanitaria o il certificato medico.", "file") }}</div>{% endif %}
+</section>
+{% if can_edit %}
+<section class="card"><div class="card-head"><h3>Carica documenti</h3></div><div class="card-body">
+  <form method="post" action="{{ PREFIX }}/soci/{{ member.id }}/documenti" enctype="multipart/form-data">
+    {{ csrf_input(csrf_token) }}
+    <div class="form-grid">
+      {{ ui.select("categoria", "Categoria", category_options, None, None, False, "Senza categoria") }}
+      <div class="field"><label for="f-files">File (PDF o immagini, max 15 MB)</label><input type="file" id="f-files" name="files" multiple required accept=".pdf,.jpg,.jpeg,.png,.webp,.heic"></div>
+    </div>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">{{ ui.icon("upload", "icon-sm") }}Carica</button></div>
+  </form>
+</div></section>
+{% endif %}
+
+{% elif tab == "pagamenti" %}
+<section class="card mb">
+  <div class="card-head"><h2>Quote associative</h2></div>
+  {% if payments %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>Riferimento</th><th>Sport</th><th class="num">Importo</th><th>Stato</th><th>Data</th></tr></thead>
+    <tbody>{% for p in payments %}<tr><td>{{ p.reference }}</td><td>{{ p.sport_type }}</td><td class="num">{{ p.amount_cents|euro }}</td>
+      <td>{% if p.status == "paid" %}{{ ui.badge("Pagato", "ok") }}{% elif p.status == "pending" %}{{ ui.badge("In attesa", "warn") }}{% else %}{{ ui.badge(p.status, "bad") }}{% endif %}</td>
+      <td>{{ (p.paid_at or p.created_at)|data }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="card-body">{{ ui.empty("Nessun pagamento registrato", None, "wallet") }}</div>{% endif %}
+</section>
+<section class="card">
+  <div class="card-head"><h2>Iscrizioni a eventi</h2></div>
+  {% if registrations %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>Evento</th><th>Data</th><th>Pagamento</th></tr></thead>
+    <tbody>{% for r in registrations %}<tr><td>{{ r.event.title if r.event else "—" }}</td><td>{{ r.event.date|data if r.event else "" }}</td>
+      <td>{% if r.payment_status == "paid" %}{{ ui.badge("Pagato", "ok") }}{% elif r.payment_status == "pending" %}{{ ui.badge("In attesa", "warn") }}{% elif r.payment_status %}{{ ui.badge(r.payment_status, "bad") }}{% else %}—{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% else %}<div class="card-body">{{ ui.empty("Nessuna iscrizione a eventi", "Cerchiamo per indirizzo email.", "flag") }}</div>{% endif %}
+</section>
+
+{% elif tab == "accesso" %}
+<section class="card"><div class="card-head"><h2>Accesso all'area soci</h2></div><div class="card-body">
+  <p>{% if member.password_hash %}Il socio ha già una password per l'area soci.{% else %}Il socio non ha ancora una password per l'area soci.{% endif %}</p>
+  <p class="muted small">Generando una nuova password quella precedente smette di funzionare. La nuova password viene mostrata una sola volta.</p>
+  {{ ui.post_button(PREFIX ~ "/soci/" ~ member.id ~ "/password", "Genera nuova password", csrf_token, "Generare una nuova password per questo socio?", "btn btn-primary", "key") }}
+</div></section>
+
+{% elif tab == "note" %}
+<form method="post" action="{{ PREFIX }}/soci/{{ member.id }}">
+  {{ csrf_input(csrf_token) }}<input type="hidden" name="tab" value="note">
+  <fieldset class="section" {% if not can_edit %}disabled{% endif %}><legend>Note interne</legend>
+    <div class="form-grid cols-1">{{ ui.textarea("internal_notes", "Note visibili solo allo staff", v.internal_notes, 8) }}</div>
+  </fieldset>
+  {% if member.message %}<p class="muted small"><strong>Messaggio del socio all'iscrizione:</strong> {{ member.message }}</p>{% endif %}
+  {% if can_edit %}<div class="form-actions"><button class="btn btn-primary" type="submit">Salva</button></div>{% endif %}
+</form>
+{% endif %}
+{% endblock %}

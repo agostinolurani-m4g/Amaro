@@ -1,0 +1,58 @@
+{% extends "_layout.html" %}
+{% set page_title = "Rendiconto per cassa " ~ year %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/contabilita.css?v=1">{% endblock %}
+{% block content %}
+{% call ui.page_head("Rendiconto per cassa " ~ year, "Schema per sezioni A-E (Mod. D, DM 5/3/2020)") %}
+  <form method="get" class="inline-form no-print" action="{{ PREFIX }}/contabilita/rendiconto">
+    <select name="anno" data-autosubmit aria-label="Anno">{% for y in years %}<option value="{{ y }}"{% if y == year %} selected{% endif %}>{{ y }}</option>{% endfor %}</select>
+  </form>
+  <button class="btn" type="button" onclick="window.print()">{{ ui.icon("print", "icon-sm") }}Stampa</button>
+  <a class="btn" href="{{ PREFIX }}/contabilita/rendiconto.csv?anno={{ year }}">{{ ui.icon("download", "icon-sm") }}Export CSV</a>
+{% endcall %}
+
+<div class="report-head">
+  <h2>{{ org.display_name }}</h2>
+  <p>{% if org.tax_code %}C.F. {{ org.tax_code }}{% endif %}{% if org.address %} · {{ org.address }}{% if org.city %}, {{ org.city }}{% endif %}{% endif %}<br>Rendiconto per cassa dell'esercizio {{ year }}</p>
+</div>
+<p class="muted small no-print">{{ org.display_name }}{% if org.tax_code %} · C.F. {{ org.tax_code }}{% endif %}. Esercizio dal 1 gennaio al 31 dicembre {{ year }}.</p>
+
+<section class="card">
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Voce</th><th class="num">{{ year }}</th>{% if r.has_prev %}<th class="num">{{ year - 1 }}</th>{% endif %}</tr></thead>
+      <tbody>
+      {% for s in r.sections %}
+        {% if s.income or s.expense %}
+        <tr class="section-row"><td colspan="{{ 3 if r.has_prev else 2 }}">{{ s.letter }} — {{ s.title }}</td></tr>
+        {% if s.income %}<tr><td colspan="{{ 3 if r.has_prev else 2 }}" class="small muted">Entrate</td></tr>{% endif %}
+        {% for l in s.income %}<tr><td class="indent">{{ l.name }}</td><td class="num">{{ l.cents|euro }}</td>{% if r.has_prev %}<td class="num">{{ l.prev_cents|euro }}</td>{% endif %}</tr>{% endfor %}
+        {% if s.income %}<tr class="total-row"><td>Totale entrate {{ s.letter }}</td><td class="num">{{ s.income_cents|euro }}</td>{% if r.has_prev %}<td class="num">{{ s.prev_income_cents|euro }}</td>{% endif %}</tr>{% endif %}
+        {% if s.expense %}<tr><td colspan="{{ 3 if r.has_prev else 2 }}" class="small muted">Uscite</td></tr>{% endif %}
+        {% for l in s.expense %}<tr><td class="indent">{{ l.name }}</td><td class="num">{{ l.cents|euro }}</td>{% if r.has_prev %}<td class="num">{{ l.prev_cents|euro }}</td>{% endif %}</tr>{% endfor %}
+        {% if s.expense %}<tr class="total-row"><td>Totale uscite {{ s.letter }}</td><td class="num">{{ s.expense_cents|euro }}</td>{% if r.has_prev %}<td class="num">{{ s.prev_expense_cents|euro }}</td>{% endif %}</tr>{% endif %}
+        <tr class="total-row"><td>Avanzo/disavanzo attività {{ s.letter }}</td><td class="num {{ 'amt-out' if s.balance_cents < 0 else 'amt-in' }}">{{ s.balance_cents|euro }}</td>{% if r.has_prev %}<td class="num">{{ s.prev_balance_cents|euro }}</td>{% endif %}</tr>
+        {% endif %}
+      {% else %}
+        <tr><td colspan="3" class="muted">Nessun movimento nell'anno.</td></tr>
+      {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr><td>Totale entrate</td><td class="num">{{ r.income_cents|euro }}</td>{% if r.has_prev %}<td class="num">{{ r.prev_income_cents|euro }}</td>{% endif %}</tr>
+        <tr><td>Totale uscite</td><td class="num">{{ r.expense_cents|euro }}</td>{% if r.has_prev %}<td class="num">{{ r.prev_expense_cents|euro }}</td>{% endif %}</tr>
+        <tr><td>Avanzo/disavanzo d'esercizio</td><td class="num {{ 'amt-out' if r.balance_cents < 0 else 'amt-in' }}">{{ r.balance_cents|euro }}</td>{% if r.has_prev %}<td class="num">{{ r.prev_balance_cents|euro }}</td>{% endif %}</tr>
+      </tfoot>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Cassa e banca</h2></div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Conto</th><th class="num">Saldo al 1 gennaio {{ year }}</th><th class="num">Saldo al 31 dicembre {{ year }}</th></tr></thead>
+      <tbody>{% for acc, opening, closing in r.cash %}<tr><td>{{ acc.name }}</td><td class="num">{{ opening|euro }}</td><td class="num">{{ closing|euro }}</td></tr>{% endfor %}</tbody>
+      <tfoot><tr><td>Totale</td><td class="num">{{ r.cash_open_cents|euro }}</td><td class="num">{{ r.cash_close_cents|euro }}</td></tr></tfoot>
+    </table>
+  </div>
+</section>
+{% endblock %}

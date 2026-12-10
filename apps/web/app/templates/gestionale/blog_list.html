@@ -1,0 +1,28 @@
+{% extends "_layout.html" %}
+{% set page_title = "Blog" %}
+{% block content %}
+{% call ui.page_head("Blog", "Articoli del sito: le bozze non sono visibili al pubblico") %}
+  <a class="btn btn-primary" href="{{ PREFIX }}/blog/nuovo">{{ ui.icon("plus", "icon-sm") }}Nuovo articolo</a>
+{% endcall %}
+<section class="card">
+  {% if posts %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Titolo</th><th>Stato</th><th>Data</th><th></th></tr></thead>
+      <tbody>
+      {% for post in posts %}
+        <tr>
+          <td><a class="cell-main" href="{{ PREFIX }}/blog/{{ post.id }}">{{ post.title }}</a><div class="cell-sub">/blog/{{ post.slug }}</div></td>
+          <td>{% if post.is_published %}{{ ui.badge("Pubblicato", "ok") }}{% else %}{{ ui.badge("Bozza", "warn") }}{% endif %}</td>
+          <td class="nowrap">{{ (post.published_at or post.created_at)|data }}</td>
+          <td class="text-right"><a class="btn btn-sm" href="{{ PREFIX }}/blog/{{ post.id }}">Modifica</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card-body">{{ ui.empty("Nessun articolo", "Scrivi il primo con «Nuovo articolo».", "pen") }}</div>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,22 @@
+/* Contabilità: ricevuta, rendiconto, piccoli ritocchi */
+.amt-in { color: #0d5132; }
+.amt-out { color: #8a1c13; }
+.table .section-row td { background: #f3eff5; font-weight: 650; }
+.table .indent { padding-left: 1.6rem; }
+.table .total-row td { font-weight: 650; border-top: 1px solid var(--line-strong); }
+.account-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
+.inline-form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-end; }
+.inline-form .field { margin: 0; }
+
+.receipt { max-width: 720px; margin: 0 auto; background: #fff; border: 1px solid var(--line); padding: 2.2rem 2.5rem; }
+.receipt h1 { margin: 0 0 .2rem; }
+.receipt .org { border-bottom: 2px solid var(--accent); padding-bottom: .8rem; margin-bottom: 1.4rem; }
+.receipt .amount { font-size: 1.6rem; font-weight: 700; margin: 1rem 0; }
+.receipt .sign { margin-top: 3rem; display: flex; justify-content: flex-end; }
+.receipt .sign div { width: 260px; border-top: 1px solid #333; text-align: center; padding-top: .3rem; font-size: .85rem; }
+.receipt .note { font-size: .82rem; color: var(--ink-soft); margin-top: 1.5rem; }
+.report-head { display: none; }
+@media print {
+  .report-head { display: block; margin-bottom: 1rem; }
+  .receipt { border: 0; padding: 0; }
+}

@@ -1,0 +1,23 @@
+{% extends "_layout.html" %}
+{% set page_title = "Lista d'attesa · " ~ event.title %}
+{% block content %}
+{% call ui.page_head(event.title, event.date|data ~ " · " ~ (event.location or ""), [("Eventi", PREFIX ~ "/eventi")]) %}
+  {% if entries %}<a class="btn" href="{{ PREFIX }}/eventi/{{ event.id }}/lista-attesa/export.csv">{{ ui.icon("download", "icon-sm") }}Esporta CSV</a>{% endif %}
+{% endcall %}
+{% set section = "attesa" %}
+{% include "eventi_nav.html" %}
+<section class="card">
+  {% if entries %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>#</th><th>Nome</th><th>Email</th><th>Telefono</th><th>Richiesta il</th><th></th></tr></thead>
+    <tbody>
+    {% for en in entries %}
+      <tr><td>{{ loop.index }}</td><td class="cell-main">{{ en.first_name }} {{ en.last_name }}</td><td><a href="mailto:{{ en.email }}">{{ en.email }}</a></td><td>{{ en.phone }}</td><td>{{ en.created_at|dataora }}</td>
+      <td class="actions-cell">{% if ctx.can("eventi.edit") %}{{ ui.post_button(PREFIX ~ "/eventi/" ~ event.id ~ "/lista-attesa/" ~ en.id ~ "/elimina", "Elimina", csrf_token, "Togliere dalla lista d'attesa?", "btn btn-sm btn-danger") }}{% endif %}</td></tr>
+    {% endfor %}
+    </tbody></table></div>
+  {% else %}
+  {{ ui.empty("Lista d'attesa vuota", "Nessuno si è messo in coda per questo evento.", "users") }}
+  {% endif %}
+</section>
+{% endblock %}

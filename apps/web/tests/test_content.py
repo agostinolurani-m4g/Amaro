@@ -24,7 +24,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 from PIL import Image  # noqa: E402
 from starlette.middleware.sessions import SessionMiddleware  # noqa: E402
 
-from app import admin as admin_module  # noqa: E402
+from gestionale_helpers import GestionaleTestCase  # noqa: E402
+
 from app import content, main  # noqa: E402
 from app.config import settings  # noqa: E402
 from app.database import Base, SessionLocal, engine  # noqa: E402
@@ -284,71 +285,55 @@ class PublicPagesTests(unittest.TestCase):
         self.assertEqual(self.client.get(f"/foto/{hidden.slug}").status_code, 404)
 
 
-class AdminContentTests(_TempMediaMixin, unittest.TestCase):
-    """Gestionale su un'app di prova: in CI ADMIN_USERNAME/PASSWORD non ci sono."""
-
-    @classmethod
-    def setUpClass(cls) -> None:
-        # l'app di prova non ha lo startup di main: tabelle create qui (DB vuoto in CI)
-        Base.metadata.create_all(bind=engine)
+class AdminContentTests(_TempMediaMixin, GestionaleTestCase):
+    """Foto e blog nel gestionale (/gestionale/foto, /gestionale/blog)."""
 
     def setUp(self) -> None:
+        super().setUp()
         self.media_dir = self._use_temp_media()
-        self._patches = [
-            mock.patch.object(settings, "admin_username", "admin-test"),
-            mock.patch.object(settings, "admin_password", "password-test"),
-        ]
-        for patch in self._patches:
-            patch.start()
-        app = FastAPI()
-        app.add_middleware(SessionMiddleware, secret_key="test", session_cookie="amaro_session")
-        app.mount("/static", StaticFiles(directory=main.static_dir), name="static")
-        app.include_router(content.router)
-        admin_module.setup_admin(app)
-        self.client = TestClient(app)
         self.tag = uuid4().hex[:8]
 
     def tearDown(self) -> None:
-        session = SessionLocal()
-        for post in session.query(BlogPost).filter(BlogPost.title.like(f"%{self.tag}%")).all():
-            content.delete_blog_post(session, post)
-        for album in session.query(PhotoAlbum).filter(PhotoAlbum.title.like(f"%{self.tag}%")).all():
-            for photo in list(album.photos):
+        with self.db() as session:
+            for post in session.query(BlogPost).all():
+                content.delete_blog_post(session, post)
+            for album in session.query(PhotoAlbum).all():
+                for photo in list(album.photos):
+                    content.delete_photo(session, photo)
+                session.delete(album)
+            for photo in session.query(Photo).all():
                 content.delete_photo(session, photo)
-            session.delete(album)
-        session.commit()
-        session.close()
-        for patch in self._patches:
-            patch.stop()
+            session.commit()
         self._drop_temp_media()
 
-    def _login(self) -> None:
-        response = self.client.post(
-            "/admin/login",
-            data={"username": "admin-test", "password": "password-test"},
-            follow_redirects=False,
-        )
-        self.assertIn(response.status_code, (302, 303))
-
     def test_requires_login(self) -> None:
-        for path in ("/admin/foto", "/admin/blog", "/admin/blog/nuovo"):
+        for path in ("/gestionale/foto", "/gestionale/blog", "/gestionale/blog/nuovo"):
             response = self.client.get(path, follow_redirects=False)
-            self.assertIn(response.status_code, (302, 303), path)
-            self.assertIn("/admin/login", response.headers["location"])
+            self.assertRedirect(response, "/gestionale/login")
         response = self.client.post(
-            "/admin/foto",
+            "/gestionale/foto",
             data={"action": "upload", "album_choice": "new", "new_album_title": "x"},
             files=[("files", ("a.jpg", _jpeg_bytes((80, 60)), "image/jpeg"))],
             follow_redirects=False,
         )
-        self.assertIn(response.status_code, (302, 303))
+        self.assertRedirect(response, "/gestionale/login")
+        self.assertEqual(list(self.media_dir.iterdir()), [])
+
+    def test_upload_without_csrf_is_rejected(self) -> None:
+        self.login("segreteria")
+        response = self.client.post(
+            "/gestionale/foto",
+            data={"action": "upload", "album_choice": "new", "new_album_title": "x"},
+            files=[("files", ("a.jpg", _jpeg_bytes((80, 60)), "image/jpeg"))],
+        )
+        self.assertEqual(response.status_code, 400)
         self.assertEqual(list(self.media_dir.iterdir()), [])
 
     def test_upload_photos_into_new_album(self) -> None:
-        self._login()
-        self.assertEqual(self.client.get("/admin/foto").status_code, 200)
-        response = self.client.post(
-            "/admin/foto",
+        self.login("segreteria")
+        self.assertOk(self.client.get("/gestionale/foto"), "Carica foto")
+        response = self.post(
+            "/gestionale/foto",
             data={
                 "action": "upload",
                 "album_choice": "new",
@@ -361,136 +346,140 @@ class AdminContentTests(_TempMediaMixin, unittest.TestCase):
                 ("files", ("due.jpg", _jpeg_bytes((800, 600)), "image/jpeg")),
                 ("files", ("nota.txt", b"non sono una foto", "text/plain")),
             ],
-            follow_redirects=False,
         )
-        self.assertEqual(response.status_code, 303)
-        self.assertIn("album=", response.headers["location"])
+        self.assertRedirect(response, "/gestionale/foto?album=")
 
-        session = SessionLocal()
-        try:
+        with self.db() as session:
             album = session.query(PhotoAlbum).filter(PhotoAlbum.title == f"Uscita {self.tag}").one()
             self.assertEqual(album.slug, f"uscita-{self.tag}")
             self.assertEqual(album.date, date(2026, 5, 1))
+            self.assertEqual(album.organization_id, self.org_id)
             self.assertEqual(len(album.photos), 2)
             self.assertTrue(all(p.show_on_home for p in album.photos))
             names = {p.stored_filename for p in album.photos} | {p.thumb_filename for p in album.photos}
             self.assertEqual({f.name for f in self.media_dir.iterdir()}, names)
+            album_id = album.id
             first, second = album.photos
-        finally:
-            session.close()
+            first_id, second_id, second_file = first.id, second.id, second.stored_filename
 
         page = self.client.get(response.headers["location"])
-        self.assertEqual(page.status_code, 200)
-        self.assertIn("Caricate 2 foto", page.text)
+        self.assertOk(page, "Caricate 2 foto")
         self.assertIn("non è un&#39;immagine leggibile", page.text)
 
         # salva: didascalia, copertina, elimina una foto
-        response = self.client.post(
-            "/admin/foto",
+        response = self.post(
+            "/gestionale/foto",
             data={
                 "action": "save_album",
-                "album_id": str(album.id),
+                "album_id": str(album_id),
                 "title": f"Uscita {self.tag}",
                 "is_published": "1",
-                f"caption_{first.id}": "In salita",
-                "cover_photo_id": str(first.id),
-                f"delete_{second.id}": "1",
+                f"caption_{first_id}": "In salita",
+                "cover_photo_id": str(first_id),
+                f"delete_{second_id}": "1",
             },
-            follow_redirects=False,
         )
-        self.assertEqual(response.status_code, 303)
-        session = SessionLocal()
-        try:
-            album = session.get(PhotoAlbum, album.id)
-            self.assertEqual([p.id for p in album.photos], [first.id])
+        self.assertRedirect(response)
+        with self.db() as session:
+            album = session.get(PhotoAlbum, album_id)
+            self.assertEqual([p.id for p in album.photos], [first_id])
             self.assertEqual(album.photos[0].caption, "In salita")
             self.assertFalse(album.photos[0].show_on_home)
-            self.assertEqual(album.cover_photo_id, first.id)
-        finally:
-            session.close()
-        self.assertFalse((self.media_dir / second.stored_filename).exists())
+            self.assertEqual(album.cover_photo_id, first_id)
+        self.assertFalse((self.media_dir / second_file).exists())
+
+        # elimina l'album con le sue foto
+        response = self.post("/gestionale/foto", data={"action": "delete_album", "album_id": str(album_id)})
+        self.assertRedirect(response)
+        with self.db() as session:
+            self.assertIsNone(session.get(PhotoAlbum, album_id))
+        self.assertEqual(list(self.media_dir.iterdir()), [])
 
     def test_blog_create_sanitize_preview_publish(self) -> None:
-        self._login()
-        response = self.client.post(
-            "/admin/blog/nuovo",
+        self.login("segreteria")
+        self.assertOk(self.client.get("/gestionale/blog/nuovo"), "quill")
+        response = self.post(
+            "/gestionale/blog/nuovo",
             data={
                 "title": f"Perché pedaliamo {self.tag}",
                 "body_html": "<p>Ciao <strong>soci</strong></p><script>alert(1)</script>",
                 "after": "preview",
             },
             files=[("cover", ("copertina.jpg", _jpeg_bytes((1200, 800)), "image/jpeg"))],
-            follow_redirects=False,
         )
-        self.assertEqual(response.status_code, 303)
+        self.assertRedirect(response)
         self.assertTrue(response.headers["location"].endswith("/anteprima"))
 
-        session = SessionLocal()
-        try:
+        with self.db() as session:
             post = session.query(BlogPost).filter(BlogPost.title.like(f"%{self.tag}%")).one()
             self.assertEqual(post.slug, f"perche-pedaliamo-{self.tag}")
             self.assertFalse(post.is_published)
             self.assertNotIn("script", post.body_html)
             self.assertEqual(post.cover_photo.source, "blog")
-            post_id, slug = post.id, post.slug
-        finally:
-            session.close()
+            post_id = post.id
 
         preview = self.client.get(response.headers["location"])
-        self.assertEqual(preview.status_code, 200)
-        self.assertIn("bozza", preview.text)
+        self.assertOk(preview, "bozza")
         self.assertIn("<strong>soci</strong>", preview.text)
+        self.assertOk(self.client.get("/gestionale/blog"), f"Perché pedaliamo {self.tag}")
 
-        # immagine dal pulsante dell'editor
+        # immagine dal pulsante dell'editor (token CSRF nell'header)
+        headers = {"X-CSRF-Token": self.csrf()}
         upload = self.client.post(
-            "/admin/blog/immagine",
+            "/gestionale/blog/immagine",
             files=[("file", ("dentro.jpg", _jpeg_bytes((900, 600)), "image/jpeg"))],
+            headers=headers,
         )
-        self.assertEqual(upload.status_code, 200)
+        self.assertEqual(upload.status_code, 200, upload.text)
         image_url = upload.json()["url"]
         self.assertRegex(image_url, r"^/media/[0-9a-f]{32}\.jpg$")
         bad = self.client.post(
-            "/admin/blog/immagine", files=[("file", ("x.txt", b"no", "text/plain"))]
+            "/gestionale/blog/immagine",
+            files=[("file", ("x.txt", b"no", "text/plain"))],
+            headers=headers,
         )
         self.assertEqual(bad.status_code, 400)
         self.assertIn("error", bad.json())
+        nocsrf = self.client.post(
+            "/gestionale/blog/immagine",
+            files=[("file", ("dentro.jpg", _jpeg_bytes((90, 60)), "image/jpeg"))],
+        )
+        self.assertEqual(nocsrf.status_code, 400)
 
-        response = self.client.post(
-            f"/admin/blog/{post_id}",
+        response = self.post(
+            f"/gestionale/blog/{post_id}",
             data={
                 "title": f"Perché pedaliamo {self.tag}",
                 "body_html": f'<p>Ciao <strong>soci</strong></p><p><img src="{image_url}"></p>',
                 "is_published": "1",
                 "after": "edit",
             },
-            follow_redirects=False,
         )
-        self.assertEqual(response.status_code, 303)
-        session = SessionLocal()
-        try:
+        self.assertRedirect(response, f"/gestionale/blog/{post_id}")
+        with self.db() as session:
             post = session.get(BlogPost, post_id)
             self.assertTrue(post.is_published)
             self.assertIsNotNone(post.published_at)
             self.assertIsNotNone(post.cover_photo_id)
-        finally:
-            session.close()
-        self.assertEqual(self.client.get(f"/blog/{slug}").status_code, 200)
 
         # eliminando l'articolo spariscono anche copertina e immagini caricate per lui
         self.assertEqual(len(list(self.media_dir.iterdir())), 4)
-        response = self.client.post(f"/admin/blog/{post_id}/elimina", follow_redirects=False)
-        self.assertEqual(response.status_code, 303)
+        response = self.post(f"/gestionale/blog/{post_id}/elimina")
+        self.assertRedirect(response, "/gestionale/blog")
         self.assertEqual(list(self.media_dir.iterdir()), [])
-        self.assertEqual(self.client.get(f"/blog/{slug}").status_code, 404)
+        self.assertEqual(self.client.get(f"/gestionale/blog/{post_id}").status_code, 404)
 
     def test_cannot_publish_empty_post(self) -> None:
-        self._login()
-        response = self.client.post(
-            "/admin/blog/nuovo",
+        self.login("segreteria")
+        response = self.post(
+            "/gestionale/blog/nuovo",
             data={"title": f"Vuoto {self.tag}", "body_html": "<p><br></p>", "is_published": "1"},
         )
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 400)
         self.assertIn("articolo vuoto", response.text)
+        response = self.post("/gestionale/blog/nuovo", data={"title": "", "body_html": "<p>x</p>"})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("titolo è obbligatorio", response.text)
 
 
 class MemberRidesTests(unittest.TestCase):

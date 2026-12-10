@@ -1,0 +1,33 @@
+{% extends "_layout.html" %}
+{% set page_title = "Tesseramento ACSI" %}
+{% block content %}
+{% call ui.page_head("Tesseramento ACSI", pending_count ~ " soci da tesserare, " ~ ready_count ~ " pronti per l'invio") %}
+  <a class="btn" href="{{ PREFIX }}/tesseramento-acsi/export.zip">{{ ui.icon("download", "icon-sm") }}Esporta ZIP (Excel + documenti)</a>
+{% endcall %}
+
+<section class="card">
+  {% if rows %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>Socio</th><th>Stato pratica</th><th>Invio ad ACSI</th><th>Ho già la tessera</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><a class="cell-main" href="{{ PREFIX }}/soci/{{ r.member.id }}?tab=documenti">{{ r.member.last_name }} {{ r.member.first_name }}</a><div class="cell-sub">{{ r.member.email }}</div></td>
+        <td>{% if r.ready %}{{ ui.badge("Pronto", "ok") }}{% else %}{{ ui.badge("Incompleto", "warn") }}{% endif %}<div class="cell-sub">{{ r.reason }}</div></td>
+        <td>{% if r.ready %}{{ ui.post_button(PREFIX ~ "/tesseramento-acsi/" ~ r.member.id ~ "/invia", "Invia ad ACSI", csrf_token, "Inviare la pratica di questo socio ad ACSI?", "btn btn-sm btn-primary", "send") }}{% elif r.member.acsi_submitted_at %}<span class="muted small">Inviata il {{ r.member.acsi_submitted_at|data }}</span>{% endif %}</td>
+        <td>
+          <form method="post" action="{{ PREFIX }}/tesseramento-acsi/{{ r.member.id }}/tessera" enctype="multipart/form-data" class="inline">
+            {{ csrf_input(csrf_token) }}
+            <input type="file" name="files" required accept=".pdf,.jpg,.jpeg,.png,.webp" style="width:auto">
+            <button class="btn btn-sm" type="submit">Carica tessera</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <div class="card-body">{{ ui.empty("Nessun socio da tesserare", "Quando un socio paga e non ha ancora la tessera comparirà qui.", "id") }}</div>
+  {% endif %}
+</section>
+{% endblock %}

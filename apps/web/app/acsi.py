@@ -84,12 +84,30 @@ def _member_medical_needs_manual_review(member: Member) -> MemberDocument | None
     return None
 
 
+def member_org_uses_acsi(session: Session, member: Member) -> bool:
+    """Invii ad ACSI e avvisi di revisione vanno alle caselle di Amaro: solo per le
+    società con la funzione "acsi" attiva (gestionale multi-società)."""
+    from .database import DEFAULT_ORG_ID
+    from .gestionale.models import Organization
+
+    org_id = getattr(member, "organization_id", None) or DEFAULT_ORG_ID
+    try:
+        org = session.get(Organization, org_id)
+    except Exception:  # tabella società assente (DB vecchio, primo avvio)
+        return org_id == DEFAULT_ORG_ID
+    if org is None:
+        return org_id == DEFAULT_ORG_ID
+    return org.feature("acsi")
+
+
 def maybe_notify_medical_manual_review(member_id: int, document_id: int) -> None:
     session = SessionLocal()
     try:
         member = session.get(Member, member_id)
         document = session.get(MemberDocument, document_id)
         if not member or not document or document.member_id != member.id:
+            return
+        if not member_org_uses_acsi(session, member):
             return
         if not medical_document_needs_manual_review(document):
             return
@@ -295,6 +313,8 @@ def submit_member_to_acsi(member_id: int, *, force: bool = False) -> tuple[bool,
         member = session.get(Member, member_id)
         if not member:
             return False, "Socio non trovato."
+        if not member_org_uses_acsi(session, member):
+            return False, "Tesseramento ACSI non attivo per questa società."
         ready, reason = (
             member_acsi_ready_forced(member)
             if force

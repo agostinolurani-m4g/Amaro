@@ -1,0 +1,132 @@
+{% extends "_layout.html" %}
+{% set page_title = (event.title if event else "Nuovo evento") %}
+{% set can_edit = ctx.can("eventi.edit") %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/eventi.css?v=1">{% endblock %}
+{% block content %}
+{% call ui.page_head(event.title if event else "Nuovo evento", (event.date|data ~ " · " ~ (event.location or "")) if event else None, [("Eventi", PREFIX ~ "/eventi")]) %}
+  {% if event and can_edit %}
+    {{ ui.post_button(PREFIX ~ "/eventi/" ~ event.id ~ "/duplica", "Duplica", csrf_token, "Creare una copia di questo evento (senza iscrizioni)?", "btn", "copy") }}
+    {{ ui.post_button(PREFIX ~ "/eventi/" ~ event.id ~ "/elimina", "Elimina", csrf_token, "Eliminare l'evento e TUTTE le sue iscrizioni? Non si può annullare.", "btn btn-danger", "trash") }}
+  {% endif %}
+{% endcall %}
+
+{% if event %}{% set section = "modifica" %}{% include "eventi_nav.html" %}{% endif %}
+
+{% if errors %}
+<div class="alert alert-bad">{{ ui.icon("alert") }}<div><strong>Controlla questi punti:</strong><ul>{% for err in errors %}<li>{{ err }}</li>{% endfor %}</ul></div></div>
+{% endif %}
+
+<form method="post" action="{{ PREFIX }}/eventi/{{ event.id if event else 'nuovo' }}" autocomplete="off">
+  {{ csrf_input(csrf_token) }}
+  <fieldset {% if not can_edit %}disabled{% endif %} style="border:0;padding:0;margin:0;min-width:0">
+
+  <fieldset class="section">
+    <legend>Dati principali</legend>
+    <div class="form-grid">
+      {{ ui.input("title", "Titolo", e.title, required=True, full=True) }}
+      {{ ui.date_input("date", "Data", e.date, required=True) }}
+      {{ ui.input("activity", "Attività", e.activity, required=True, placeholder="Ciclismo, Atletica, Trail…") }}
+      {{ ui.input("location", "Luogo", e.location, required=True) }}
+      {{ ui.input("location_map_url", "Link mappa (Google Maps)", e.location_map_url, placeholder="https://maps.app.goo.gl/...") }}
+      {{ ui.checkbox("is_featured", "In evidenza (in primo piano sul sito)", e.is_featured) }}
+    </div>
+  </fieldset>
+
+  <fieldset class="section">
+    <legend>Pagina pubblica</legend>
+    <div class="form-grid">
+      {{ ui.textarea("description", "Descrizione", e.description, 6) }}
+      {{ ui.textarea("hero_quote", "Citazione in evidenza", e.hero_quote, 2, "Frase breve sopra al riassunto (max 240 caratteri).") }}
+      {{ ui.textarea("summary", "Riassunto breve", e.summary, 4, "Testo introduttivo sotto la citazione.") }}
+      {{ ui.input("teaser", "Anteprima (frase breve per l'elenco eventi)", e.teaser, full=True) }}
+      {{ ui.input("cover_image_url", "Foto copertina (URL)", e.cover_image_url, placeholder="https://...") }}
+      {{ ui.input("instagram_url", "Link Instagram dell'evento", e.instagram_url) }}
+      {{ ui.textarea("gallery_urls", "Foto dell'evento", e.gallery_urls, 5, "Una foto per riga. Facoltativo: URL|didascalia") }}
+      {{ ui.textarea("documents_urls", "Documenti (regolamento, programma…)", e.documents_urls, 4, "Un documento per riga: URL|Titolo mostrato.") }}
+      {{ ui.textarea("sponsors_urls", "Sponsor", e.sponsors_urls, 5, "Una riga per sponsor. Con logo: URL_LOGO|Nome. Solo testo: Nome.") }}
+      {{ ui.textarea("route_gpx_urls", "Tracce GPX per la mappa pubblica", e.route_gpx_urls, 5, "Una riga per percorso: chiave|URL_GPX|etichetta. Le chiavi sono quelle dei percorsi (es. corto, medio, lungo). Con Google Drive va bene il link «Condividi».", cls="code") }}
+    </div>
+  </fieldset>
+
+  <fieldset class="section">
+    <legend>Iscrizioni</legend>
+    <div class="form-grid">
+      {{ ui.checkbox("is_amaro_event", "Iscrizioni online attive (modulo sul sito)", e.is_amaro_event, "Se spento, la pagina pubblica non mostra il modulo di iscrizione.") }}
+    </div>
+    <div class="form-grid field-full" data-show-if="is_amaro_event" style="margin-top:1rem">
+      {{ ui.input("registration_capacity", "Posti massimi", e.registration_capacity, "number", help="Vuoto = illimitati.", attrs='min="1"') }}
+      {{ ui.money("event_price_cents", "Quota evento (€)", e.event_price_cents, help="Vuoto o 0 = gratuito.") }}
+      {{ ui.textarea("registration_notes", "Note sopra il modulo di iscrizione", e.registration_notes, 4) }}
+      <div class="field field-full">
+        <span class="label">Campi obbligatori nel modulo</span>
+        <div class="form-grid cols-3" style="margin-top:.4rem">
+          {{ ui.checkbox("require_first_name", "Nome", e.require_first_name, full=False) }}
+          {{ ui.checkbox("require_last_name", "Cognome", e.require_last_name, full=False) }}
+          {{ ui.checkbox("require_email", "Email", e.require_email, full=False) }}
+          {{ ui.checkbox("require_phone", "Cellulare", e.require_phone, full=False) }}
+          {{ ui.checkbox("require_residence", "Residenza", e.require_residence, full=False) }}
+          {{ ui.checkbox("require_intolerances", "Intolleranze / allergie", e.require_intolerances, full=False) }}
+          {{ ui.checkbox("require_acsi_fci", "Tessera ACSI / FCI", e.require_acsi_fci, full=False) }}
+          {{ ui.checkbox("require_privacy_photo", "Consenso foto", e.require_privacy_photo, full=False) }}
+          {{ ui.checkbox("require_privacy_other", "Privacy", e.require_privacy_other, full=False) }}
+        </div>
+      </div>
+    </div>
+  </fieldset>
+
+  <fieldset class="section">
+    <legend>Opzioni del modulo</legend>
+    <div class="form-grid">
+      {{ ui.checkbox("enable_lunch_option", "Scelta del pranzo", e.enable_lunch_option) }}
+      <div class="form-grid field-full" data-show-if="enable_lunch_option">
+        {{ ui.textarea("lunch_description", "Descrizione del pranzo", e.lunch_description, 3, "Menù, logistica…") }}
+        {{ ui.money("event_lunch_price_cents", "Quota pranzo (€)", e.event_lunch_price_cents) }}
+      </div>
+      {{ ui.checkbox("enable_discipline_option", "Scelta della disciplina (bici / corsa)", e.enable_discipline_option) }}
+      {{ ui.checkbox("enable_route_option", "Scelta del percorso", e.enable_route_option) }}
+      <div class="form-grid field-full" data-show-if="enable_route_option">
+        {{ ui.select("route_option_mode", "Modalità percorso", route_modes, e.route_option_mode, "Ignorata se compili il JSON qui sotto.") }}
+      </div>
+      {{ ui.textarea("event_activities_config", "Sport e percorsi (JSON)", e.event_activities_config, 12,
+        'Facoltativo. Se compilato, il modulo usa solo questo. Esempio: {"sports":[{"key":"mtb","label":"Mountain bike","routes":[{"key":"corto","label":"Corto 35 km"},{"key":"lungo","label":"Lungo 80 km","medical_agonistic":true}]}]}. Chiavi: minuscole, numeri, trattini.', cls="code") }}
+    </div>
+  </fieldset>
+
+  <fieldset class="section">
+    <legend>Certificato e liberatoria</legend>
+    <div class="form-grid">
+      {{ ui.select("medical_certificate_policy", "Certificato medico", policies, e.medical_certificate_policy, full=True) }}
+      {{ ui.input("waiver_url", "Liberatoria da scaricare (URL del PDF)", e.waiver_url, full=True) }}
+      {{ ui.checkbox("require_waiver_upload", "Chiedi di caricare la liberatoria firmata", e.require_waiver_upload) }}
+      {{ ui.checkbox("require_waiver_acceptance", "Chiedi la spunta «accetto la liberatoria»", e.require_waiver_acceptance) }}
+    </div>
+  </fieldset>
+
+  <fieldset class="section">
+    <legend>Maglia</legend>
+    <div class="form-grid">
+      {{ ui.checkbox("enable_jersey", "Vendi la maglia dell'evento", e.enable_jersey) }}
+      <div class="form-grid field-full" data-show-if="enable_jersey">
+        {{ ui.textarea("jersey_description", "Descrizione maglia", e.jersey_description, 3) }}
+        {{ ui.input("jersey_sizes", "Taglie disponibili", e.jersey_sizes, placeholder="XS,S,M,L,XL") }}
+        {{ ui.money("jersey_price_cents", "Prezzo maglia (€)", e.jersey_price_cents) }}
+        {{ ui.input("jersey_image_url_male", "Foto maglia uomo (URL)", e.jersey_image_url_male) }}
+        {{ ui.input("jersey_image_url_female", "Foto maglia donna (URL)", e.jersey_image_url_female) }}
+        {{ ui.textarea("jersey_gallery_urls", "Galleria foto maglia", e.jersey_gallery_urls, 3, "Una foto per riga. Se compilata sostituisce le due foto sopra.") }}
+        {{ ui.input("jersey_gallery_link", "Link a una galleria esterna", e.jersey_gallery_link, full=True) }}
+      </div>
+    </div>
+  </fieldset>
+
+  </fieldset>
+
+  {% if can_edit %}
+  <div class="form-actions sticky-actions">
+    <button class="btn btn-primary" type="submit">Salva evento</button>
+    <a class="btn" href="{{ PREFIX }}/eventi">Annulla</a>
+    <span class="spacer"></span>
+    {% if event and ctx.org.feature("sito") %}<a class="btn btn-ghost" href="/eventi/{{ event.slug }}" target="_blank" rel="noopener">{{ ui.icon("external", "icon-sm") }}Pagina pubblica</a>{% endif %}
+  </div>
+  {% endif %}
+</form>
+{% endblock %}

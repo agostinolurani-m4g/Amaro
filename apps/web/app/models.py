@@ -265,7 +265,7 @@ class BarOrder(Base):
 
 
 class PhotoAlbum(TenantMixin, Base):
-    """Album foto del sito, gestito dal gestionale (/admin/foto)."""
+    """Album foto del sito, gestito dal gestionale (/gestionale/foto)."""
 
     __tablename__ = "photo_albums"
 

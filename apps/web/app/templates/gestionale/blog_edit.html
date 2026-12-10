@@ -1,0 +1,147 @@
+{% extends "_layout.html" %}
+{% set page_title = post.title if post else "Nuovo articolo" %}
+{% block head %}
+<link rel="stylesheet" href="/static/vendor/quill/quill.snow.css">
+<link rel="stylesheet" href="/static/gestionale/contenuti.css?v=1">
+{% endblock %}
+{% block content %}
+{% call ui.page_head(post.title if post else "Nuovo articolo", "Blog", [("Blog", PREFIX ~ "/blog")]) %}
+  {% if post %}
+  <a class="btn" href="{{ PREFIX }}/blog/{{ post.id }}/anteprima" target="_blank" rel="noopener">{{ ui.icon("eye", "icon-sm") }}Anteprima</a>
+  {% if post.is_published %}<a class="btn" href="/blog/{{ post.slug }}" target="_blank" rel="noopener">{{ ui.icon("external", "icon-sm") }}Vedi sul sito</a>{% endif %}
+  {% endif %}
+{% endcall %}
+{% if error %}<div class="alert alert-bad" role="alert">{{ ui.icon("alert") }}<div>{{ error }}</div></div>{% endif %}
+
+<form method="post" enctype="multipart/form-data" data-blog-form action="{{ PREFIX }}/blog/{{ post.id if post else 'nuovo' }}">
+  {{ csrf_input(csrf_token) }}
+  <section class="card"><div class="card-body">
+    <div class="form-grid cols-1">
+      {{ ui.input("title", "Titolo", form.title, required=True, attrs='maxlength="200"') }}
+      <div class="field">
+        <label>Testo</label>
+        <div id="editor">{{ form.body_html | safe }}</div>
+        <input type="hidden" name="body_html" data-body-input>
+        <span class="help" data-editor-status>Per le foto usa il pulsante immagine della barra (o trascinale nel testo): vengono caricate e ridimensionate da sole.</span>
+      </div>
+    </div>
+  </div></section>
+
+  <section class="card"><div class="card-body">
+    <div class="form-grid">
+      <div class="field">
+        <label for="f-cover">Foto di copertina</label>
+        {% if post and post.cover_photo %}
+        <img class="blog-cover" src="{{ post.cover_photo.thumb_url }}" alt="">
+        <label class="check-row"><input type="checkbox" name="remove_cover" value="1"> <span>Togli la copertina</span></label>
+        {% endif %}
+        <input type="file" id="f-cover" name="cover" accept="image/jpeg,image/png,image/webp">
+        <span class="help">Compare in cima all'articolo, nell'elenco del blog e quando lo condividi.</span>
+      </div>
+      {{ ui.textarea("excerpt", "Riassunto (facoltativo)", form.excerpt, rows=3, full=False, help="Se lo lasci vuoto usiamo l'inizio del testo.") }}
+      {{ ui.input("slug", "Indirizzo (dopo /blog/)", form.slug, help="Vuoto = generato dal titolo.", attrs='maxlength="150"') }}
+      {{ ui.input("published_date", "Data articolo", form.published_date, "date", help="Vuota = la data in cui lo pubblichi.") }}
+    </div>
+  </div></section>
+
+  <div class="form-actions sticky-actions">
+    <label class="check-row"><input type="checkbox" name="is_published" value="1"{% if form.is_published %} checked{% endif %}> <span><strong>Pubblicato</strong> (spento = bozza, visibile solo qui)</span></label>
+    <span class="spacer"></span>
+    <button class="btn" type="submit" name="after" value="preview">Salva e vedi anteprima</button>
+    <button class="btn btn-primary" type="submit" name="after" value="edit">Salva</button>
+  </div>
+</form>
+
+{% if post %}
+<section class="card">
+  <div class="card-body">
+    {{ ui.post_button(PREFIX ~ "/blog/" ~ post.id ~ "/elimina", "Elimina articolo", csrf_token, "Eliminare questo articolo? Non si può annullare.", "btn btn-danger btn-sm", "trash") }}
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/vendor/quill/quill.js"></script>
+<script>
+  (function () {
+    var uploadUrl = "{{ PREFIX }}/blog/immagine";
+    var csrf = document.querySelector('meta[name="csrf-token"]').content;
+    var status = document.querySelector("[data-editor-status]");
+    var defaultStatus = status ? status.textContent : "";
+    function setStatus(text, isError) {
+      if (!status) return;
+      status.textContent = text || defaultStatus;
+      status.classList.toggle("text-bad", !!isError);
+    }
+    function uploadImage(file) {
+      var data = new FormData();
+      data.append("file", file);
+      setStatus("Caricamento foto in corso…");
+      return fetch(uploadUrl, { method: "POST", body: data, credentials: "same-origin", headers: { "X-CSRF-Token": csrf } })
+        .then(function (res) {
+          return res.json().catch(function () { return {}; }).then(function (body) {
+            if (!res.ok || !body.url) throw new Error(body.error || "Caricamento non riuscito.");
+            setStatus("");
+            return body.url;
+          });
+        })
+        .catch(function (err) { setStatus(err.message || "Caricamento non riuscito.", true); return null; });
+    }
+    var quill = new Quill("#editor", {
+      theme: "snow",
+      placeholder: "Scrivi qui l'articolo…",
+      modules: {
+        toolbar: {
+          container: [
+            [{ header: [2, 3, false] }],
+            ["bold", "italic", "underline", "strike"],
+            [{ list: "ordered" }, { list: "bullet" }],
+            ["blockquote", "link", "image"],
+            ["clean"]
+          ],
+          handlers: {
+            image: function () {
+              var input = document.createElement("input");
+              input.type = "file";
+              input.accept = "image/jpeg,image/png,image/webp";
+              input.onchange = function () {
+                if (!input.files || !input.files[0]) return;
+                var range = quill.getSelection(true);
+                uploadImage(input.files[0]).then(function (url) {
+                  if (!url) return;
+                  quill.insertEmbed(range.index, "image", url, "user");
+                  quill.setSelection(range.index + 1, 0, "silent");
+                });
+              };
+              input.click();
+            }
+          }
+        },
+        uploader: {
+          mimetypes: ["image/jpeg", "image/png", "image/webp"],
+          handler: function (range, files) {
+            var index = range.index;
+            files.reduce(function (chain, file) {
+              return chain.then(function () {
+                return uploadImage(file).then(function (url) {
+                  if (!url) return;
+                  quill.insertEmbed(index, "image", url, "user");
+                  index += 1;
+                  quill.setSelection(index, 0, "silent");
+                });
+              });
+            }, Promise.resolve());
+          }
+        }
+      }
+    });
+    var form = document.querySelector("[data-blog-form]");
+    var bodyInput = document.querySelector("[data-body-input]");
+    form.addEventListener("submit", function () {
+      var empty = quill.getLength() <= 1 && !quill.root.querySelector("img");
+      bodyInput.value = empty ? "" : quill.getSemanticHTML().replace(/&nbsp;/g, " ");
+    });
+  })();
+</script>
+{% endblock %}

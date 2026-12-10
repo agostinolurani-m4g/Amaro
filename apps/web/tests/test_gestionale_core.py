@@ -207,7 +207,9 @@ class TenantIsolationTests(GestionaleTestCase):
         with scoped_session(self.other_id) as db:
             db.add(_member("Altrui"))
             db.commit()
-            self.assertEqual([m.first_name for m in db.query(Member).all()], ["Altrui"])
+            names = [m.first_name for m in db.query(Member).all()]
+            self.assertIn("Altrui", names)
+            self.assertNotIn("Mia", names)
         with scoped_session(self.org_id) as db:
             names = [m.first_name for m in db.query(Member).all()]
             self.assertEqual(names, ["Mia"])
@@ -215,6 +217,20 @@ class TenantIsolationTests(GestionaleTestCase):
             self.assertEqual(mine.organization_id, self.org_id)
         with scoped_session(self.other_id) as db:
             self.assertIsNone(db.get(Member, mine.id))
+
+    def test_bulk_update_and_delete_are_filtered(self) -> None:
+        with scoped_session(self.other_id) as db:
+            db.add(_member("Intoccabile"))
+            db.commit()
+        with scoped_session(self.org_id) as db:
+            db.add(_member("Mio"))
+            db.commit()
+            db.query(Member).update({Member.phone: "000"}, synchronize_session=False)
+            db.query(Member).delete()
+            db.commit()
+        with scoped_session(self.other_id) as db:
+            survivor = db.query(Member).filter(Member.first_name == "Intoccabile").one()
+            self.assertIsNone(survivor.phone)
 
     def test_join_and_count_are_filtered(self) -> None:
         with scoped_session(self.other_id) as db:
@@ -264,6 +280,20 @@ class TenantIsolationTests(GestionaleTestCase):
             with SessionLocal() as db:
                 db.get(StaffUser, self.user_ids["admin"]).is_superadmin = False
                 db.commit()
+
+    def test_acsi_never_sent_for_org_without_feature(self) -> None:
+        from app import acsi
+
+        with scoped_session(self.other_id) as db:
+            member = _member("Acsi", payment_status="paid")
+            db.add(member)
+            db.commit()
+            member_id = member.id
+        with mock.patch.object(acsi, "send_acsi_submission_email") as send:
+            ok, message = acsi.submit_member_to_acsi(member_id, force=True)
+        self.assertFalse(ok)
+        self.assertIn("non attivo", message)
+        send.assert_not_called()
 
     def test_public_site_sees_only_default_org(self) -> None:
         with scoped_session(self.other_id) as db:

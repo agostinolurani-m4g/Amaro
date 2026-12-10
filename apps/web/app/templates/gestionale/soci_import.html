@@ -1,0 +1,20 @@
+{% extends "_layout.html" %}
+{% set page_title = "Importa soci" %}
+{% block content %}
+{{ ui.page_head("Importa soci da CSV", "Per portare nel gestionale l'elenco soci che avevi in un foglio Excel.", [("Soci", PREFIX ~ "/soci")]) }}
+<div class="grid grid-sidebar">
+  <section class="card"><div class="card-head"><h2>1. Carica il file</h2></div><div class="card-body">
+    <form method="post" action="{{ PREFIX }}/soci/importa" enctype="multipart/form-data">
+      {{ csrf_input(csrf_token) }}
+      <div class="field"><label for="f-file">File CSV (massimo {{ max_rows }} righe)</label><input type="file" id="f-file" name="file" accept=".csv,.txt" required></div>
+      <p class="muted small">Prima di salvare vedrai un'anteprima con le righe valide, gli errori e i soci già presenti.</p>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">{{ ui.icon("upload", "icon-sm") }}Controlla il file</button></div>
+    </form>
+  </div></section>
+  <section class="card"><div class="card-head"><h3>Come preparare il file</h3></div><div class="card-body">
+    <p class="small">Una riga per socio, con le intestazioni nella prima riga. Obbligatori: <strong>nome</strong>, <strong>cognome</strong>, <strong>email</strong>.</p>
+    <p class="small muted">Colonne riconosciute: {{ headers|join(", ") }}. Date nel formato gg/mm/aaaa. I soci importati risultano con quota pagata.</p>
+    <a class="btn" href="{{ PREFIX }}/soci/importa/modello.csv">{{ ui.icon("download", "icon-sm") }}Scarica il modello</a>
+  </div></section>
+</div>
+{% endblock %}

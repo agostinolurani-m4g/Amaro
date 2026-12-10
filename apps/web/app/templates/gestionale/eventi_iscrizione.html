@@ -1,0 +1,63 @@
+{% extends "_layout.html" %}
+{% set page_title = "Iscrizione · " ~ event.title %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/eventi.css?v=1">{% endblock %}
+{% block content %}
+{% call ui.page_head((r.first_name or "") ~ " " ~ (r.last_name or ""), event.title ~ " · iscritto il " ~ r.created_at|data, [("Eventi", PREFIX ~ "/eventi"), (event.title, PREFIX ~ "/eventi/" ~ event.id ~ "/iscrizioni")]) %}
+  {{ ui.badge(pay[1], pay[2]) }}
+{% endcall %}
+{% if errors %}
+<div class="alert alert-bad">{{ ui.icon("alert") }}<div><ul>{% for err in errors %}<li>{{ err }}</li>{% endfor %}</ul></div></div>
+{% endif %}
+<form method="post" action="{{ PREFIX }}/eventi/{{ event.id }}/iscrizioni/{{ r.id }}">
+  {{ csrf_input(csrf_token) }}
+  <fieldset {% if not ctx.can("eventi.edit") %}disabled{% endif %} style="border:0;padding:0;margin:0;min-width:0">
+  <fieldset class="section"><legend>Anagrafica</legend>
+    <div class="form-grid">
+      {{ ui.input("first_name", "Nome", r.first_name) }}
+      {{ ui.input("last_name", "Cognome", r.last_name) }}
+      {{ ui.input("email", "Email", r.email, "email") }}
+      {{ ui.input("phone", "Telefono", r.phone, "tel") }}
+      {{ ui.input("residence", "Residenza", r.residence, full=True) }}
+      {{ ui.input("team_name", "Squadra", r.team_name) }}
+      {% if sensitive %}{{ ui.textarea("intolerances", "Intolleranze / allergie", r.intolerances, 3) }}{% endif %}
+    </div>
+  </fieldset>
+  <fieldset class="section"><legend>Percorso e opzioni</legend>
+    <div class="form-grid">
+      {{ ui.input("discipline", "Disciplina", r.discipline, help=disciplines.get((r.discipline or "")|lower, "")) }}
+      {{ ui.input("route_length", "Percorso", r.route_length, help=routes.get((r.route_length or "")|lower, "")) }}
+      {{ ui.input("lunch_option", "Pranzo", r.lunch_option) }}
+      {{ ui.input("lunch_guests", "Ospiti a pranzo", r.lunch_guests, "number", attrs='min="0"') }}
+      {{ ui.input("jersey_size", "Maglia: taglia", r.jersey_size) }}
+      {{ ui.input("jersey_gender", "Maglia: genere", r.jersey_gender) }}
+      {{ ui.checkbox("privacy_photo", "Consenso foto", r.privacy_photo, full=False) }}
+      {{ ui.checkbox("privacy_other", "Consenso privacy", r.privacy_other, full=False) }}
+      {{ ui.checkbox("waiver_accepted", "Liberatoria accettata", r.waiver_accepted, full=False) }}
+    </div>
+  </fieldset>
+  <fieldset class="section"><legend>Pagamento e giorno gara</legend>
+    <div class="form-grid">
+      {{ ui.select("payment_status", "Stato del pagamento", statuses, r.payment_status or "") }}
+      {{ ui.money("total_amount", "Importo (€)", r.total_amount_cents) }}
+      {{ ui.input("payment_reference", "Riferimento pagamento", r.payment_reference) }}
+      {{ ui.input("bib_number", "Pettorale", r.bib_number) }}
+      {{ ui.checkbox("checked_in", "Presente (check-in fatto)" ~ (" il " ~ r.checked_in_at|dataora if r.checked_in_at else ""), r.checked_in_at is not none) }}
+      {{ ui.textarea("admin_notes", "Note interne", r.admin_notes, 3, "Visibili solo agli operatori.") }}
+    </div>
+  </fieldset>
+  {% if sensitive %}
+  <fieldset class="section"><legend>Documenti caricati</legend>
+    <ul class="list-plain">
+      {% for kind, label, name, stored in [("medical", "Certificato medico", r.medical_original_name, r.medical_stored_filename), ("acsi_fci", "Tessera ACSI/FCI", r.acsi_fci_original_name, r.acsi_fci_stored_filename), ("waiver", "Liberatoria firmata", r.waiver_original_name, r.waiver_stored_filename)] %}
+      <li><span class="grow">{{ label }}</span>{% if stored %}<a class="btn btn-sm" href="{{ PREFIX }}/eventi/{{ event.id }}/iscrizioni/{{ r.id }}/file/{{ kind }}">{{ name or "Scarica" }}</a>{% else %}<span class="faint">non caricato</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </fieldset>
+  {% endif %}
+  </fieldset>
+  <div class="form-actions sticky-actions">
+    {% if ctx.can("eventi.edit") %}<button class="btn btn-primary" type="submit">Salva</button>{% endif %}
+    <a class="btn" href="{{ PREFIX }}/eventi/{{ event.id }}/iscrizioni">Torna all'elenco</a>
+  </div>
+</form>
+{% endblock %}

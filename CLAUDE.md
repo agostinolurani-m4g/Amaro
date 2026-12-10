@@ -7,10 +7,11 @@ Ambiente dev: Windows + PowerShell (usare `;` non `&&` in PowerShell 5).
 
 | Path | Cosa | Stack |
 |---|---|---|
-| `apps/web/` | Sito amarobici.it + sito Move for Gaza (`/m4g`) + API tesserati per Lupo Ammaro | FastAPI, Jinja2, SQLAlchemy, SQLite |
+| `apps/web/` | Sito amarobici.it + sito Move for Gaza (`/m4g`) + gestionale multi-società (`/gestionale`) + API tesserati per Lupo Ammaro | FastAPI, Jinja2, SQLAlchemy, SQLite |
 | `apps/lupo-ammaro/` | App allenamento "Lupo Ammaro" (desktop Tauri + web mobile `/lupo/`) + server Node dev con coach AI | React 19, Vite, Tauri 2 (Rust), Express |
 | `scripts/` | `copy-wattlab-release.mjs` (installer → `apps/web/releases/wattlab/`), ottimizzazione immagini M4G | Node / Python / sh |
 | `docs/M4G-DOMAIN.md` | DNS/redirect `move-4-gaza.com` → `/m4g/` | — |
+| `docs/GESTIONALE.md` | Gestionale: ruoli, nuove società, isolamento dati, limiti | — |
 | `render.yaml` | Deploy Render: solo `apps/web`, runtime Python, disco `/data` | — |
 | `.github/workflows/ci.yml` | CI: solo unittest di `apps/web` | — |
 

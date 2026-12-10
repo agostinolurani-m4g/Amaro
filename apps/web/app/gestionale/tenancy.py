@@ -70,7 +70,11 @@ def install_tenant_filters() -> None:
 
     @event.listens_for(Session, "do_orm_execute")
     def _filter_by_org(state) -> None:  # type: ignore[no-untyped-def]
-        if not state.is_select or state.is_column_load or state.is_relationship_load:
+        # SELECT, ma anche UPDATE/DELETE in blocco (query(...).delete()): senza filtro
+        # cancellerebbero le righe di tutte le società.
+        if not (state.is_select or state.is_update or state.is_delete):
+            return
+        if state.is_column_load or state.is_relationship_load:
             return
         if state.execution_options.get(SKIP_TENANT_FILTER):
             return

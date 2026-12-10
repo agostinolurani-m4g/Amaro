@@ -1,0 +1,26 @@
+{% extends "_layout.html" %}
+{% import "soci__fields.html" as sf %}
+{% set page_title = "Nuovo socio" %}
+{% block content %}
+{{ ui.page_head("Nuovo socio", None, [("Soci", PREFIX ~ "/soci")]) }}
+{% if duplicate %}
+<div class="alert alert-bad mb">Esiste già un socio con {{ duplicate[1] }}: <a href="{{ PREFIX }}/soci/{{ duplicate[0].id }}">{{ duplicate[0].first_name }} {{ duplicate[0].last_name }}</a>.</div>
+{% elif errors %}
+<div class="alert alert-bad mb">Controlla i campi evidenziati.</div>
+{% endif %}
+<form method="post" action="{{ PREFIX }}/soci/nuovo">
+  {{ csrf_input(csrf_token) }}
+  <fieldset class="section"><legend>Anagrafica</legend>{{ sf.anagrafica(v, errors, can_sens) }}</fieldset>
+  <fieldset class="section"><legend>Tesseramento</legend>{{ sf.tesseramento(v, errors, statuses, payments) }}</fieldset>
+  <fieldset class="section"><legend>Note e accesso</legend>
+    <div class="form-grid cols-1">
+      {{ ui.textarea("internal_notes", "Note interne", v.internal_notes, 3, "Visibili solo allo staff.") }}
+      {{ ui.checkbox("genera_password", "Genera una password per l'area soci", False, "La password verrà mostrata una sola volta, dopo il salvataggio.") }}
+    </div>
+  </fieldset>
+  <div class="form-actions sticky-actions">
+    <button type="submit" class="btn btn-primary">Crea socio</button>
+    <a class="btn btn-ghost" href="{{ PREFIX }}/soci">Annulla</a>
+  </div>
+</form>
+{% endblock %}

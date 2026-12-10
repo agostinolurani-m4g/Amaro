@@ -1,0 +1,7 @@
+{% import "_macros.html" as ui %}
+<div class="tabs">
+  <a href="{{ PREFIX }}/eventi/{{ event.id }}" class="{% if section == 'modifica' %}active{% endif %}">Modifica</a>
+  <a href="{{ PREFIX }}/eventi/{{ event.id }}/iscrizioni" class="{% if section == 'iscrizioni' %}active{% endif %}">Iscrizioni</a>
+  <a href="{{ PREFIX }}/eventi/{{ event.id }}/lista-attesa" class="{% if section == 'attesa' %}active{% endif %}">Lista d'attesa{% if waitlist_count %}<span class="count">{{ waitlist_count }}</span>{% endif %}</a>
+  <a href="{{ PREFIX }}/eventi/{{ event.id }}/giorno-gara" class="{% if section == 'gara' %}active{% endif %}">Giorno gara</a>
+</div>

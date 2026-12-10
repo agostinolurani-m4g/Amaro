@@ -1,0 +1,51 @@
+{% extends "_layout.html" %}
+{% set page_title = "Eventi e iscrizioni" %}
+{% block content %}
+{% call ui.page_head("Eventi e iscrizioni", "Gare, uscite organizzate e iscrizioni online") %}
+  {% if ctx.can("eventi.edit") %}<a class="btn btn-primary" href="{{ PREFIX }}/eventi/nuovo">{{ ui.icon("plus", "icon-sm") }}Nuovo evento</a>{% endif %}
+{% endcall %}
+<div class="tabs">
+  {% for key, label in [("prossimi", "Prossimi"), ("passati", "Passati"), ("tutti", "Tutti")] %}
+  <a href="?tab={{ key }}{% if q %}&q={{ q|urlencode }}{% endif %}" class="{% if tab == key %}active{% endif %}">{{ label }}<span class="count">{{ tab_counts[key] }}</span></a>
+  {% endfor %}
+</div>
+<section class="card">
+  <form class="filters" method="get">
+    <input type="hidden" name="tab" value="{{ tab }}">
+    <div class="field grow"><label for="q">Cerca</label><input type="search" id="q" name="q" value="{{ q }}" placeholder="Titolo, luogo, attività"></div>
+    <button class="btn" type="submit">{{ ui.icon("search", "icon-sm") }}Cerca</button>
+  </form>
+  {% if page.items %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Data</th><th>Evento</th><th>Attività</th><th>Iscrizioni online</th><th class="num">Iscritti</th><th class="num">Pagati</th><th style="width:18%">Capienza</th><th></th></tr></thead>
+      <tbody>
+      {% for e in page.items %}
+        {% set c = counts.get(e.id, {"total": 0, "paid": 0, "occupied": 0}) %}
+        <tr>
+          <td class="nowrap">{{ e.date|data }}</td>
+          <td><a class="cell-main" href="{{ PREFIX }}/eventi/{{ e.id }}">{{ e.title }}</a>{% if e.is_featured %} {{ ui.badge("In evidenza", "accent") }}{% endif %}<div class="cell-sub">{{ e.location or "" }}</div></td>
+          <td>{{ e.activity or "" }}</td>
+          <td>{% if e.is_amaro_event %}{{ ui.badge("Iscrizioni online", "ok") }}{% else %}<span class="faint">no</span>{% endif %}</td>
+          <td class="num"><a href="{{ PREFIX }}/eventi/{{ e.id }}/iscrizioni">{{ c.total }}</a></td>
+          <td class="num">{{ c.paid }}</td>
+          <td>
+            {% if e.registration_capacity %}
+            <div class="progress"><span style="width: {{ [100, (c.occupied * 100 / e.registration_capacity)|round|int]|min }}%"></span></div>
+            <div class="cell-sub">{{ c.occupied }} / {{ e.registration_capacity }}</div>
+            {% else %}<span class="faint">illimitata</span>{% endif %}
+          </td>
+          <td class="actions-cell"><a class="btn btn-sm" href="{{ PREFIX }}/eventi/{{ e.id }}/iscrizioni">Iscrizioni</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ ui.pagination(page) }}
+  {% else %}
+  {% call ui.empty("Nessun evento", "Non ci sono eventi in questa vista.", "flag") %}
+    {% if ctx.can("eventi.edit") %}<a class="btn btn-primary" href="{{ PREFIX }}/eventi/nuovo">Crea il primo evento</a>{% endif %}
+  {% endcall %}
+  {% endif %}
+</section>
+{% endblock %}

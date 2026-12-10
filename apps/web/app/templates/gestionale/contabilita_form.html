@@ -1,0 +1,68 @@
+{% extends "_layout.html" %}
+{% set page_title = "Movimento" %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/contabilita.css?v=1">{% endblock %}
+{% block content %}
+{% call ui.page_head("Modifica movimento" if entry else "Nuovo movimento", None, [("Prima nota", PREFIX ~ "/contabilita")]) %}
+  {% if entry and entry.kind == "entrata" and not readonly %}<a class="btn" href="{{ PREFIX }}/contabilita/{{ entry.id }}/ricevuta">{{ ui.icon("file", "icon-sm") }}Ricevuta{% if entry.receipt_number %} n. {{ entry.receipt_number }}/{{ entry.receipt_year }}{% endif %}</a>{% endif %}
+{% endcall %}
+
+{% if errors %}<div class="alert alert-bad">{{ ui.icon("alert") }}<div><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div></div>{% endif %}
+{% if entry and entry.source != "manuale" %}<div class="alert alert-info">{{ ui.icon("info") }}<div>Movimento creato da: {{ entry.source|replace("_", " ") }}.</div></div>{% endif %}
+
+<form method="post" class="card" action="{{ PREFIX }}/contabilita/{{ entry.id if entry else 'nuovo' }}">
+  {{ csrf_input(csrf_token) }}
+  <fieldset class="card-body" style="border:0;margin:0" {% if readonly %}disabled{% endif %}>
+    <div class="form-grid">
+      {{ ui.select("kind", "Tipo", kind_opts, v.kind, required=True, attrs='data-kind-select') }}
+      {{ ui.date_input("date", "Data", v.date, True) }}
+      {% if v.amount_raw is defined %}{{ ui.input("amount", "Importo (€)", v.amount_raw, required=True, placeholder="0,00", attrs='inputmode="decimal"') }}
+      {% else %}{{ ui.money("amount", "Importo (€)", v.amount_cents, True) }}{% endif %}
+      <div class="field">
+        <label for="f-category_id">Categoria <span class="req">*</span></label>
+        <select id="f-category_id" name="category_id" required>
+          <option value="">Scegli…</option>
+          {% for c in categories %}<option value="{{ c.id }}" data-kind="{{ c.kind }}"{% if v.category_id == c.id %} selected{% endif %}>{{ c.name }} ({{ c.section }})</option>{% endfor %}
+        </select>
+      </div>
+      {{ ui.select("account_id", "Conto", account_opts, v.account_id, required=True, empty="Scegli…") }}
+      {{ ui.select("payment_method", "Metodo di pagamento", method_opts, v.payment_method, empty="—") }}
+      {{ ui.input("description", "Descrizione", v.description, full=True) }}
+      {{ ui.input("counterparty", "Pagatore / fornitore", v.counterparty) }}
+      {{ ui.input("document_ref", "Riferimento documento", v.document_ref, help="N. fattura o ricevuta esterna") }}
+      {{ ui.select("member_id", "Socio (facoltativo)", member_opts, v.member_id, empty="—") }}
+      {{ ui.select("event_id", "Evento (facoltativo)", event_opts, v.event_id, empty="—") }}
+      {{ ui.textarea("notes", "Note", v.notes, 3) }}
+    </div>
+  </fieldset>
+  {% if not readonly %}
+  <div class="card-foot form-actions">
+    <button class="btn btn-primary" type="submit">Salva</button>
+    <a class="btn btn-ghost" href="{{ PREFIX }}/contabilita">Annulla</a>
+  </div>
+  {% endif %}
+</form>
+{% if entry and not readonly %}
+<div class="no-print">
+  {{ ui.post_button(PREFIX ~ "/contabilita/" ~ entry.id ~ "/elimina", "Elimina movimento", csrf_token, "Eliminare questo movimento? L'operazione non si può annullare.", "btn btn-danger", "trash") }}
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var kind = document.querySelector("[data-kind-select]");
+  var cat = document.getElementById("f-category_id");
+  if (!kind || !cat) return;
+  function apply() {
+    Array.prototype.forEach.call(cat.options, function (o) {
+      if (!o.value) return;
+      var ok = o.getAttribute("data-kind") === kind.value;
+      o.hidden = !ok; o.disabled = !ok;
+      if (!ok && o.selected) cat.value = "";
+    });
+  }
+  kind.addEventListener("change", apply);
+  apply();
+})();
+</script>
+{% endblock %}

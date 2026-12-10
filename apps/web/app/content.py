@@ -1,9 +1,9 @@
 """Contenuti del sito gestiti dal gestionale: foto, album e blog.
 
-- Le foto si caricano da /admin/foto (vedi admin.py): vengono ridimensionate,
+- Le foto si caricano da /gestionale/foto (vedi gestionale/routes_contenuti.py): vengono ridimensionate,
   ripulite dai metadati EXIF (posizione GPS compresa) e salvate in
   UPLOAD_PATH/media. Il sito le serve su /media/<nome>.
-- Gli articoli del blog si scrivono da /admin/blog con un editor visuale; l'HTML
+- Gli articoli del blog si scrivono da /gestionale/blog con un editor visuale; l'HTML
   viene sempre ripulito (nh3) prima di essere salvato e prima di essere mostrato.
 - Le pagine pubbliche sono /foto, /foto/<slug>, /blog, /blog/<slug>.
 

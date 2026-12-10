@@ -13,7 +13,8 @@ Config: `app/config.py` (pydantic settings, tutte da env). DB: `app/database.py`
 | `nexi.py` | Firma payload Nexi/XPay (pagamenti) + verifica MAC esito; `urlpost` opzionale (usato solo dai tesseramenti → `POST /nexi/notifica` in `main.py`) |
 | `ocr.py` | Validazione documenti con Google Cloud Vision (REST) |
 | `acsi.py` | Excel ACSI + invio email automatico al tesseramento completo |
-| `admin.py` + `admin_templates/` | Pannello `/admin` (sqladmin). Contenuti: **Foto** (`/admin/foto`, album + upload multiplo), **Blog** (`/admin/blog`, editor Quill vendorizzato in `static/vendor/quill/`, bozza/pubblicato, anteprima), **Uscite soci** (ModelView `MemberRide`, mostrate solo in `/area-tesserati` ai soci paganti). In una `BaseView` il menu apre il **primo** metodo `@expose` della classe |
+| `gestionale/` | **Gestionale multi-società** `/gestionale` (vedi sezione sotto e `docs/GESTIONALE.md`) |
+| `admin.py` + `admin_templates/` | `/admin` (sqladmin) = "Database (avanzato)" solo per superadmin: tabelle grezze, tool ACSI e statistiche vecchie. Foto, blog, merch e uscite ora stanno nel gestionale |
 | `seed.py` | Dati di esempio al primo avvio |
 | `m4g_site.py` | Router pubblico `/m4g/*`: iscrizioni bici/corsa/calcio/ingresso, donazioni, merch, bar, QR, voucher |
 | `m4g_admin.py` | Gestione/cassa/ordini M4G |
@@ -25,6 +26,14 @@ Config: `app/config.py` (pydantic settings, tutte da env). DB: `app/database.py`
 | `wattlab_strava.py` | OAuth Strava + upload FIT (`/api/wattlab/strava/*`) |
 | `wattlab_download.py` | Risolve installer (`WATTLAB_RELEASES_DIR`, fallback `releases/wattlab/`) |
 
+## Gestionale (`app/gestionale/`)
+
+- Multi-società: modelli con `TenantMixin` (`database.py`) hanno `organization_id`; `tenancy.py` filtra in automatico SELECT, UPDATE e DELETE ORM sulla società attiva (gestionale: quella scelta; sito/API/`/admin`: quella del dominio, default 1 = Amaro) e la assegna alle righe nuove. Fuori da una richiesta (thread, script) NON filtra. Query trasversali: `.execution_options(skip_tenant_filter=True)`; slug unici: `core.unique_slug`.
+- `core.py`: `Ctx` (`Depends(get_ctx)`), `ctx.require(permesso)`, `await ctx.form()` (CSRF), `ctx.render/flash/redirect/audit`, helper euro/date/CSV, `NAV`. Permessi e ruoli in `security.py`. `__init__.py`: `ensure_gestionale_schema()` (ALTER all'avvio, società 1, superadmin da `ADMIN_*`) e `setup_gestionale()` (include i `routes_*.py`, importa da solo i `models_*.py`).
+- Aree: `routes_soci.py` (+`soci_service.py`: soci, documenti, import CSV, certificati, libro soci, ACSI), `routes_eventi.py` (+`eventi_service.py`: eventi, iscrizioni, pettorali, giorno gara, uscite), `routes_contabilita.py` (+`contabilita.py`, `models_contabilita.py`: prima nota, sync pagamenti online, rendiconto Mod. D, ricevute), `routes_comunicazioni.py` (+`segmenti.py`, `models_comunicazioni.py`), `routes_contenuti.py` (foto, blog, merch), `routes_impostazioni.py` (società, utenti, registro, piattaforma), `cli.py`.
+- Template `templates/gestionale/` (`_layout.html`, `_macros.html` come `ui`), static `static/gestionale/`.
+- Test: `tests/gestionale_helpers.py` (`GestionaleTestCase`: società di prova nuova per classe, cancellata alla fine) + `tests/test_gestionale_*.py`.
+
 ## Template e static
 
 - `app/templates/`: sito principale (`base.html`, `home.html`, `membership*.html`, `member_area.html`…) e M4G (`m4g_*.html`, partial `m4g_partials_*.html`, `m4g_macros.html`).
@@ -32,7 +41,7 @@ Config: `app/config.py` (pydantic settings, tutte da env). DB: `app/database.py`
 
 ## Test
 
-`tests/test_m4g_pages.py`, `tests/test_wattlab_*.py`, `tests/test_content.py` (foto/blog/uscite; il gestionale è testato su un'app di prova perché in CI non ci sono `ADMIN_*`) — unittest + TestClient. Lanciare sempre con `discover -s tests` (serve `_no_real_email`).
+`tests/test_m4g_pages.py`, `tests/test_wattlab_*.py`, `tests/test_content.py` (foto/blog), `tests/test_gestionale_*.py` — unittest + TestClient. Lanciare sempre con `discover -s tests` (serve `_no_real_email`).
 ```powershell
 python -m unittest discover -s tests -p "test_*.py" -v
 ```

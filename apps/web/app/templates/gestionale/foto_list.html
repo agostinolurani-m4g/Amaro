@@ -1,0 +1,137 @@
+{% extends "_layout.html" %}
+{% set page_title = selected.title if selected else "Foto" %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/contenuti.css?v=1">{% endblock %}
+{% block content %}
+{% if selected %}
+{% call ui.page_head(selected.title, "Modifica album", [("Foto", PREFIX ~ "/foto")]) %}
+  {% if selected.is_published and selected_photos %}<a class="btn" href="/foto/{{ selected.slug }}" target="_blank" rel="noopener">{{ ui.icon("external", "icon-sm") }}Vedi sul sito</a>{% endif %}
+{% endcall %}
+{% else %}
+{{ ui.page_head("Foto", "Carica foto e gestisci gli album del sito") }}
+{% endif %}
+
+{% macro photo_grid(photos, with_cover, cover_id) %}
+<div class="photo-grid">
+  {% for photo in photos %}
+  <div class="photo-tile" data-photo-tile>
+    <a href="{{ photo.url }}" target="_blank" rel="noopener"><img src="{{ photo.thumb_url }}" alt="" loading="lazy"></a>
+    <input type="text" name="caption_{{ photo.id }}" maxlength="240" value="{{ photo.caption or '' }}" placeholder="Didascalia" aria-label="Didascalia">
+    <label class="check-row"><input type="checkbox" name="home_{{ photo.id }}" value="1"{% if photo.show_on_home %} checked{% endif %}> <span>In home</span></label>
+    {% if with_cover %}<label class="check-row"><input type="radio" name="cover_photo_id" value="{{ photo.id }}"{% if cover_id == photo.id %} checked{% endif %}> <span>Copertina</span></label>{% endif %}
+    <label class="check-row text-bad"><input type="checkbox" name="delete_{{ photo.id }}" value="1" data-delete-toggle> <span>Elimina</span></label>
+    <div class="tile-moves">
+      <button class="btn btn-sm" type="submit" formnovalidate formaction="{{ PREFIX }}/foto/{{ photo.id }}/sposta" name="dir" value="su" title="Sposta prima" {% if loop.first %}disabled{% endif %}>↑</button>
+      <button class="btn btn-sm" type="submit" formnovalidate formaction="{{ PREFIX }}/foto/{{ photo.id }}/sposta" name="dir" value="giu" title="Sposta dopo" {% if loop.last %}disabled{% endif %}>↓</button>
+    </div>
+    <button class="btn btn-sm" type="button" data-copy-url="{{ photo.url }}">Copia link</button>
+  </div>
+  {% endfor %}
+</div>
+{% endmacro %}
+
+<section class="card">
+  <div class="card-head"><h2>Carica foto</h2></div>
+  <div class="card-body">
+    <form action="{{ PREFIX }}/foto" method="post" enctype="multipart/form-data" data-upload-form>
+      {{ csrf_input(csrf_token) }}
+      <input type="hidden" name="action" value="upload">
+      <div class="form-grid cols-3">
+        <div class="field">
+          <label for="f-album_choice">Dove le metto?</label>
+          <select id="f-album_choice" name="album_choice" data-album-choice>
+            <option value="new"{% if not selected %} selected{% endif %}>+ Nuovo album</option>
+            {% for row in albums %}<option value="{{ row.album.id }}"{% if selected and selected.id == row.album.id %} selected{% endif %}>{{ row.album.title }}</option>{% endfor %}
+            <option value="">Nessun album (solo home o link)</option>
+          </select>
+        </div>
+        <div class="field" data-new-album>
+          <label for="f-new_album_title">Nome nuovo album</label>
+          <input type="text" id="f-new_album_title" name="new_album_title" maxlength="160" placeholder="Es. Gran fondo di primavera">
+        </div>
+        <div class="field" data-new-album>
+          <label for="f-new_album_date">Data</label>
+          <input type="date" id="f-new_album_date" name="new_album_date" value="{{ today.isoformat() }}">
+        </div>
+        <div class="field field-full">
+          <label class="photo-drop" data-drop>
+            <input type="file" name="files" multiple required accept="image/jpeg,image/png,image/webp" data-files>
+            <span class="muted small" data-drop-label>Scegli una o più foto (fino a 200), oppure trascinale qui. JPG, PNG o WEBP fino a 15 MB l'una.</span>
+          </label>
+        </div>
+      </div>
+      <div class="form-actions">
+        <label class="check-row"><input type="checkbox" name="show_on_home" value="1"> <span>Mostra anche in home</span></label>
+        <span class="spacer"></span>
+        <span class="help">Le foto vengono ridimensionate e ripulite dai dati di posizione (GPS).</span>
+        <button class="btn btn-primary" type="submit" data-upload-submit>{{ ui.icon("upload", "icon-sm") }}Carica</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+{% if selected %}
+<section class="card">
+  <div class="card-body">
+    <form action="{{ PREFIX }}/foto" method="post">
+      {{ csrf_input(csrf_token) }}
+      <input type="hidden" name="action" value="save_album">
+      <input type="hidden" name="album_id" value="{{ selected.id }}">
+      <div class="form-grid mb">
+        {{ ui.input("title", "Titolo", selected.title, required=True) }}
+        {{ ui.date_input("date", "Data", selected.date) }}
+        {{ ui.textarea("description", "Descrizione (facoltativa)", selected.description, rows=2) }}
+        {{ ui.checkbox("is_published", "Visibile sul sito", selected.is_published) }}
+      </div>
+      {% if selected_photos %}
+      {{ photo_grid(selected_photos, true, selected.cover_photo_id) }}
+      {% else %}
+      <p class="muted">Album vuoto: carica le foto con il modulo qui sopra. Gli album vuoti non compaiono sul sito.</p>
+      {% endif %}
+      <div class="form-actions"><button class="btn btn-primary" type="submit">Salva album</button></div>
+    </form>
+    <hr>
+    {{ ui.post_button(PREFIX ~ "/foto", "Elimina album e foto", csrf_token, "Eliminare l'album e tutte le sue foto? Non si può annullare.", "btn btn-danger btn-sm", "trash", {"action": "delete_album", "album_id": selected.id}) }}
+  </div>
+</section>
+{% else %}
+<section class="card">
+  <div class="card-head"><h2>Album</h2></div>
+  {% if albums %}
+  <div class="table-wrap">
+    <table class="table">
+      <tbody>
+      {% for row in albums %}
+        <tr>
+          <td style="width:72px">{% if row.cover %}<img class="album-cover" src="{{ row.cover.thumb_url }}" alt="" loading="lazy">{% endif %}</td>
+          <td><a class="cell-main" href="{{ PREFIX }}/foto?album={{ row.album.id }}">{{ row.album.title }}</a>
+            <div class="cell-sub">{{ row.album.date|data or "senza data" }} · {{ row.count }} foto</div></td>
+          <td class="text-right">
+            {% if not row.album.is_published %}{{ ui.badge("Nascosto") }}{% elif not row.count %}{{ ui.badge("Vuoto", "warn") }}{% else %}{{ ui.badge("Online", "ok") }}{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card-body">{{ ui.empty("Ancora nessun album", "Carica le prime foto qui sopra scegliendo «Nuovo album».", "image") }}</div>
+  {% endif %}
+</section>
+
+{% if loose_photos %}
+<section class="card">
+  <div class="card-head"><h2>Foto senza album</h2></div>
+  <div class="card-body">
+    <p class="muted small">Usale in home oppure copia il link per incollarlo, ad esempio, nella copertina di un evento.</p>
+    <form action="{{ PREFIX }}/foto" method="post">
+      {{ csrf_input(csrf_token) }}
+      <input type="hidden" name="action" value="save_loose">
+      {{ photo_grid(loose_photos, false, none) }}
+      <div class="form-actions"><button class="btn btn-primary" type="submit">Salva</button></div>
+    </form>
+  </div>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="/static/gestionale/contenuti.js?v=1" defer></script>{% endblock %}

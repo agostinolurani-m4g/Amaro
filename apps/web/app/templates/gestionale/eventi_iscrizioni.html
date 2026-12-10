@@ -1,0 +1,89 @@
+{% extends "_layout.html" %}
+{% set page_title = "Iscrizioni · " ~ event.title %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/eventi.css?v=1">{% endblock %}
+{% block content %}
+{% call ui.page_head(event.title, event.date|data ~ " · " ~ (event.location or ""), [("Eventi", PREFIX ~ "/eventi")]) %}
+  <a class="btn" href="{{ PREFIX }}/eventi/{{ event.id }}/iscrizioni/export.csv">{{ ui.icon("download", "icon-sm") }}Esporta CSV</a>
+  {% if ctx.can("eventi.edit") and unassigned_bibs %}
+    {{ ui.post_button(PREFIX ~ "/eventi/" ~ event.id ~ "/iscrizioni/assegna-pettorali", "Assegna pettorali (" ~ unassigned_bibs ~ ")", csrf_token, "Assegnare un numero di pettorale a " ~ unassigned_bibs ~ " iscritti pagati, in ordine di iscrizione?", "btn btn-primary") }}
+  {% endif %}
+{% endcall %}
+{% set section = "iscrizioni" %}
+{% include "eventi_nav.html" %}
+
+<div class="grid grid-4 mb">
+  {{ ui.stat("Iscritti", stats.total, stats.checked_in ~ " presenti al check-in", icon_name="users") }}
+  {{ ui.stat("Pagati", stats.paid, "Incasso " ~ (stats.revenue_cents|euro), kind="ok" if stats.paid else "", icon_name="wallet") }}
+  {{ ui.stat("Da pagare", stats.due, (stats.due_cents|euro) ~ " ancora da incassare", kind="warn" if stats.due else "", icon_name="alert") }}
+  {{ ui.stat("Posti liberi", stats.free_seats if stats.free_seats is not none else "∞", ("su " ~ event.registration_capacity) if event.registration_capacity else "capienza illimitata", icon_name="flag") }}
+</div>
+
+<div class="mini-stats">
+  {% if stats.discipline %}<div class="card"><div class="card-body"><h3>Disciplina</h3><ul class="mini-list">{% for k, n in stats.discipline %}<li><span>{{ k }}</span><strong>{{ n }}</strong></li>{% endfor %}</ul></div></div>{% endif %}
+  {% if stats.route %}<div class="card"><div class="card-body"><h3>Percorso</h3><ul class="mini-list">{% for k, n in stats.route %}<li><span>{{ k }}</span><strong>{{ n }}</strong></li>{% endfor %}</ul></div></div>{% endif %}
+  {% if stats.lunch %}<div class="card"><div class="card-body"><h3>Pranzo</h3><ul class="mini-list">{% for k, n in stats.lunch %}<li><span>{{ k }}</span><strong>{{ n }}</strong></li>{% endfor %}<li><span>Ospiti totali</span><strong>{{ stats.lunch_guests }}</strong></li></ul></div></div>{% endif %}
+  {% if stats.jersey %}<div class="card"><div class="card-body"><h3>Maglie ({{ stats.jersey_total }})</h3>{% for gender, sizes in stats.jersey.items() %}<div class="small muted">{{ gender }}</div><ul class="mini-list">{% for k, n in sizes %}<li><span>{{ k }}</span><strong>{{ n }}</strong></li>{% endfor %}</ul>{% endfor %}</div></div>{% endif %}
+  <div class="card"><div class="card-body"><h3>Documenti caricati</h3><ul class="mini-list">
+    <li><span>Certificati medici</span><strong>{{ stats.medical }}</strong></li>
+    <li><span>Tessere ACSI/FCI</span><strong>{{ stats.acsi_fci }}</strong></li>
+    <li><span>Liberatorie firmate</span><strong>{{ stats.waiver }}</strong></li>
+    <li><span>Liberatorie accettate</span><strong>{{ stats.waiver_accepted }}</strong></li>
+  </ul></div></div>
+  {% if stats.intolerances is not none and stats.intolerances %}<div class="card"><div class="card-body"><h3>Intolleranze ({{ stats.intolerances_count }})</h3><ul class="mini-list">{% for k, n in stats.intolerances[:12] %}<li><span>{{ k }}</span><strong>{{ n }}</strong></li>{% endfor %}</ul></div></div>{% endif %}
+</div>
+
+<section class="card">
+  <form class="filters" method="get">
+    <div class="field grow"><label for="q">Cerca</label><input type="search" id="q" name="q" value="{{ f.q or '' }}" placeholder="Nome, email, telefono, squadra, pettorale"></div>
+    <div class="field"><label for="pagamento">Pagamento</label><select id="pagamento" name="pagamento" data-autosubmit><option value="">Tutti</option><option value="pagato"{% if f.pagamento == 'pagato' %} selected{% endif %}>Pagato</option><option value="da_pagare"{% if f.pagamento == 'da_pagare' %} selected{% endif %}>Da pagare</option></select></div>
+    {% if used_routes %}<div class="field"><label for="percorso">Percorso</label><select id="percorso" name="percorso" data-autosubmit><option value="">Tutti</option>{% for k in used_routes %}<option value="{{ k }}"{% if f.percorso == k %} selected{% endif %}>{{ routes.get(k|lower, k) }}</option>{% endfor %}</select></div>{% endif %}
+    {% if used_disciplines %}<div class="field"><label for="disciplina">Disciplina</label><select id="disciplina" name="disciplina" data-autosubmit><option value="">Tutte</option>{% for k in used_disciplines %}<option value="{{ k }}"{% if f.disciplina == k %} selected{% endif %}>{{ disciplines.get(k|lower, k) }}</option>{% endfor %}</select></div>{% endif %}
+    <div class="field"><label for="checkin">Check-in</label><select id="checkin" name="checkin" data-autosubmit><option value="">Tutti</option><option value="si"{% if f.checkin == 'si' %} selected{% endif %}>Presenti</option><option value="no"{% if f.checkin == 'no' %} selected{% endif %}>Non presenti</option></select></div>
+    <button class="btn" type="submit">{{ ui.icon("search", "icon-sm") }}Filtra</button>
+    <a class="btn btn-ghost" href="{{ PREFIX }}/eventi/{{ event.id }}/iscrizioni">Azzera</a>
+  </form>
+  {% if page.items %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Iscritto</th><th>Percorso</th><th>Opzioni</th>{% if sensitive %}<th>Documenti</th>{% endif %}<th>Pagamento</th><th>Pettorale</th><th>Check-in</th><th></th></tr></thead>
+      <tbody>
+      {% for r in page.items %}
+        {% set st = pay_state(r) %}
+        <tr>
+          <td><a class="cell-main" href="{{ PREFIX }}/eventi/{{ event.id }}/iscrizioni/{{ r.id }}">{{ (r.first_name or "") ~ " " ~ (r.last_name or "") }}</a>
+            <div class="cell-sub">{{ r.email or "" }}{% if r.phone %} · {{ r.phone }}{% endif %}</div>
+            <div class="cell-sub">iscritto il {{ r.created_at|data }}</div></td>
+          <td>{{ routes.get((r.route_length or "")|lower, r.route_length or "") }}<div class="cell-sub">{{ disciplines.get((r.discipline or "")|lower, r.discipline or "") }}{% if r.team_name %} · {{ r.team_name }}{% endif %}</div></td>
+          <td>{% if r.lunch_option %}{{ ui.badge("Pranzo" ~ (" +" ~ r.lunch_guests if r.lunch_guests else "")) }}{% endif %}
+              {% if r.jersey_size %}{{ ui.badge("Maglia " ~ r.jersey_size ~ (" " ~ r.jersey_gender if r.jersey_gender else "")) }}{% endif %}</td>
+          {% if sensitive %}<td class="small">
+            {% if r.medical_stored_filename %}<a href="{{ PREFIX }}/eventi/{{ event.id }}/iscrizioni/{{ r.id }}/file/medical">Certificato</a><br>{% endif %}
+            {% if r.acsi_fci_stored_filename %}<a href="{{ PREFIX }}/eventi/{{ event.id }}/iscrizioni/{{ r.id }}/file/acsi_fci">Tessera</a><br>{% endif %}
+            {% if r.waiver_stored_filename %}<a href="{{ PREFIX }}/eventi/{{ event.id }}/iscrizioni/{{ r.id }}/file/waiver">Liberatoria</a>{% endif %}</td>{% endif %}
+          <td>{{ ui.badge(st[1], st[2]) }}<div class="cell-sub">{{ r.total_amount_cents|euro }}</div></td>
+          <td>
+            {% if ctx.can("eventi.edit") %}
+            <form method="post" action="{{ PREFIX }}/eventi/{{ event.id }}/iscrizioni/{{ r.id }}/azione" class="inline-bib">{{ csrf_input(csrf_token) }}<input type="hidden" name="action" value="bib"><input type="text" name="bib_number" value="{{ r.bib_number or '' }}" aria-label="Pettorale" maxlength="20"><button class="btn btn-sm" type="submit">OK</button></form>
+            {% else %}{{ r.bib_number or "" }}{% endif %}
+          </td>
+          <td>{% if r.checked_in_at %}{{ ui.badge("Presente", "ok") }}{% else %}<span class="faint">no</span>{% endif %}</td>
+          <td class="actions-cell">
+            {% if ctx.can("eventi.edit") %}
+              {% if r.payment_status == "paid" %}{{ ui.post_button(PREFIX ~ "/eventi/" ~ event.id ~ "/iscrizioni/" ~ r.id ~ "/azione", "Non pagato", csrf_token, "Segnare come NON pagato?", "btn btn-sm", fields={"action": "unpaid"}) }}
+              {% else %}{{ ui.post_button(PREFIX ~ "/eventi/" ~ event.id ~ "/iscrizioni/" ~ r.id ~ "/azione", "Segna pagato", csrf_token, None, "btn btn-sm", fields={"action": "paid"}) }}{% endif %}
+              {% if r.checked_in_at %}{{ ui.post_button(PREFIX ~ "/eventi/" ~ event.id ~ "/iscrizioni/" ~ r.id ~ "/azione", "Annulla check-in", csrf_token, None, "btn btn-sm btn-ghost", fields={"action": "uncheckin"}) }}
+              {% else %}{{ ui.post_button(PREFIX ~ "/eventi/" ~ event.id ~ "/iscrizioni/" ~ r.id ~ "/azione", "Check-in", csrf_token, None, "btn btn-sm", fields={"action": "checkin"}) }}{% endif %}
+              {{ ui.post_button(PREFIX ~ "/eventi/" ~ event.id ~ "/iscrizioni/" ~ r.id ~ "/elimina", "Elimina", csrf_token, "Eliminare questa iscrizione?", "btn btn-sm btn-danger") }}
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ ui.pagination(page) }}
+  {% else %}
+  {{ ui.empty("Nessuna iscrizione", "Nessun iscritto corrisponde ai filtri.", "users") }}
+  {% endif %}
+</section>
+{% endblock %}

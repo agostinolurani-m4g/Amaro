@@ -1,0 +1,17 @@
+/* Gestionale: Foto, Blog, Merch */
+.photo-drop { display: block; border: 2px dashed var(--line-strong); border-radius: var(--radius); padding: 1.1rem; text-align: center; background: #fbfafc; }
+.photo-drop.is-over { background: color-mix(in srgb, var(--accent) 8%, #fff); border-color: var(--accent); }
+.photo-drop input[type=file] { width: 100%; }
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .85rem; }
+.photo-tile { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: .5rem; background: #fff; display: flex; flex-direction: column; gap: .4rem; }
+.photo-tile img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; display: block; background: #eee; border-radius: 4px; }
+.photo-tile.is-deleting { opacity: .4; }
+.photo-tile .check-row { font-size: .8rem; }
+.photo-tile .tile-moves { display: flex; gap: .3rem; }
+.photo-tile .tile-moves .btn { flex: 1; }
+.album-cover { width: 56px; height: 56px; object-fit: cover; border-radius: 4px; background: #eee; display: block; }
+.blog-cover { max-width: 280px; display: block; border-radius: 6px; margin-bottom: .5rem; }
+#editor { background: #fff; }
+#editor .ql-editor { min-height: 360px; font-size: 1rem; }
+#editor .ql-editor img { max-width: 100%; height: auto; }
+.merch-thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 4px; background: #eee; display: block; }
