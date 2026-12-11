@@ -221,6 +221,51 @@ class ManualReviewEmailTests(unittest.TestCase):
         names = sorted(part.get_filename() for part in _FakeSMTP.sent[0].iter_attachments())
         self.assertEqual(names, ["ci.jpg", "cm.pdf", "ts.jpg"])
 
+    def test_member_area_upload_medical_certificate(self) -> None:
+        # regressione: l'upload dall'area tesserati dava 500 (member non definito)
+        password, password_hash = main._generate_member_password()
+        session = SessionLocal()
+        member = Member(
+            name="Maria Prova", first_name="Maria", last_name="Prova",
+            email="maria.upload@example.test", membership_type="Socio ordinario",
+            sport_type=main.SPORT_TYPES[0], payment_status="paid",
+            password_hash=password_hash,
+        )
+        session.add(member)
+        session.commit()
+        member_id = member.id
+        self.member_ids.append(member_id)
+        session.close()
+
+        self.client.cookies.clear()
+        anonymous = self.client.post(
+            "/area-tesserati/documenti",
+            files=[("medical_documents", ("cm.pdf", io.BytesIO(b"c"), "application/pdf"))],
+            follow_redirects=False,
+        )
+        self.assertEqual(anonymous.status_code, 403)
+
+        login = self.client.post(
+            "/area-tesserati/login",
+            data={"email": "maria.upload@example.test", "password": password},
+            follow_redirects=False,
+        )
+        self.assertEqual(login.status_code, 303)
+        response = self.client.post(
+            "/area-tesserati/documenti",
+            files=[("medical_documents", ("cm.pdf", io.BytesIO(b"c"), "application/pdf"))],
+            follow_redirects=False,
+        )
+        self.client.cookies.clear()
+        self.assertEqual(response.status_code, 303)
+        session = SessionLocal()
+        documents = session.get(Member, member_id).documents
+        self.assertEqual(
+            [(d.original_name, d.document_category) for d in documents],
+            [("cm.pdf", acsi.DOCUMENT_CATEGORY_MEDICAL)],
+        )
+        session.close()
+
 
 if __name__ == "__main__":
     unittest.main()
