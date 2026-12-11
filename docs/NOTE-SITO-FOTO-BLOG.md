@@ -22,9 +22,8 @@ Branch `sito/foto-blog-uscite` (da `main` @ `3d1ec14`). Cosa è stato fatto: ved
 
 ## Problemi già esistenti (non introdotti qui)
 
-- **4 test M4G falliscono** anche su `main` pulito: `test_merch_page_no_delivery_notice`,
-  `test_bulk_logistics_email`, `test_bar_legal_and_multi_voucher_codes`, `test_bar_manual_payment_flow`
-  (`tests/test_m4g_pages.py`). Da sistemare a parte.
+- ~~4 test M4G falliscono anche su `main`~~: sistemati col gestionale V2 (erano test non aggiornati,
+  nessun bug nel codice M4G). La CI è di nuovo verde.
 - **`poetry lock` non si risolve**: in `pyproject.toml` `fastapi = "^0.111.0"` è incompatibile con
   `sqladmin = "^0.27.0"` (vuole starlette ≥ 0.50). Render e CI usano `requirements.txt`, quindi oggi non
   blocca nulla, ma `poetry.lock` è fermo. Allineare la versione di fastapi in `pyproject.toml`.

@@ -25,11 +25,11 @@
       {{ ui.textarea("description", "Descrizione", val_desc, rows=4) }}
       <div class="field">
         <label for="f-image">Immagine</label>
-        {% if val_image %}<img class="merch-thumb" style="width:96px;height:96px" src="{{ val_image }}" alt="">{% endif %}
+        {% if val_image %}<img class="merch-thumb" style="width:96px;height:96px" src="{{ val_image if val_image.startswith(('http://', 'https://', '/')) else '/static/' ~ val_image }}" alt="">{% endif %}
         <input type="file" id="f-image" name="image" accept="image/jpeg,image/png,image/webp">
         <span class="help">Caricandone una, sostituisce l'indirizzo qui accanto.</span>
       </div>
-      {{ ui.input("image_url", "Oppure indirizzo immagine", val_image, "text", False, "Può essere /media/... o un link https://…") }}
+      {{ ui.input("image_url", "Oppure indirizzo immagine", val_image, "text", False, "Può essere /media/..., un file del sito (img/...) o un link https://…") }}
     </div>
   </div></section>
   <div class="form-actions">

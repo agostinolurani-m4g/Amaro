@@ -51,7 +51,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from .acsi import send_member_documents_for_manual_review
 from .admin import setup_admin
-from .gestionale import ensure_gestionale_schema, setup_gestionale
+from .gestionale import backup_sqlite_before_upgrade, ensure_gestionale_schema, setup_gestionale
 from .m4g_common import (
     apply_m4g_payment_by_reference,
     ensure_bar_order_schema,
@@ -562,6 +562,7 @@ except ValueError as exc:
 
 @app.on_event("startup")
 def on_startup() -> None:
+    backup_sqlite_before_upgrade()
     Base.metadata.create_all(bind=engine)
     ensure_member_schema()
     ensure_member_document_schema()

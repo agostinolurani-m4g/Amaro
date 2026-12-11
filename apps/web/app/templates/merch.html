@@ -9,7 +9,7 @@
       {% for item in merch %}
         <article class="card">
           {% if item.image_url %}
-            {% if item.image_url.startswith('http') %}
+            {% if item.image_url.startswith(('http://', 'https://', '/')) %}
               <img src="{{ item.image_url }}" alt="{{ item.name }}" class="hero-photo__img" loading="lazy" />
             {% else %}
               <img src="{{ url_for('static', path=item.image_url) }}" alt="{{ item.name }}" class="hero-photo__img" loading="lazy" />

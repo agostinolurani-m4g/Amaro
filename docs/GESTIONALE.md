@@ -22,6 +22,19 @@ Si entra da `https://amarobici.it/gestionale/`.
 - Da riga di comando (es. shell di Render):
   `python -m app.gestionale.cli crea-superadmin --login ... --password ...`
 
+## Messa in produzione e backup
+
+- Al primo avvio con il gestionale, **prima** di toccare lo schema, l'app copia il database
+  accanto all'originale: `/data/amaro.db.pre-gestionale-<data-ora>.bak`. Lo fa solo se il DB
+  non ha ancora le tabelle del gestionale; se lo spazio sul disco non basta lo scrive nei log
+  (`Backup pre-gestionale NON fatto`) e prosegue (le modifiche aggiungono solo tabelle e colonne).
+- Render tiene in più uno snapshot giornaliero del disco (Dashboard → Disks).
+- Tornare indietro: deploy del commit precedente da Render, poi dalla shell
+  `cp /data/amaro.db.pre-gestionale-<data-ora>.bak /data/amaro.db` e riavvio. I dati inseriti
+  dopo il deploy andrebbero persi: farlo solo subito.
+- `/admin` usa la stessa sessione del sito: il superadmin entrato nel gestionale ci entra
+  direttamente (link *Database (avanzato)*); uscendo dal gestionale si esce anche da lì.
+
 ## Ruoli
 
 | Ruolo | Può fare |
@@ -78,6 +91,7 @@ società e decide quali funzioni hanno attive.
 - Il sito pubblico (tesseramento online, area tesserati, pagine eventi) esiste solo per Amaro.
   Le altre società usano il gestionale; un sito pubblico per società è un passo successivo.
 - `acsi`, `m4g`, `lupo` e le email automatiche del tesseramento usano configurazione
-  globale (variabili d'ambiente) pensata per Amaro.
+  globale (variabili d'ambiente) pensata per Amaro. Le tabelle M4G (`bar_orders`,
+  `m4g_registrations`) non hanno `organization_id`: sono solo di Amaro.
 - SQLite su un solo disco: va bene per poche società; con molte società conviene Postgres
   (il codice usa solo SQLAlchemy, gli `ALTER` di avvio sono compatibili).

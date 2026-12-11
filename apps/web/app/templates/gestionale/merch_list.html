@@ -13,7 +13,7 @@
       <tbody>
       {% for item in items %}
         <tr>
-          <td style="width:64px">{% if item.image_url %}<img class="merch-thumb" src="{{ item.image_url }}" alt="" loading="lazy">{% endif %}</td>
+          <td style="width:64px">{% if item.image_url %}<img class="merch-thumb" src="{{ item.image_url if item.image_url.startswith(('http://', 'https://', '/')) else '/static/' ~ item.image_url }}" alt="" loading="lazy">{% endif %}</td>
           <td><a class="cell-main" href="{{ PREFIX }}/merch/{{ item.id }}">{{ item.name }}</a><div class="cell-sub">{{ item.slug }}</div></td>
           <td class="num">{{ item.price_cents|euro }}</td>
           <td class="num">{% if item.stock and item.stock > 0 %}{{ item.stock }}{% else %}{{ ui.badge("Esaurito", "warn") }}{% endif %}</td>

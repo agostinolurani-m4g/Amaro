@@ -281,6 +281,28 @@ class TenantIsolationTests(GestionaleTestCase):
                 db.get(StaffUser, self.user_ids["admin"]).is_superadmin = False
                 db.commit()
 
+    def test_admin_db_solo_superadmin_con_sessione_del_gestionale(self) -> None:
+        """/admin (sqladmin) usa la stessa sessione: superadmin dentro, gli altri no."""
+        self.login("admin")
+        response = self.client.get("/admin/", follow_redirects=False)
+        self.assertEqual(response.status_code, 302)  # admin di società, non superadmin
+        self.assertIn("/admin/login", response.headers["location"])
+        with SessionLocal() as db:
+            db.get(StaffUser, self.user_ids["admin"]).is_superadmin = True
+            db.commit()
+        try:
+            self.login("admin")
+            self.assertEqual(self.client.get("/admin/", follow_redirects=False).status_code, 200)
+            # /admin non deve rompere il login del gestionale
+            self.assertEqual(self.client.get("/gestionale/", follow_redirects=False).status_code, 200)
+            self.post("/gestionale/logout")
+            response = self.client.get("/admin/", follow_redirects=False)
+            self.assertEqual(response.status_code, 302)
+        finally:
+            with SessionLocal() as db:
+                db.get(StaffUser, self.user_ids["admin"]).is_superadmin = False
+                db.commit()
+
     def test_acsi_never_sent_for_org_without_feature(self) -> None:
         from app import acsi
 

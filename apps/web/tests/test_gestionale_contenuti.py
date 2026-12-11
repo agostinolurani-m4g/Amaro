@@ -75,6 +75,31 @@ class MerchTests(_Media, GestionaleTestCase):
         with self.db() as db:
             self.assertIsNone(db.get(MerchItem, item_id))
 
+    def test_merch_immagine_file_del_sito(self) -> None:
+        """Articoli storici con immagine `img/...` (in /static): si vedono e si salvano."""
+        self.login("segreteria")
+        response = self.post(
+            "/gestionale/merch/nuovo",
+            data={"name": "Gilet", "price": "20", "image_url": "img/gilet-smanicato.jpg"},
+        )
+        self.assertRedirect(response, "/gestionale/merch")
+        with self.db() as db:
+            item = db.query(MerchItem).filter(MerchItem.name == "Gilet").one()
+            item_id = item.id
+            self.assertEqual(item.image_url, "img/gilet-smanicato.jpg")
+        self.assertOk(self.client.get("/gestionale/merch"), 'src="/static/img/gilet-smanicato.jpg"')
+        self.assertOk(self.client.get(f"/gestionale/merch/{item_id}"), 'src="/static/img/gilet-smanicato.jpg"')
+        response = self.post(
+            f"/gestionale/merch/{item_id}",
+            data={"name": "Gilet", "price": "22", "image_url": "img/gilet-smanicato.jpg"},
+        )
+        self.assertRedirect(response, "/gestionale/merch")
+        for bad in ("javascript:alert(1)", "../segreti.txt", "img/../../x", "data:image/png;base64,AAAA"):
+            response = self.post(
+                f"/gestionale/merch/{item_id}", data={"name": "Gilet", "price": "22", "image_url": bad}
+            )
+            self.assertEqual(response.status_code, 400, bad)
+
 
 class RiordinoFotoTests(_Media, GestionaleTestCase):
     def test_sposta_su_e_giu(self) -> None:

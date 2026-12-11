@@ -5,6 +5,7 @@ Tutte le rotte richiedono il permesso `contenuti.edit` e la funzione "sito" atti
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime
 
 from fastapi import APIRouter, Depends
@@ -534,8 +535,12 @@ async def _merch_save(ctx: Ctx, form, item: MerchItem | None):  # type: ignore[n
     except ValueError as exc:
         return fail(str(exc))
     image_url = values["image_url"]
-    if image_url and not (image_url.startswith(("http://", "https://", "/"))):
-        return fail("L'indirizzo dell'immagine deve iniziare con http://, https:// o /.")
+    # ammessi: link http(s), percorsi assoluti (/media/...) e file del sito in /static (img/...)
+    if image_url and not (
+        image_url.startswith(("http://", "https://", "/"))
+        or re.fullmatch(r"[A-Za-z0-9_\-]+(/[A-Za-z0-9_\-][A-Za-z0-9_.\-]*)*", image_url)
+    ):
+        return fail("L'indirizzo dell'immagine deve iniziare con http://, https://, / oppure essere un file del sito (img/...).")
 
     uploads = _uploaded_files(form, "image")
     if uploads:

@@ -530,6 +530,7 @@ class RedirectTo(Exception):
 
 
 def login_user(request: Request, user: StaffUser) -> None:
+    request.session.pop("admin_authenticated", None)  # accesso a /admin (sqladmin)
     for key in list(request.session.keys()):
         if key.startswith("g_"):
             request.session.pop(key, None)
@@ -538,6 +539,7 @@ def login_user(request: Request, user: StaffUser) -> None:
 
 
 def logout_user(request: Request) -> None:
+    request.session.pop("admin_authenticated", None)  # esce anche da /admin
     for key in list(request.session.keys()):
         if key.startswith("g_"):
             request.session.pop(key, None)

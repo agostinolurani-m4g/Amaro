@@ -161,15 +161,29 @@ def _session_is_superadmin(request: Request) -> bool:
     """Chi è entrato nel gestionale come superadmin vede anche /admin."""
     from .gestionale.models import StaffUser
 
+    from .gestionale.security import password_fingerprint
+
     user_id = request.session.get("g_uid")
     if not user_id:
         return False
     with SessionLocal() as session:
         user = session.get(StaffUser, user_id)
-        return bool(user and user.is_active and user.is_superadmin)
+        return bool(
+            user and user.is_active and user.is_superadmin
+            # password cambiata altrove = sessione non più valida (come nel gestionale)
+            and request.session.get("g_pwf") == password_fingerprint(user.password_hash)
+        )
 
 
 class AdminAuth(AuthenticationBackend):
+    def __init__(self, secret_key: str) -> None:
+        super().__init__(secret_key=secret_key)
+        # Nessun cookie di sessione separato: /admin usa la sessione del sito
+        # (amaro_session). Così il superadmin entrato nel gestionale è già dentro,
+        # i link /dl/... vedono `admin_authenticated` e /admin non sovrascrive il
+        # login del gestionale o dell'area tesserati.
+        self.middlewares = []
+
     async def login(self, request: Request) -> bool:
         form = await request.form()
         username = form.get("username")
@@ -886,10 +900,9 @@ class MembershipPaymentAdmin(AmaroAdmin, model=MembershipPayment):
 
 def setup_admin(app: FastAPI) -> None:
     if not settings.admin_username or not settings.admin_password:
-        logger.warning(
-            "Admin UI disabled. Set ADMIN_USERNAME and ADMIN_PASSWORD to enable /admin."
+        logger.info(
+            "ADMIN_USERNAME/ADMIN_PASSWORD assenti: /admin accessibile solo ai superadmin del gestionale."
         )
-        return
 
     authentication_backend = AdminAuth(secret_key=settings.session_secret)
     admin = Admin(

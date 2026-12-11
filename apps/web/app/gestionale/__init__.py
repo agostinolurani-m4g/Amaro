@@ -73,6 +73,54 @@ def _import_area_models() -> None:
             importlib.import_module(f"{__name__}.{info.name}")
 
 
+def backup_sqlite_before_upgrade() -> str | None:
+    """Copia del DB SQLite prima del primo avvio col gestionale (schema che cambia).
+
+    Scatta solo se il DB esiste, ha già tabelle e non ha ancora `organizations`.
+    La copia resta accanto al DB (es. /data/amaro.db.pre-gestionale-<data>.bak).
+    Se la copia non riesce si registra l'errore e si prosegue: le modifiche allo
+    schema aggiungono solo tabelle e colonne, non cancellano dati.
+    """
+    import os
+    import shutil
+    import sqlite3
+    from datetime import datetime
+
+    if engine.dialect.name != "sqlite":
+        return None
+    db_path = engine.url.database
+    if not db_path or db_path == ":memory:" or not os.path.isfile(db_path):
+        return None
+    try:
+        tables = set(inspect(engine).get_table_names())
+        if not tables or "organizations" in tables:
+            return None
+        size = os.path.getsize(db_path)
+        folder = os.path.dirname(os.path.abspath(db_path))
+        free = shutil.disk_usage(folder).free
+        if free < size * 2 + 20 * 1024 * 1024:
+            logger.error(
+                "Backup pre-gestionale NON fatto: spazio libero %s byte, DB %s byte.", free, size
+            )
+            return None
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        target = f"{db_path}.pre-gestionale-{stamp}.bak"
+        src = sqlite3.connect(db_path)
+        try:
+            dst = sqlite3.connect(target)
+            try:
+                src.backup(dst)
+            finally:
+                dst.close()
+        finally:
+            src.close()
+        logger.warning("Backup pre-gestionale del database: %s", target)
+        return target
+    except Exception:  # noqa: BLE001 - il backup non deve bloccare l'avvio
+        logger.exception("Backup pre-gestionale NON riuscito.")
+        return None
+
+
 def ensure_gestionale_schema() -> None:
     _import_area_models()
     Base.metadata.create_all(bind=engine)
@@ -201,4 +249,4 @@ def setup_gestionale(app: FastAPI) -> None:
         app.include_router(module.router)
 
 
-__all__ = ["setup_gestionale", "ensure_gestionale_schema"]
+__all__ = ["setup_gestionale", "ensure_gestionale_schema", "backup_sqlite_before_upgrade"]
