@@ -387,7 +387,7 @@ class M4gPageTests(unittest.TestCase):
             self.assertIsNotNone(ref_match)
             reference = ref_match.group(1)
             code_match = re.search(
-                r'class="m4g-pay-code">([A-Z0-9]{5})</code>', checkout.text
+                r'<strong class="m4g-pay-code">([A-Z0-9]{5})</strong>', checkout.text
             )
             self.assertIsNotNone(code_match)
             short_code = code_match.group(1)
@@ -765,7 +765,10 @@ class M4gPageTests(unittest.TestCase):
             tokens = re.findall(r'data-token="([^"]+)"', consumi.text)
             self.assertEqual(len(tokens), 3)
             self.assertEqual(len(set(tokens)), 3)
-            codes = re.findall(r'class="m4g-pay-code">([A-Z0-9]{5})</code>', consumi.text)
+            codes = re.findall(
+                r'Codice(?: pagamento)? <span class="m4g-pay-code">([A-Z0-9]{5})</span>',
+                consumi.text,
+            )
             self.assertGreaterEqual(len(codes), 1)
             self.assertTrue(all(code == codes[0] for code in codes))
         finally:
@@ -859,14 +862,14 @@ class M4gPageTests(unittest.TestCase):
         from app.m4g_cms import set_page_visibility
 
         try:
-            set_page_visibility(show_merch=True)
+            set_page_visibility(show_bar=True, show_merch=True, show_total=True)
             page = self.client.get("/m4g/merch")
             self.assertEqual(page.status_code, 200)
             self.assertIn("Nessuna consegna", page.text)
             self.assertIn("ricavato verrà donato", page.text)
             self.assertIn("m4g-merch-checkout-form", page.text)
         finally:
-            set_page_visibility(show_merch=True)
+            set_page_visibility(show_bar=True, show_merch=True, show_total=True)
 
     def test_other_amount_on_donation_and_registration(self) -> None:
         from app.database import SessionLocal
@@ -1395,7 +1398,8 @@ class M4gPaidEmailTests(unittest.TestCase):
         self.assertEqual(len(ours), 2)
         for msg in ours:
             self.assertEqual(msg["Subject"], "Info logistiche M4G 2026")
-            body = msg.get_content()
+            # Con gli allegati GPX il messaggio è multipart/mixed: il testo è nella parte plain.
+            body = msg.get_body(preferencelist=("plain",)).get_content()
             self.assertIn("Move4Gaza", body)
             self.assertIn("Ponte delle Barche", body)
             names = sorted(

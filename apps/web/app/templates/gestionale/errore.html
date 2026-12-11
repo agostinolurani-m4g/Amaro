@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Errore {{ status_code }} · Gestionale</title>
+  <link rel="stylesheet" href="/static/gestionale/app.css?v=2">
+</head>
+<body>
+<div class="auth-page">
+  <div class="auth-card">
+    <div class="auth-logo">!</div>
+    <h1>{% if status_code == 403 %}Accesso non consentito{% elif status_code == 404 %}Non trovato{% else %}Qualcosa non va{% endif %}</h1>
+    <p>{{ message }}</p>
+    <p><a class="btn" href="javascript:history.back()">← Indietro</a> <a class="btn btn-primary" href="/gestionale/">Cruscotto</a></p>
+  </div>
+</div>
+</body>
+</html>

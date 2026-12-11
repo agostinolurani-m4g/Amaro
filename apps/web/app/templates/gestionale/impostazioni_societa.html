@@ -1,0 +1,91 @@
+{% extends "_layout.html" %}
+{% set page_title = "Dati società" %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/impostazioni.css?v=1">{% endblock %}
+{% block content %}
+{{ ui.page_head("Dati della società", "Questi dati compaiono nei documenti, nelle email e nel menu.") }}
+{% if errors %}<div class="alert alert-bad"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+<form method="post" action="{{ PREFIX }}/impostazioni" enctype="multipart/form-data">
+  {{ csrf_input(csrf_token) }}
+  <fieldset class="section">
+    <legend>Identità</legend>
+    <div class="form-grid">
+      {{ ui.input("name", "Nome breve", v.name, required=True, help="Compare nel menu e come mittente delle email.") }}
+      {{ ui.input("legal_name", "Denominazione completa", v.legal_name) }}
+      {{ ui.select("legal_form", "Forma giuridica", legal_form_options, v.legal_form, empty="—") }}
+      {{ ui.input("tax_code", "Codice fiscale", v.tax_code) }}
+      {{ ui.input("vat_number", "Partita IVA", v.vat_number) }}
+      {{ ui.input("registry_number", "Registro RAS / RUNTS", v.registry_number) }}
+    </div>
+  </fieldset>
+  <fieldset class="section">
+    <legend>Sede e contatti</legend>
+    <div class="form-grid">
+      {{ ui.input("address", "Indirizzo", v.address, full=True) }}
+      {{ ui.input("city", "Città", v.city) }}
+      {{ ui.input("province", "Provincia", v.province, help="Sigla, es. SS") }}
+      {{ ui.input("postal_code", "CAP", v.postal_code) }}
+      {{ ui.input("phone", "Telefono", v.phone, "tel") }}
+      {{ ui.input("email", "Email", v.email, "email") }}
+      {{ ui.input("pec", "PEC", v.pec, "email") }}
+      {{ ui.input("website", "Sito web", v.website, "url", full=True) }}
+    </div>
+  </fieldset>
+  <fieldset class="section">
+    <legend>Sport e affiliazione</legend>
+    <div class="form-grid">
+      {{ ui.input("sports", "Sport", v.sports, full=True, help="Es. Ciclismo, Atletica") }}
+      {{ ui.input("affiliation_body", "Ente di affiliazione", v.affiliation_body, help="Es. ACSI, FCI, UISP") }}
+      {{ ui.input("affiliation_code", "Codice di affiliazione", v.affiliation_code) }}
+    </div>
+  </fieldset>
+  <fieldset class="section">
+    <legend>Amministrazione</legend>
+    <div class="form-grid">
+      {{ ui.input("iban", "IBAN", v.iban) }}
+      <div class="field">
+        <label for="f-fee">Quota associativa base (€)</label>
+        <input type="text" id="f-fee" name="fee" value="{{ v.fee }}" inputmode="decimal" placeholder="0,00">
+      </div>
+      {{ ui.select("fiscal_year_start_month", "Inizio esercizio", months, v.fiscal_year_start_month) }}
+    </div>
+  </fieldset>
+  <fieldset class="section">
+    <legend>Aspetto</legend>
+    <div class="form-grid">
+      <div class="field">
+        <label for="f-primary_color">Colore principale</label>
+        <div class="color-row">
+          <input type="color" id="f-primary_color" name="primary_color" value="{{ v.primary_color }}">
+          <span class="muted small">{{ v.primary_color }}</span>
+        </div>
+      </div>
+      <div class="field">
+        <label for="f-logo">Logo</label>
+        {% if v.logo_url %}<img class="logo-preview" src="{{ v.logo_url }}" alt="Logo attuale">{% endif %}
+        <input type="file" id="f-logo" name="logo" accept="image/png,image/jpeg,image/webp">
+        {% if v.logo_url %}<label class="check-row"><input type="checkbox" name="remove_logo" value="1"> <span>Rimuovi il logo</span></label>{% endif %}
+        <span class="help">JPG, PNG o WEBP.</span>
+      </div>
+    </div>
+  </fieldset>
+  {% if user.is_superadmin %}
+  <fieldset class="section">
+    <legend>Piattaforma (solo superadmin)</legend>
+    <div class="form-grid">
+      {{ ui.input("slug", "Indirizzo breve (slug)", v.slug, required=True, help="Solo lettere minuscole, numeri e trattini.") }}
+      {{ ui.textarea("hostnames", "Domini del sito pubblico", v.hostnames, rows=3, full=False, help="Uno per riga, es. amarobici.it") }}
+      <div class="field field-full">
+        <label>Funzioni attive</label>
+        <div class="features-grid">
+          {% for key, label in features.items() %}
+          <label class="check-row"><input type="checkbox" name="feat_{{ key }}" value="1"{% if v.features.get(key) %} checked{% endif %}> <span>{{ label }}</span></label>
+          {% endfor %}
+        </div>
+      </div>
+      {{ ui.checkbox("is_active", "Società attiva", v.is_active) }}
+    </div>
+  </fieldset>
+  {% endif %}
+  <div class="form-actions sticky-actions"><button class="btn btn-primary" type="submit">Salva</button></div>
+</form>
+{% endblock %}

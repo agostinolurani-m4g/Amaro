@@ -1,0 +1,10 @@
+/* Impostazioni, utenti, registro, piattaforma, comunicazioni */
+.mail-body { white-space: pre-wrap; font-family: inherit; background: #fcfbfd; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: .75rem 1rem; margin: 0; }
+.logo-preview { max-width: 120px; max-height: 120px; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: .25rem; background: #fff; }
+.color-row { display: flex; gap: .5rem; align-items: center; }
+.color-row input[type=color] { width: 3rem; height: 2.2rem; padding: 0; }
+.features-grid { display: grid; gap: .25rem; }
+.inline-form { display: inline-flex; gap: .35rem; align-items: center; flex-wrap: wrap; }
+.inline-form select { width: auto; }
+.role-help dt { font-weight: 600; margin-top: .5rem; }
+.role-help dd { margin: 0; color: var(--ink-soft); }

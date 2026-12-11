@@ -1,0 +1,56 @@
+{% extends "_layout.html" %}
+{% set page_title = "Conti e categorie" %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/contabilita.css?v=1">{% endblock %}
+{% block content %}
+{% call ui.page_head("Conti e categorie", "Impostazioni della contabilità", [("Prima nota", PREFIX ~ "/contabilita")]) %}{% endcall %}
+
+<section class="card">
+  <div class="card-head"><h2>Conti</h2></div>
+  <div class="card-body stack">
+    {% for a in accounts %}
+    <form method="post" action="{{ PREFIX }}/contabilita/impostazioni/conto" class="inline-form">
+      {{ csrf_input(csrf_token) }}<input type="hidden" name="id" value="{{ a.id }}">
+      {{ ui.input("name", "Nome", a.name) }}
+      {{ ui.select("kind", "Tipo", account_kinds.items()|list, a.kind) }}
+      {{ ui.money("opening", "Saldo iniziale", a.opening_balance_cents) }}
+      {{ ui.date_input("opening_date", "Alla data", a.opening_date) }}
+      {{ ui.checkbox("is_active", "Attivo", a.is_active, full=False) }}
+      <button class="btn btn-sm" type="submit">Salva</button>
+      {% if a.id not in used_acc %}<button class="btn btn-sm btn-danger" type="submit" formaction="{{ PREFIX }}/contabilita/impostazioni/conto/{{ a.id }}/elimina" data-confirm="Eliminare il conto?">Elimina</button>{% endif %}
+    </form>
+    {% endfor %}
+    <form method="post" action="{{ PREFIX }}/contabilita/impostazioni/conto" class="inline-form">
+      {{ csrf_input(csrf_token) }}
+      {{ ui.input("name", "Nuovo conto", "", placeholder="Es. Conto Banca Etica", required=True) }}
+      {{ ui.select("kind", "Tipo", account_kinds.items()|list, "banca") }}
+      {{ ui.money("opening", "Saldo iniziale", None) }}
+      {{ ui.date_input("opening_date", "Alla data", None) }}
+      <button class="btn btn-primary btn-sm" type="submit">Aggiungi</button>
+    </form>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Categorie</h2></div>
+  <div class="card-body stack">
+    <p class="muted small">La sezione indica dove la voce compare nel rendiconto: A attività di interesse generale, B attività diverse, C raccolta fondi, D attività finanziarie e patrimoniali, E supporto generale.</p>
+    {% for c in categories %}
+    <form method="post" action="{{ PREFIX }}/contabilita/impostazioni/categoria" class="inline-form">
+      {{ csrf_input(csrf_token) }}<input type="hidden" name="id" value="{{ c.id }}">
+      {{ ui.input("name", kinds[c.kind], c.name) }}
+      {{ ui.select("section", "Sezione", sections.items()|list, c.section) }}
+      {% if not c.system_key %}{{ ui.checkbox("is_active", "Attiva", c.is_active, full=False) }}{% else %}{{ ui.badge("automatica", "info") }}<input type="hidden" name="is_active" value="1">{% endif %}
+      <button class="btn btn-sm" type="submit">Salva</button>
+      {% if c.id not in used_cat and not c.system_key %}<button class="btn btn-sm btn-danger" type="submit" formaction="{{ PREFIX }}/contabilita/impostazioni/categoria/{{ c.id }}/elimina" data-confirm="Eliminare la categoria?">Elimina</button>{% endif %}
+    </form>
+    {% endfor %}
+    <form method="post" action="{{ PREFIX }}/contabilita/impostazioni/categoria" class="inline-form">
+      {{ csrf_input(csrf_token) }}
+      {{ ui.input("name", "Nuova categoria", "", required=True) }}
+      {{ ui.select("kind", "Tipo", kinds.items()|list, "uscita") }}
+      {{ ui.select("section", "Sezione", sections.items()|list, "A") }}
+      <button class="btn btn-primary btn-sm" type="submit">Aggiungi</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

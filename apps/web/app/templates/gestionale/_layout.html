@@ -1,0 +1,81 @@
+{% import "_macros.html" as ui %}<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{% block title %}{{ page_title|default("Gestionale") }}{% endblock %} · {{ org.name }}</title>
+  <link rel="stylesheet" href="/static/gestionale/app.css?v=2">
+  <style>:root { --accent: {{ org.accent }}; }</style>
+  {% block head %}{% endblock %}
+</head>
+<body>
+{% include "_icons.html" %}
+<div class="g-shell">
+  <aside class="g-sidebar" aria-label="Menu principale">
+    <a class="g-brand" href="{{ PREFIX }}/">
+      <span class="g-brand-logo">{% if org.logo_url %}<img src="{{ org.logo_url }}" alt="">{% else %}{{ org.name[:1]|upper }}{% endif %}</span>
+      <span>
+        <span class="g-brand-name">{{ org.name }}</span><br>
+        <span class="g-brand-sub">Gestionale</span>
+      </span>
+    </a>
+    {% if orgs|length > 1 %}
+    <form class="g-org-switch" method="post" action="{{ PREFIX }}/societa-attiva">
+      {{ csrf_input(csrf_token) }}
+      <label class="sr-only" for="org-switch" hidden>Società</label>
+      <select id="org-switch" name="org_id" data-autosubmit aria-label="Cambia società">
+        {% for o in orgs %}<option value="{{ o.id }}"{% if o.id == org.id %} selected{% endif %}>{{ o.name }}{% if not o.is_active %} (disattiva){% endif %}</option>{% endfor %}
+      </select>
+    </form>
+    {% endif %}
+    <nav class="g-nav">
+      {% for group in nav %}
+      <div class="g-nav-group">
+        {% if group.label %}<div class="g-nav-label">{{ group.label }}</div>{% endif %}
+        {% for item in group.items %}
+        <a href="{{ item.href }}" class="{% if active == item.key %}active{% endif %}">{{ ui.icon(item.icon) }}<span>{{ item.label }}</span></a>
+        {% endfor %}
+      </div>
+      {% endfor %}
+      {% if org.feature("m4g") or org.feature("sito") or user.is_superadmin %}
+      <div class="g-nav-group">
+        <div class="g-nav-label">Collegamenti</div>
+        {% if org.feature("sito") and org.host_list %}<a href="https://{{ org.host_list[0] }}" target="_blank" rel="noopener">{{ ui.icon("external") }}<span>Sito pubblico</span></a>{% endif %}
+        {% if org.feature("m4g") %}<a href="/m4g/gestione" target="_blank" rel="noopener">{{ ui.icon("external") }}<span>Move for Gaza</span></a>{% endif %}
+        {% if user.is_superadmin %}<a href="/admin/" target="_blank" rel="noopener">{{ ui.icon("external") }}<span>Database (avanzato)</span></a>{% endif %}
+      </div>
+      {% endif %}
+    </nav>
+    <div class="g-side-foot">
+      {{ org.display_name }}{% if org.tax_code %}<br>C.F. {{ org.tax_code }}{% endif %}
+    </div>
+  </aside>
+
+  <div class="g-main">
+    <header class="g-topbar">
+      <button class="g-menu-btn" type="button" data-nav-toggle aria-label="Apri menu">{{ ui.icon("menu") }}</button>
+      <div class="spacer"></div>
+      <a class="g-user" href="{{ PREFIX }}/profilo" title="Profilo">
+        <span class="who"><strong>{{ user.label }}</strong><br><span class="small">{{ ctx.role_label }}</span></span>
+        <span class="g-avatar">{{ user.label[:1]|upper }}</span>
+      </a>
+      <form method="post" action="{{ PREFIX }}/logout" class="inline">
+        {{ csrf_input(csrf_token) }}
+        <button class="btn btn-ghost btn-sm" type="submit" title="Esci">{{ ui.icon("logout", "icon-sm") }}<span>Esci</span></button>
+      </form>
+    </header>
+
+    <main class="g-content">
+      {% for f in flashes %}
+      <div class="alert alert-{{ f.kind }}" role="status">{{ ui.icon("check" if f.kind == "ok" else ("alert" if f.kind in ("bad", "warn") else "info")) }}<div>{{ f.text }}</div></div>
+      {% endfor %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+<script src="/static/gestionale/app.js?v=2" defer></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

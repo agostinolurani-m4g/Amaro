@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Accedi · Gestionale</title>
+  <link rel="stylesheet" href="/static/gestionale/app.css?v=2">
+</head>
+<body>
+<div class="auth-page">
+  <form class="auth-card" method="post" action="{{ PREFIX }}/login">
+    <div class="auth-logo">G</div>
+    <h1>Accedi al gestionale</h1>
+    <p class="muted">Soci, tesseramenti, eventi e contabilità della tua società.</p>
+    {% if error %}<div class="alert alert-bad" role="alert">{{ error }}</div>{% endif %}
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="field">
+      <label for="login">Email o nome utente</label>
+      <input id="login" name="login" type="text" value="{{ login }}" autocomplete="username" autocapitalize="none" required autofocus>
+    </div>
+    <div class="field">
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+    </div>
+    <button class="btn btn-primary btn-block" type="submit">Accedi</button>
+    <p class="help" style="margin-top:1rem">Password dimenticata? Chiedi all'amministratore della tua società di generarne una nuova.</p>
+  </form>
+</div>
+</body>
+</html>

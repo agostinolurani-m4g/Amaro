@@ -1,0 +1,73 @@
+{% extends "_layout.html" %}
+{% set page_title = "Soci" %}
+{% block content %}
+{% call ui.page_head("Soci", page.total ~ " soci trovati") %}
+  <a class="btn" href="{{ export_url }}">{{ ui.icon("download", "icon-sm") }}Esporta CSV</a>
+  {% if ctx.can("soci.edit") %}
+  <a class="btn" href="{{ PREFIX }}/soci/importa">Importa da CSV</a>
+  <a class="btn btn-primary" href="{{ PREFIX }}/soci/nuovo">{{ ui.icon("plus", "icon-sm") }}Nuovo socio</a>
+  {% endif %}
+{% endcall %}
+
+<section class="card">
+  <form method="get" class="filters">
+    <div class="field grow"><label for="q">Cerca</label><input type="search" id="q" name="q" value="{{ f.get('q', '') }}" placeholder="Nome, email, codice fiscale, n. tessera…"></div>
+    <div class="field"><label for="stagione">Stagione</label>
+      <select id="stagione" name="stagione"><option value="">Tutte</option>
+        {% for y in seasons %}<option value="{{ y }}"{% if f.get('stagione') == y|string %} selected{% endif %}>{{ y }}</option>{% endfor %}
+      </select></div>
+    <div class="field"><label for="stato">Tesseramento</label>
+      <select id="stato" name="stato"><option value="">Tutti</option>
+        <option value="tesserato"{% if f.get('stato') == 'tesserato' %} selected{% endif %}>Tesserati</option>
+        <option value="da_tesserare"{% if f.get('stato') == 'da_tesserare' %} selected{% endif %}>Da tesserare</option>
+      </select></div>
+    <div class="field"><label for="pagamento">Quota</label>
+      <select id="pagamento" name="pagamento"><option value="">Tutte</option>
+        <option value="pagato"{% if f.get('pagamento') == 'pagato' %} selected{% endif %}>Pagata</option>
+        <option value="da_pagare"{% if f.get('pagamento') == 'da_pagare' %} selected{% endif %}>Da pagare</option>
+      </select></div>
+    <div class="field"><label for="certificato">Certificato</label>
+      <select id="certificato" name="certificato"><option value="">Tutti</option>
+        {% for key, label in cert_filters %}<option value="{{ key }}"{% if f.get('certificato') == key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></div>
+    <div class="field"><label for="attivi">Soci</label>
+      <select id="attivi" name="attivi">
+        <option value="si"{% if f.get('attivi', 'si') == 'si' %} selected{% endif %}>Attivi</option>
+        <option value="no"{% if f.get('attivi') == 'no' %} selected{% endif %}>Cessati</option>
+        <option value="tutti"{% if f.get('attivi') == 'tutti' %} selected{% endif %}>Tutti</option>
+      </select></div>
+    {% if ctx.can("soci.sensitive") %}
+    <div class="field"><label for="documenti">Documenti</label>
+      <select id="documenti" name="documenti"><option value="">Tutti</option>
+        <option value="da_controllare"{% if f.get('documenti') == 'da_controllare' %} selected{% endif %}>Da controllare</option>
+      </select></div>
+    {% endif %}
+    <button type="submit" class="btn btn-primary">Filtra</button>
+    <a class="btn btn-ghost" href="{{ PREFIX }}/soci">Azzera</a>
+  </form>
+
+  {% if page.items %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>N.</th><th>Socio</th><th>Tipo / sport</th><th>Stagione</th><th>Tesseramento</th><th>Certificato</th><th>Quota</th></tr></thead>
+      <tbody>
+      {% for m in page.items %}
+        <tr{% if m.ended_at %} class="row-muted"{% endif %}>
+          <td class="nowrap">{{ m.member_number or "" }}</td>
+          <td><a class="cell-main" href="{{ PREFIX }}/soci/{{ m.id }}">{{ m.last_name }} {{ m.first_name }}</a><div class="cell-sub">{{ m.email }}</div></td>
+          <td>{{ m.membership_type }}<div class="cell-sub">{{ m.sport_type or "" }}</div></td>
+          <td>{{ m.season_year or "" }}</td>
+          <td>{% if m.ended_at %}{{ ui.badge("Cessato " ~ m.ended_at|data, "") }}{% elif m.membership_status == "tesserato" %}{{ ui.badge("Tesserato", "ok") }}{% else %}{{ ui.badge("Da tesserare", "warn") }}{% endif %}</td>
+          <td>{{ ui.cert_badge(m.medical_certificate_expiry, today) }}</td>
+          <td>{% if m.payment_status == "paid" %}{{ ui.badge("Pagata", "ok") }}{% else %}{{ ui.badge("Da pagare", "warn") }}{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ ui.pagination(page) }}
+  {% else %}
+  <div class="card-body">{{ ui.empty("Nessun socio trovato", "Cambia i filtri oppure aggiungi un nuovo socio.", "users") }}</div>
+  {% endif %}
+</section>
+{% endblock %}

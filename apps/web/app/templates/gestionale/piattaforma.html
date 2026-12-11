@@ -1,0 +1,58 @@
+{% extends "_layout.html" %}
+{% set page_title = "Piattaforma" %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/impostazioni.css?v=1">{% endblock %}
+{% block content %}
+{{ ui.page_head("Società della piattaforma", "Tutte le società che usano il gestionale.") }}
+{% if new_org %}
+<div class="alert alert-warn">{{ ui.icon("alert") }}<div>
+  Società <strong>{{ new_org.org }}</strong> creata. Amministratore: {{ new_org.login }}
+  {% if new_org.password %}<br>Password temporanea: <span class="secret">{{ new_org.password }}</span><br><span class="small">Copiala adesso: non verrà mostrata di nuovo.</span>
+  {% else %}<br><span class="small">Aveva già un accesso: ora è amministratore anche di questa società.</span>{% endif %}
+</div></div>
+{% endif %}
+<section class="card">
+  <div class="card-body flush">
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>N.</th><th>Società</th><th>Soci</th><th>Eventi</th><th>Staff</th><th>Stato</th><th>Creata il</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+      <td>{{ r.org.id }}</td>
+      <td><strong>{{ r.org.name }}</strong><div class="cell-sub">{{ r.org.slug }}{% if r.org.id == org.id %} · in uso{% endif %}</div></td>
+      <td>{{ r.members }}</td><td>{{ r.events }}</td><td>{{ r.staff }}</td>
+      <td>{% if r.org.is_active %}{{ ui.badge("Attiva", "ok") }}{% else %}{{ ui.badge("Disattivata", "bad") }}{% endif %}</td>
+      <td class="nowrap">{{ r.org.created_at|data if r.org.created_at else "" }}</td>
+      <td class="text-right nowrap">
+        {% if r.org.id != org.id %}{{ ui.post_button(PREFIX ~ "/societa-attiva", "Entra", csrf_token, None, "btn btn-sm btn-primary", None, {"org_id": r.org.id}) }}{% endif %}
+        {% if r.org.id != 1 and r.org.id != org.id %}{{ ui.post_button(PREFIX ~ "/piattaforma/" ~ r.org.id ~ "/stato", "Disattiva" if r.org.is_active else "Attiva", csrf_token, ("Disattivare " ~ r.org.name ~ "? I suoi utenti non potranno più entrare.") if r.org.is_active else None, "btn btn-sm") }}{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  </div>
+</section>
+<form class="card" method="post" action="{{ PREFIX }}/piattaforma/nuova">
+  <div class="card-head"><h2>Nuova società</h2></div>
+  <div class="card-body">
+    {{ csrf_input(csrf_token) }}
+    <div class="form-grid">
+      {{ ui.input("name", "Nome della società", "", required=True) }}
+      {{ ui.input("slug", "Indirizzo breve (slug)", "", help="Se lo lasci vuoto lo ricavo dal nome.") }}
+      {{ ui.select("legal_form", "Forma giuridica", legal_form_options, "ASD", empty="—") }}
+      {{ ui.input("email", "Email della società", "", "email") }}
+      {{ ui.input("admin_login", "Primo amministratore (email o utente)", "", required=True) }}
+      {{ ui.input("admin_name", "Nome dell'amministratore", "") }}
+      <div class="field field-full">
+        <label>Funzioni attive</label>
+        <div class="features-grid">
+          {% for key, label in features.items() %}<label class="check-row"><input type="checkbox" name="feat_{{ key }}" value="1"> <span>{{ label }}</span></label>{% endfor %}
+        </div>
+      </div>
+    </div>
+    <div class="form-actions"><button class="btn btn-primary" type="submit">Crea società</button></div>
+  </div>
+</form>
+{% endblock %}

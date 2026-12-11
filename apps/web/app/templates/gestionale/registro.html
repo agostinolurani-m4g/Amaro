@@ -1,0 +1,51 @@
+{% extends "_layout.html" %}
+{% set page_title = "Registro attività" %}
+{% block content %}
+{% call ui.page_head("Registro attività", "Chi ha fatto cosa nel gestionale.") %}
+  <a class="btn" href="?{{ export_params }}{{ '&' if export_params }}export=csv">Esporta CSV</a>
+{% endcall %}
+{% if errors %}<div class="alert alert-bad">{{ errors|join(" ") }}</div>{% endif %}
+<section class="card">
+  <form class="filters" method="get" action="{{ PREFIX }}/impostazioni/registro">
+    <div class="field"><label for="f-utente">Utente</label>
+      <select id="f-utente" name="utente"><option value="">Tutti</option>
+        {% for uid, label in users %}<option value="{{ uid }}"{% if f.utente == uid|string %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></div>
+    <div class="field"><label for="f-entita">Elemento</label>
+      <select id="f-entita" name="entita"><option value="">Tutti</option>
+        {% for e in entities %}<option value="{{ e }}"{% if f.entita == e %} selected{% endif %}>{{ e }}</option>{% endfor %}
+      </select></div>
+    <div class="field"><label for="f-azione">Azione</label>
+      <select id="f-azione" name="azione"><option value="">Tutte</option>
+        {% for a in actions %}<option value="{{ a }}"{% if f.azione == a %} selected{% endif %}>{{ a }}</option>{% endfor %}
+      </select></div>
+    <div class="field"><label for="f-dal">Dal</label><input type="date" id="f-dal" name="dal" value="{{ f.dal }}"></div>
+    <div class="field"><label for="f-al">Al</label><input type="date" id="f-al" name="al" value="{{ f.al }}"></div>
+    <button class="btn btn-primary" type="submit">Filtra</button>
+    <a class="btn btn-ghost" href="{{ PREFIX }}/impostazioni/registro">Azzera</a>
+  </form>
+  <div class="card-body flush">
+  {% if page.items %}
+  <div class="table-wrap">
+  <table class="table table-compact">
+    <thead><tr><th>Data</th><th>Utente</th><th>Azione</th><th>Elemento</th><th>Dettaglio</th></tr></thead>
+    <tbody>
+    {% for r in page.items %}
+    <tr>
+      <td class="nowrap">{{ r.created_at|dataora }}</td>
+      <td>{{ r.user_label or "—" }}</td>
+      <td>{{ ui.badge(r.action) }}</td>
+      <td>{{ r.entity }}{% if r.entity_id %} <span class="muted">#{{ r.entity_id }}</span>{% endif %}</td>
+      <td>{{ r.summary or "" }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {{ ui.pagination(page) }}
+  {% else %}
+  {{ ui.empty("Nessuna attività", "Con questi filtri non c'è niente da mostrare.", "list") }}
+  {% endif %}
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,54 @@
+{% extends "_layout.html" %}
+{% set page_title = "Nuova comunicazione" %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/impostazioni.css?v=1">{% endblock %}
+{% block content %}
+{{ ui.page_head("Nuova comunicazione", "Scrivi un'email e scegli a chi mandarla.", [("Comunicazioni", PREFIX ~ "/comunicazioni")]) }}
+{% if not smtp_ok %}<div class="alert alert-warn">{{ ui.icon("alert") }}<div>L'invio email non è configurato sul server (SMTP): puoi vedere l'anteprima ma non spedire.</div></div>{% endif %}
+<form method="post" action="{{ PREFIX }}/comunicazioni/nuova" class="card">
+  {{ csrf_input(csrf_token) }}
+  <div class="card-body">
+    <div class="form-grid">
+      {{ ui.select("segment", "A chi", segments, values.segment, required=True, attrs='data-segment') }}
+      <div class="field" data-event-box>
+        <label for="f-event_id">Evento</label>
+        <select id="f-event_id" name="event_id">
+          <option value="">— scegli —</option>
+          {% for eid, elabel in events %}<option value="{{ eid }}"{% if values.event_id == eid %} selected{% endif %}>{{ elabel }}</option>{% endfor %}
+        </select>
+        <label class="check-row"><input type="checkbox" name="only_paid" value="1"{% if values.only_paid %} checked{% endif %}> <span>Solo chi ha pagato</span></label>
+      </div>
+      {{ ui.input("subject", "Oggetto", values.subject, required=True, full=True) }}
+      {{ ui.textarea("body", "Testo", values.body, rows=10, required=True, help="Puoi usare {nome}, {cognome} e {societa}: vengono sostituiti per ogni destinatario.") }}
+    </div>
+    <div class="form-actions">
+      <button class="btn" type="submit" name="azione" value="anteprima" formnovalidate>Anteprima</button>
+      <button class="btn" type="submit" name="azione" value="prova">Invia una prova a me</button>
+      <button class="btn btn-primary" type="submit" name="azione" value="invia"
+        data-confirm="{% if preview %}Inviare questa email a {{ preview.count }} destinatari?{% else %}Inviare questa email a tutti i destinatari del gruppo scelto?{% endif %}">Invia</button>
+    </div>
+  </div>
+</form>
+{% if preview %}
+<section class="card">
+  <div class="card-head"><h2>Anteprima</h2></div>
+  <div class="card-body">
+    <p><strong>{{ preview.count }}</strong> destinatari.
+    {% if preview.skipped %}<span class="text-warn">{{ preview.skipped }} senza email valida verranno saltati.</span>{% endif %}</p>
+    {% if preview.names %}<p class="small muted">{{ preview.names|join(", ") }}{% if preview.more %} … e altri {{ preview.more }}{% endif %}</p>{% endif %}
+    <h3>Esempio per il primo destinatario</h3>
+    <p><strong>{{ preview.subject }}</strong></p>
+    <pre class="mail-body">{{ preview.body }}</pre>
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var sel = document.querySelector("[data-segment]");
+  var box = document.querySelector("[data-event-box]");
+  function sync() { box.style.display = sel.value === "evento" ? "" : "none"; }
+  sel.addEventListener("change", sync); sync();
+})();
+</script>
+{% endblock %}

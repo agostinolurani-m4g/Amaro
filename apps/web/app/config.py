@@ -24,9 +24,6 @@ class Settings(BaseSettings):
     nexipay_notify_url: str | None = Field(None, env='NEXI_NOTIFY_URL')
     uploads_path: str = Field('uploads', env='UPLOAD_PATH')
     google_vision_api_key: str | None = Field(None, env='GOOGLE_VISION_API_KEY')
-    google_drive_api_key: str | None = Field(None, env='GOOGLE_DRIVE_API_KEY')
-    drive_events_folder_id: str | None = Field(None, env='GOOGLE_DRIVE_EVENTS_FOLDER_ID')
-    drive_gallery_folder_id: str | None = Field(None, env='GOOGLE_DRIVE_GALLERY_FOLDER_ID')
     session_secret: str = Field('change-me-session', env='SESSION_SECRET')
     admin_username: str | None = Field(None, env='ADMIN_USERNAME')
     admin_password: str | None = Field(None, env='ADMIN_PASSWORD')
@@ -59,6 +56,10 @@ class Settings(BaseSettings):
     companion_url: str = Field('https://companion.amarobici.it', env='COMPANION_URL')
     strava_client_id: str | None = Field(None, env='STRAVA_CLIENT_ID')
     strava_client_secret: str | None = Field(None, env='STRAVA_CLIENT_SECRET')
+    anthropic_api_key: str | None = Field(None, env='ANTHROPIC_API_KEY')
+    coach_model: str = Field('claude-haiku-5-5', env='COACH_MODEL')
+    # Chiamate al modello per socio al giorno (un messaggio in chat ne usa 1-4).
+    coach_daily_calls: int = Field(120, env='COACH_DAILY_CALLS')
 
     class Config:
         env_file = '.env'

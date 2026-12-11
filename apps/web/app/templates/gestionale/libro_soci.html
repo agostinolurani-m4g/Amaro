@@ -1,0 +1,41 @@
+{% extends "_layout.html" %}
+{% set page_title = "Libro soci" %}
+{% block content %}
+{% call ui.page_head("Libro soci", org.legal_name or org.name) %}
+  <a class="btn" href="{{ PREFIX }}/libro-soci/export.csv?vista={{ view }}&alla_data={{ on_date.isoformat() }}">{{ ui.icon("download", "icon-sm") }}Esporta CSV</a>
+  <button class="btn btn-primary" type="button" onclick="window.print()">{{ ui.icon("print", "icon-sm") }}Stampa</button>
+{% endcall %}
+
+<section class="card">
+  <form method="get" class="filters">
+    <div class="field"><label for="vista">Mostra</label>
+      <select id="vista" name="vista">
+        <option value="attivi"{% if view != "tutti" %} selected{% endif %}>Soci attivi alla data</option>
+        <option value="tutti"{% if view == "tutti" %} selected{% endif %}>Tutti (anche cessati)</option>
+      </select></div>
+    <div class="field"><label for="alla_data">Alla data</label><input type="date" id="alla_data" name="alla_data" value="{{ on_date.isoformat() }}"></div>
+    <button class="btn btn-primary" type="submit">Applica</button>
+  </form>
+  {% if missing and ctx.can("soci.edit") %}
+  <div class="card-body"><div class="alert alert-info">
+    {{ missing }} soci non hanno ancora un numero.
+    {{ ui.post_button(PREFIX ~ "/libro-soci/numera", "Assegna i numeri mancanti", csrf_token, "Assegnare i numeri ai soci che non ne hanno, in ordine di ammissione?", "btn btn-sm") }}
+  </div></div>
+  {% endif %}
+  {% if members %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>N.</th><th>Cognome e nome</th>{% if can_sens %}<th>Codice fiscale</th><th>Data di nascita</th>{% endif %}<th>Ammissione</th><th>Cessazione</th><th>Qualifica</th></tr></thead>
+    <tbody>
+    {% for m in members %}
+      <tr><td>{{ m.member_number or "" }}</td><td>{{ m.last_name }} {{ m.first_name }}</td>
+        {% if can_sens %}<td>{{ m.codice_fiscale or "" }}</td><td>{{ m.birth_date|data }}</td>{% endif %}
+        <td>{{ m.admitted_at|data }}</td><td>{{ m.ended_at|data }}</td><td>{{ m.membership_type }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <div class="card-foot muted small">{{ members|length }} soci</div>
+  {% else %}
+  <div class="card-body">{{ ui.empty("Nessun socio da mostrare", None, "book") }}</div>
+  {% endif %}
+</section>
+{% endblock %}

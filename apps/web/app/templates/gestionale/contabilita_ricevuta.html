@@ -1,0 +1,23 @@
+{% extends "_layout.html" %}
+{% set page_title = "Ricevuta " ~ entry.receipt_number ~ "/" ~ entry.receipt_year %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/contabilita.css?v=1">{% endblock %}
+{% block content %}
+{% call ui.page_head("Ricevuta n. " ~ entry.receipt_number ~ "/" ~ entry.receipt_year, None, [("Prima nota", PREFIX ~ "/contabilita")]) %}
+  <button class="btn btn-primary" type="button" onclick="window.print()">{{ ui.icon("print", "icon-sm") }}Stampa</button>
+{% endcall %}
+<article class="receipt">
+  <div class="org">
+    <strong>{{ org.display_name }}</strong><br>
+    {% if org.address %}{{ org.address }}{% if org.postal_code or org.city %}, {{ org.postal_code or "" }} {{ org.city or "" }}{% if org.province %} ({{ org.province }}){% endif %}{% endif %}<br>{% endif %}
+    {% if org.tax_code %}C.F. {{ org.tax_code }}{% endif %}{% if org.vat_number %} · P.IVA {{ org.vat_number }}{% endif %}
+  </div>
+  <h1>Ricevuta n. {{ entry.receipt_number }}/{{ entry.receipt_year }}</h1>
+  <p>Data: <strong>{{ entry.date|data }}</strong></p>
+  <p>Ricevuto da: <strong>{{ entry.counterparty or (member.name if member else "—") }}</strong>{% if member and member.codice_fiscale %} (C.F. {{ member.codice_fiscale }}){% endif %}</p>
+  <div class="amount">{{ entry.amount_cents|euro }}</div>
+  <p>Causale: {{ entry.description or entry.category.name }}</p>
+  <p>Modalità di pagamento: {{ entry.payment_method or "—" }}{% if entry.document_ref %} · Rif. {{ entry.document_ref }}{% endif %}</p>
+  {% if institutional %}<p class="note">Quota associativa istituzionale, non soggetta a IVA ai sensi dell'art. 4 DPR 633/72.</p>{% endif %}
+  <div class="sign"><div>Firma per ricevuta</div></div>
+</article>
+{% endblock %}

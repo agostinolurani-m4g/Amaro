@@ -1,0 +1,30 @@
+{% extends "_layout.html" %}
+{% set page_title = "Merch" %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/contenuti.css?v=1">{% endblock %}
+{% block content %}
+{% call ui.page_head("Merch", "Articoli in vendita sul sito") %}
+  <a class="btn btn-primary" href="{{ PREFIX }}/merch/nuovo">{{ ui.icon("plus", "icon-sm") }}Nuovo articolo</a>
+{% endcall %}
+<section class="card">
+  {% if items %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th></th><th>Articolo</th><th class="num">Prezzo</th><th class="num">Magazzino</th><th></th></tr></thead>
+      <tbody>
+      {% for item in items %}
+        <tr>
+          <td style="width:64px">{% if item.image_url %}<img class="merch-thumb" src="{{ item.image_url if item.image_url.startswith(('http://', 'https://', '/')) else '/static/' ~ item.image_url }}" alt="" loading="lazy">{% endif %}</td>
+          <td><a class="cell-main" href="{{ PREFIX }}/merch/{{ item.id }}">{{ item.name }}</a><div class="cell-sub">{{ item.slug }}</div></td>
+          <td class="num">{{ item.price_cents|euro }}</td>
+          <td class="num">{% if item.stock and item.stock > 0 %}{{ item.stock }}{% else %}{{ ui.badge("Esaurito", "warn") }}{% endif %}</td>
+          <td class="text-right"><a class="btn btn-sm" href="{{ PREFIX }}/merch/{{ item.id }}">Modifica</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="card-body">{{ ui.empty("Nessun articolo", "Aggiungi il primo con «Nuovo articolo».", "bag") }}</div>
+  {% endif %}
+</section>
+{% endblock %}

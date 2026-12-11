@@ -1,0 +1,58 @@
+{% extends "_layout.html" %}
+{% set page_title = "Importa estratto conto" %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/contabilita.css?v=1">{% endblock %}
+{% block content %}
+{% call ui.page_head("Importa estratto conto", "Carica il CSV scaricato dalla banca", [("Prima nota", PREFIX ~ "/contabilita")]) %}{% endcall %}
+
+{% if not preview %}
+<form class="card" method="post" enctype="multipart/form-data" action="{{ PREFIX }}/contabilita/importa">
+  {{ csrf_input(csrf_token) }}
+  <div class="card-body">
+    <div class="field field-full">
+      <label for="f-file">File CSV</label>
+      <input id="f-file" type="file" name="file" accept=".csv,text/csv" required>
+      <span class="help">Colonne riconosciute: <strong>data</strong>, <strong>descrizione</strong> (o causale), <strong>importo</strong> con segno (oppure <strong>entrate/avere</strong> e <strong>uscite/dare</strong>), <strong>controparte</strong> (facoltativa). Le righe già importate in passato vengono saltate.</span>
+    </div>
+  </div>
+  <div class="card-foot form-actions"><button class="btn btn-primary" type="submit">Mostra anteprima</button></div>
+</form>
+{% else %}
+{% if preview.errors %}
+<div class="alert alert-warn">{{ ui.icon("alert") }}<div><strong>{{ preview.errors|length }} righe non lette:</strong><ul>{% for e in preview.errors[:20] %}<li>{{ e }}</li>{% endfor %}</ul></div></div>
+{% endif %}
+<div class="grid grid-3 mb">
+  {{ ui.stat("Righe valide", preview.rows|length) }}
+  {{ ui.stat("Nuove da importare", preview.new, "", "", "ok") }}
+  {{ ui.stat("Già presenti (saltate)", preview.duplicates) }}
+</div>
+<form class="card" method="post" action="{{ PREFIX }}/contabilita/importa/conferma">
+  {{ csrf_input(csrf_token) }}
+  <input type="hidden" name="token" value="{{ preview.token }}">
+  <div class="card-body">
+    <div class="form-grid">
+      {{ ui.select("account_id", "Conto su cui registrare", account_opts, None, required=True, empty="Scegli…") }}
+    </div>
+    <p class="muted small">I movimenti entrano come "Da classificare": poi scegli la categoria giusta per ciascuno.</p>
+  </div>
+  <div class="table-wrap">
+    <table class="table table-compact">
+      <thead><tr><th>Data</th><th>Descrizione</th><th>Controparte</th><th class="num">Importo</th><th></th></tr></thead>
+      <tbody>
+      {% for r in preview.rows[:200] %}
+        <tr{% if r.duplicate %} class="row-muted"{% endif %}>
+          <td>{{ r.date }}</td><td>{{ r.description }}</td><td>{{ r.counterparty }}</td>
+          <td class="num {{ 'amt-in' if r.amount_cents > 0 else 'amt-out' }}">{{ r.amount_cents|euro }}</td>
+          <td>{% if r.duplicate %}{{ ui.badge("già presente", "") }}{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if preview.rows|length > 200 %}<div class="card-body small muted">Mostrate le prime 200 righe su {{ preview.rows|length }}.</div>{% endif %}
+  <div class="card-foot form-actions">
+    <button class="btn btn-primary" type="submit"{% if not preview.new %} disabled{% endif %}>Importa {{ preview.new }} movimenti</button>
+    <a class="btn btn-ghost" href="{{ PREFIX }}/contabilita/importa">Annulla</a>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

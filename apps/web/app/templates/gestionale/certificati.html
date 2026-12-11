@@ -1,0 +1,63 @@
+{% extends "_layout.html" %}
+{% set page_title = "Certificati medici" %}
+{% block content %}
+{% call ui.page_head("Certificati medici", "Soci attivi, per stato del certificato") %}
+  <a class="btn" href="{{ PREFIX }}/certificati/export.csv?stato={{ state }}&giorni={{ days }}">{{ ui.icon("download", "icon-sm") }}Esporta CSV</a>
+{% endcall %}
+
+<nav class="tabs">
+  {% for key, name in tabs %}<a href="?stato={{ key }}&giorni={{ days }}"{% if key == state %} class="active"{% endif %}>{{ name }}<span class="count">{{ counts[key] }}</span></a>{% endfor %}
+</nav>
+{% if state == "in_scadenza" %}
+<p class="small muted">Scadenza entro:
+  {% for d in (30, 60, 90) %}<a class="btn btn-sm{% if d == days %} btn-primary{% endif %}" href="?stato=in_scadenza&giorni={{ d }}">{{ d }} giorni</a> {% endfor %}
+</p>
+{% elif state == "mancante" %}<p class="small muted">Soci tesserati senza data di scadenza del certificato.</p>{% endif %}
+
+<form method="post" action="{{ PREFIX }}/certificati/promemoria">
+  {{ csrf_input(csrf_token) }}
+  <input type="hidden" name="stato" value="{{ state }}"><input type="hidden" name="giorni" value="{{ days }}">
+  <section class="card mb">
+    {% if page.items %}
+    <div class="table-wrap"><table class="table">
+      <thead><tr>{% if ctx.can("soci.edit") %}<th style="width:2rem"><input type="checkbox" id="sel-all" aria-label="Seleziona tutti"></th>{% endif %}<th>Socio</th><th>Contatti</th><th>Certificato</th></tr></thead>
+      <tbody>
+      {% for m in page.items %}
+        <tr>
+          {% if ctx.can("soci.edit") %}<td><input type="checkbox" name="ids" value="{{ m.id }}" class="sel-row"></td>{% endif %}
+          <td><a class="cell-main" href="{{ PREFIX }}/soci/{{ m.id }}">{{ m.last_name }} {{ m.first_name }}</a></td>
+          <td>{{ m.email }}<div class="cell-sub">{{ m.phone or "" }}</div></td>
+          <td>{{ ui.cert_badge(m.medical_certificate_expiry, today) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {{ ui.pagination(page) }}
+    {% else %}
+    <div class="card-body">{{ ui.empty("Nessun socio in questo elenco", None, "heart") }}</div>
+    {% endif %}
+  </section>
+
+  {% if ctx.can("soci.edit") and page.items %}
+  <section class="card"><div class="card-head"><h3>Invia promemoria</h3></div><div class="card-body">
+    {% if not smtp_ok %}<div class="alert alert-warn mb">L'invio email non è configurato su questo server: i promemoria non possono essere spediti.</div>{% endif %}
+    <div class="form-grid cols-1">
+      {{ ui.input("subject", "Oggetto", default_subject) }}
+      {{ ui.textarea("body", "Testo", default_body, 9, "Segnaposto: {nome}, {cognome}, {scadenza}, {societa}") }}
+    </div>
+    <div class="form-actions"><button class="btn btn-primary" type="submit"{% if not smtp_ok %} disabled{% endif %}>{{ ui.icon("send", "icon-sm") }}Invia ai soci selezionati</button></div>
+  </div></section>
+  {% endif %}
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+  (function () {
+    var all = document.getElementById("sel-all");
+    if (!all) return;
+    all.addEventListener("change", function () {
+      document.querySelectorAll(".sel-row").forEach(function (box) { box.checked = all.checked; });
+    });
+  })();
+</script>
+{% endblock %}

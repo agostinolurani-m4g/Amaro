@@ -1,0 +1,40 @@
+{% extends "_layout.html" %}
+{% set page_title = "Anteprima importazione" %}
+{% block content %}
+{{ ui.page_head("Anteprima importazione", None, [("Soci", PREFIX ~ "/soci"), ("Importa", PREFIX ~ "/soci/importa")]) }}
+<div class="grid grid-3 mb">
+  {{ ui.stat("Pronti da importare", valid_rows|length, None, None, "ok" if valid_rows else "") }}
+  {{ ui.stat("Già presenti", duplicates|length, "verranno saltati", None, "warn" if duplicates else "") }}
+  {{ ui.stat("Con errori", errors|length, "da correggere nel file", None, "bad" if errors else "") }}
+</div>
+
+{% if token %}
+<form method="post" action="{{ PREFIX }}/soci/importa/conferma" class="mb">
+  {{ csrf_input(csrf_token) }}<input type="hidden" name="token" value="{{ token }}">
+  <button class="btn btn-primary" type="submit">Importa {{ valid_rows|length }} soci</button>
+  <a class="btn btn-ghost" href="{{ PREFIX }}/soci/importa">Annulla</a>
+</form>
+{% else %}
+<div class="alert alert-warn mb">Nessuna riga valida da importare. Correggi il file e riprova. <a href="{{ PREFIX }}/soci/importa">Ricarica</a></div>
+{% endif %}
+
+{% if errors %}
+<section class="card mb"><div class="card-head"><h3>Righe con errori</h3></div>
+  <div class="table-wrap"><table class="table table-compact"><thead><tr><th>Riga</th><th>Problemi</th></tr></thead>
+  <tbody>{% for e in errors[:200] %}<tr><td>{{ e.line }}</td><td>{{ e.problems|join("; ") }}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endif %}
+{% if duplicates %}
+<section class="card mb"><div class="card-head"><h3>Soci già presenti (saltati)</h3></div>
+  <div class="table-wrap"><table class="table table-compact"><thead><tr><th>Riga</th><th>Socio</th><th>Motivo</th></tr></thead>
+  <tbody>{% for d in duplicates[:200] %}<tr><td>{{ d.line }}</td><td>{{ d.data.last_name }} {{ d.data.first_name }}</td><td>{{ d.reason }}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+{% endif %}
+{% if valid_rows %}
+<section class="card"><div class="card-head"><h3>Soci da importare</h3></div>
+  <div class="table-wrap"><table class="table table-compact"><thead><tr><th>Cognome e nome</th><th>Email</th><th>Tipo</th><th>Ammissione</th></tr></thead>
+  <tbody>{% for r in valid_rows[:200] %}<tr><td>{{ r.last_name }} {{ r.first_name }}</td><td>{{ r.email }}</td><td>{{ r.membership_type }}</td><td>{{ r.admitted_at }}</td></tr>{% endfor %}</tbody></table></div>
+  {% if valid_rows|length > 200 %}<div class="card-foot muted small">Mostrate le prime 200 righe.</div>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

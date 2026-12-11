@@ -1,0 +1,45 @@
+{% extends "_layout.html" %}
+{% set page_title = item.name if item else "Nuovo articolo merch" %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/contenuti.css?v=1">{% endblock %}
+{% block content %}
+{% set v = form if form else {} %}
+{% set val_name = v.name if "name" in v else (item.name if item else "") %}
+{% set val_slug = v.slug if "slug" in v else (item.slug if item else "") %}
+{% set val_desc = v.description if "description" in v else ((item.description or "") if item else "") %}
+{% set val_stock = v.stock if "stock" in v else (item.stock if item else 0) %}
+{% set val_image = v.image_url if "image_url" in v else ((item.image_url or "") if item else "") %}
+{{ ui.page_head(item.name if item else "Nuovo articolo merch", None, [("Merch", PREFIX ~ "/merch")]) }}
+{% if error %}<div class="alert alert-bad" role="alert">{{ ui.icon("alert") }}<div>{{ error }}</div></div>{% endif %}
+<form method="post" enctype="multipart/form-data" action="{{ PREFIX }}/merch/{{ item.id if item else 'nuovo' }}">
+  {{ csrf_input(csrf_token) }}
+  <section class="card"><div class="card-body">
+    <div class="form-grid">
+      {{ ui.input("name", "Nome", val_name, required=True, attrs='maxlength="140"') }}
+      {{ ui.input("slug", "Indirizzo (slug)", val_slug, help="Vuoto = generato dal nome.", attrs='maxlength="140"') }}
+      {% if "price" in v %}
+      {{ ui.input("price", "Prezzo (€)", v.price, "text", False, None, "0,00", False, 'inputmode="decimal"') }}
+      {% else %}
+      {{ ui.money("price", "Prezzo (€)", item.price_cents if item else 0) }}
+      {% endif %}
+      {{ ui.input("stock", "Magazzino (pezzi)", val_stock, "number", attrs='min="0"') }}
+      {{ ui.textarea("description", "Descrizione", val_desc, rows=4) }}
+      <div class="field">
+        <label for="f-image">Immagine</label>
+        {% if val_image %}<img class="merch-thumb" style="width:96px;height:96px" src="{{ val_image if val_image.startswith(('http://', 'https://', '/')) else '/static/' ~ val_image }}" alt="">{% endif %}
+        <input type="file" id="f-image" name="image" accept="image/jpeg,image/png,image/webp">
+        <span class="help">Caricandone una, sostituisce l'indirizzo qui accanto.</span>
+      </div>
+      {{ ui.input("image_url", "Oppure indirizzo immagine", val_image, "text", False, "Può essere /media/..., un file del sito (img/...) o un link https://…") }}
+    </div>
+  </div></section>
+  <div class="form-actions">
+    <button class="btn btn-primary" type="submit">Salva</button>
+    <a class="btn" href="{{ PREFIX }}/merch">Annulla</a>
+  </div>
+</form>
+{% if item %}
+<section class="card" style="margin-top:1.25rem"><div class="card-body">
+  {{ ui.post_button(PREFIX ~ "/merch/" ~ item.id ~ "/elimina", "Elimina articolo", csrf_token, "Eliminare questo articolo dal merch?", "btn btn-danger btn-sm", "trash") }}
+</div></section>
+{% endif %}
+{% endblock %}

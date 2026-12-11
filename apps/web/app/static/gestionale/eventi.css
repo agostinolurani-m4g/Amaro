@@ -1,0 +1,20 @@
+/* Eventi: statistiche compatte e giorno gara (telefono) */
+.mini-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
+.mini-stats .card { margin-bottom: 0; }
+.mini-stats .card-body { padding: .75rem .9rem; font-size: .85rem; }
+.mini-stats h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-soft); margin-bottom: .4rem; }
+.mini-list { list-style: none; margin: 0; padding: 0; }
+.mini-list li { display: flex; justify-content: space-between; gap: .5rem; padding: .1rem 0; }
+.inline-bib { display: inline-flex; gap: .25rem; }
+.inline-bib input { width: 70px; padding: .25rem .4rem; font-size: .8rem; }
+.gara-bar { position: sticky; top: 52px; z-index: 6; background: var(--bg); padding: .5rem 0 .75rem; }
+.gara-count { font-size: 1.4rem; font-weight: 700; }
+.gara-row { display: flex; align-items: center; gap: .75rem; padding: .8rem 1rem; border-bottom: 1px solid var(--line); }
+.gara-row.done { background: var(--ok-bg); }
+.gara-row.alert-row { box-shadow: inset 4px 0 0 var(--warn); }
+.gara-bib { min-width: 3.2rem; text-align: center; font-size: 1.3rem; font-weight: 700; }
+.gara-main { flex: 1; min-width: 0; }
+.gara-main .name { font-size: 1.1rem; font-weight: 650; }
+.gara-row .btn { min-width: 110px; padding: .8rem 1rem; font-size: 1rem; }
+.gara-search input { font-size: 1.1rem; padding: .7rem .9rem; }
+.waiver-note { font-size: .8rem; }

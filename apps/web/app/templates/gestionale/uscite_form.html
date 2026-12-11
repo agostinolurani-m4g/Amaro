@@ -1,0 +1,32 @@
+{% extends "_layout.html" %}
+{% set page_title = "Uscita soci" %}
+{% block content %}
+{% call ui.page_head(r.title if r.id else "Nuova uscita", None, [("Uscite soci", PREFIX ~ "/uscite")]) %}{% endcall %}
+{% if errors %}
+<div class="alert alert-bad">{{ ui.icon("alert") }}<div><ul>{% for err in errors %}<li>{{ err }}</li>{% endfor %}</ul></div></div>
+{% endif %}
+<form method="post" action="{{ PREFIX }}/uscite/{{ r.id if r.id else 'nuova' }}">
+  {{ csrf_input(csrf_token) }}
+  <fieldset {% if not ctx.can("eventi.edit") %}disabled{% endif %} style="border:0;padding:0;margin:0;min-width:0">
+  <fieldset class="section"><legend>Uscita</legend>
+    <div class="form-grid">
+      {{ ui.input("title", "Titolo", r.title, required=True, full=True, placeholder="Es. Giro del lago, ritmo tranquillo") }}
+      {{ ui.date_input("date", "Data", r.date, required=True) }}
+      {{ ui.input("start_time", "Orario di partenza", r.start_time, placeholder="08:30", help="Scrivi 8.30 o 8: lo sistemiamo noi.") }}
+      {{ ui.input("meeting_point", "Ritrovo", r.meeting_point, placeholder="Es. Bar della piazza") }}
+      {{ ui.input("meeting_map_url", "Link mappa del ritrovo", r.meeting_map_url, placeholder="https://maps.app.goo.gl/...") }}
+      {{ ui.input("distance_km", "Km", r.distance_km, "number", attrs='min="0"') }}
+      {{ ui.input("elevation_m", "Dislivello (m)", r.elevation_m, "number", attrs='min="0"') }}
+      {{ ui.input("route_url", "Link al percorso (Strava, Komoot, GPX…)", r.route_url, full=True) }}
+      {{ ui.textarea("notes", "Note", r.notes, 4, "Cosa portare, livello, in caso di pioggia…") }}
+    </div>
+  </fieldset>
+  </fieldset>
+  {% if ctx.can("eventi.edit") %}
+  <div class="form-actions sticky-actions">
+    <button class="btn btn-primary" type="submit">Salva uscita</button>
+    <a class="btn" href="{{ PREFIX }}/uscite">Annulla</a>
+  </div>
+  {% endif %}
+</form>
+{% endblock %}

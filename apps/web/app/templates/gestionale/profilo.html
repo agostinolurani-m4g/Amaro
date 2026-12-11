@@ -1,0 +1,48 @@
+{% extends "_layout.html" %}
+{% set page_title = "Profilo" %}
+{% block content %}
+{{ ui.page_head("Il mio profilo", user.login ~ " · " ~ ctx.role_label) }}
+{% if errors %}<div class="alert alert-bad"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+<div class="grid grid-2">
+  <form class="card" method="post" action="{{ PREFIX }}/profilo">
+    <div class="card-head"><h2>Dati personali</h2></div>
+    <div class="card-body">
+      {{ csrf_input(csrf_token) }}
+      <input type="hidden" name="action" value="profile">
+      <div class="form-grid cols-1">
+        {{ ui.input("full_name", "Nome e cognome", user.full_name) }}
+        {{ ui.input("email", "Email", user.email, "email", help="Usata per le comunicazioni dal gestionale.") }}
+      </div>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">Salva</button></div>
+    </div>
+  </form>
+  <form class="card" method="post" action="{{ PREFIX }}/profilo">
+    <div class="card-head"><h2>Cambia password</h2></div>
+    <div class="card-body">
+      {% if user.must_change_password %}<div class="alert alert-warn">Stai usando una password temporanea: scegline una personale.</div>{% endif %}
+      {{ csrf_input(csrf_token) }}
+      <input type="hidden" name="action" value="password">
+      <div class="form-grid cols-1">
+        {{ ui.input("current_password", "Password attuale", "", "password", True, attrs='autocomplete="current-password"') }}
+        {{ ui.input("new_password", "Nuova password", "", "password", True, "Almeno 10 caratteri, maiuscole, minuscole e un numero.", attrs='autocomplete="new-password"') }}
+        {{ ui.input("repeat_password", "Ripeti la nuova password", "", "password", True, attrs='autocomplete="new-password"') }}
+      </div>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">Aggiorna password</button></div>
+    </div>
+  </form>
+</div>
+{% if orgs|length > 1 or user.memberships %}
+<section class="card">
+  <div class="card-head"><h2>Le mie società</h2></div>
+  <div class="card-body flush">
+    <table class="table">
+      <thead><tr><th>Società</th><th>Ruolo</th></tr></thead>
+      <tbody>
+      {% for m in user.memberships %}<tr><td>{{ m.organization.name }}</td><td>{{ ROLES.get(m.role, m.role) }}</td></tr>{% endfor %}
+      {% if user.is_superadmin %}<tr><td colspan="2" class="muted">Sei superadmin della piattaforma: puoi entrare in tutte le società.</td></tr>{% endif %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

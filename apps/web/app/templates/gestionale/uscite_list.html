@@ -1,0 +1,36 @@
+{% extends "_layout.html" %}
+{% set page_title = "Uscite soci" %}
+{% block content %}
+{% call ui.page_head("Uscite soci", "Uscite in gruppo mostrate ai soci nell'area tesserati") %}
+  {% if ctx.can("eventi.edit") %}<a class="btn btn-primary" href="{{ PREFIX }}/uscite/nuova">{{ ui.icon("plus", "icon-sm") }}Nuova uscita</a>{% endif %}
+{% endcall %}
+<div class="tabs">
+  <a href="?tab=prossime" class="{% if tab == 'prossime' %}active{% endif %}">Prossime<span class="count">{{ upcoming }}</span></a>
+  <a href="?tab=passate" class="{% if tab == 'passate' %}active{% endif %}">Passate<span class="count">{{ past }}</span></a>
+</div>
+<section class="card">
+  {% if page.items %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr><th>Data</th><th>Uscita</th><th>Ritrovo</th><th class="num">Km</th><th class="num">Dislivello</th><th></th></tr></thead>
+    <tbody>
+    {% for r in page.items %}
+      <tr>
+        <td class="nowrap">{{ r.date|data }}<div class="cell-sub">{{ r.start_time or "" }}</div></td>
+        <td><a class="cell-main" href="{{ PREFIX }}/uscite/{{ r.id }}">{{ r.title }}</a></td>
+        <td>{{ r.meeting_point or "" }}</td>
+        <td class="num">{{ r.distance_km if r.distance_km is not none else "" }}</td>
+        <td class="num">{{ ((r.elevation_m ~ " m") if r.elevation_m is not none else "") }}</td>
+        <td class="actions-cell">{% if ctx.can("eventi.edit") %}
+          {{ ui.post_button(PREFIX ~ "/uscite/" ~ r.id ~ "/duplica", "Duplica +7 giorni", csrf_token, None, "btn btn-sm") }}
+          {{ ui.post_button(PREFIX ~ "/uscite/" ~ r.id ~ "/elimina", "Elimina", csrf_token, "Eliminare questa uscita?", "btn btn-sm btn-danger") }}{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody></table></div>
+  {{ ui.pagination(page) }}
+  {% else %}
+  {% call ui.empty("Nessuna uscita", "Non ci sono uscite in questa vista.", "bike") %}
+    {% if ctx.can("eventi.edit") %}<a class="btn btn-primary" href="{{ PREFIX }}/uscite/nuova">Aggiungi un'uscita</a>{% endif %}
+  {% endcall %}
+  {% endif %}
+</section>
+{% endblock %}

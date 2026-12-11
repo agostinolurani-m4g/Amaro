@@ -1,0 +1,88 @@
+{% extends "_layout.html" %}
+{% set page_title = "Prima nota" %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/contabilita.css?v=1">{% endblock %}
+{% block content %}
+{% call ui.page_head("Prima nota", "Entrate e uscite di " ~ org.name) %}
+  {% if can_edit %}
+  <a class="btn btn-primary" href="{{ PREFIX }}/contabilita/nuovo">{{ ui.icon("plus", "icon-sm") }}Nuovo movimento</a>
+  {{ ui.post_button(PREFIX ~ "/contabilita/sincronizza", "Sincronizza pagamenti online", csrf_token, "Registrare in prima nota i pagamenti online (quote e iscrizioni) non ancora presenti?", "btn", "refresh") }}
+  <a class="btn" href="{{ PREFIX }}/contabilita/importa">{{ ui.icon("upload", "icon-sm") }}Importa estratto conto</a>
+  <a class="btn" href="{{ PREFIX }}/contabilita/impostazioni">{{ ui.icon("edit", "icon-sm") }}Conti e categorie</a>
+  {% endif %}
+  <a class="btn" href="{{ PREFIX }}/contabilita/export.csv?{{ export_qs }}">{{ ui.icon("download", "icon-sm") }}Export CSV</a>
+{% endcall %}
+
+<div class="account-cards">
+  {% for acc, bal in balances %}
+  {% if acc.is_active or bal %}{{ ui.stat(acc.name, bal|euro, "Saldo attuale", "", "bad" if bal < 0 else "", "wallet") }}{% endif %}
+  {% endfor %}
+</div>
+
+<div class="grid grid-3 mb">
+  {{ ui.stat("Entrate", tot.income_cents|euro, "nel filtro scelto", "", "ok") }}
+  {{ ui.stat("Uscite", tot.expense_cents|euro, "nel filtro scelto") }}
+  {{ ui.stat("Saldo", tot.balance_cents|euro, "entrate meno uscite", "", "bad" if tot.balance_cents < 0 else "") }}
+</div>
+
+<section class="card">
+  <form class="filters" method="get" action="{{ PREFIX }}/contabilita">
+    <div class="field"><label for="f-anno">Anno</label>
+      <select id="f-anno" name="anno" data-autosubmit>
+        <option value="tutti"{% if not f.year %} selected{% endif %}>Tutti</option>
+        {% for y in years %}<option value="{{ y }}"{% if f.year == y %} selected{% endif %}>{{ y }}</option>{% endfor %}
+      </select></div>
+    <div class="field"><label for="f-mese">Mese</label>
+      <select id="f-mese" name="mese" data-autosubmit>
+        <option value="">Tutti</option>
+        {% for m in months %}<option value="{{ loop.index }}"{% if f.month == loop.index %} selected{% endif %}>{{ m }}</option>{% endfor %}
+      </select></div>
+    <div class="field"><label for="f-conto">Conto</label>
+      <select id="f-conto" name="conto" data-autosubmit>
+        <option value="">Tutti</option>
+        {% for a in accounts %}<option value="{{ a.id }}"{% if f.account_id == a.id %} selected{% endif %}>{{ a.name }}</option>{% endfor %}
+      </select></div>
+    <div class="field"><label for="f-tipo">Tipo</label>
+      <select id="f-tipo" name="tipo" data-autosubmit>
+        <option value="">Tutti</option>
+        {% for k, label in kinds.items() %}<option value="{{ k }}"{% if f.kind == k %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select></div>
+    <div class="field"><label for="f-categoria">Categoria</label>
+      <select id="f-categoria" name="categoria" data-autosubmit>
+        <option value="">Tutte</option>
+        {% for c in categories %}<option value="{{ c.id }}"{% if f.category_id == c.id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+      </select></div>
+    <div class="field grow"><label for="f-q">Cerca</label><input id="f-q" type="search" name="q" value="{{ f.q }}" placeholder="Descrizione, controparte, documento"></div>
+    <label class="check-row"><input type="checkbox" name="da_classificare" value="1"{% if f.unclassified %} checked{% endif %} data-autosubmit> <span>Solo da classificare</span></label>
+    <button class="btn" type="submit">Filtra</button>
+    <a class="btn btn-ghost" href="{{ PREFIX }}/contabilita">Azzera</a>
+  </form>
+
+  {% if page.items %}
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Data</th><th>Descrizione</th><th>Categoria</th><th>Conto</th><th class="num">Entrata</th><th class="num">Uscita</th><th></th></tr></thead>
+      <tbody>
+      {% for e in page.items %}
+        <tr>
+          <td>{{ e.date|data }}</td>
+          <td>{{ e.description or "—" }}{% if e.counterparty %}<br><span class="small muted">{{ e.counterparty }}</span>{% endif %}</td>
+          <td>{{ e.category.name }}{% if e.category.system_key == "da_classificare" %} {{ ui.badge("da classificare", "warn") }}{% endif %}</td>
+          <td>{{ e.account.name }}</td>
+          <td class="num amt-in">{% if e.kind == "entrata" %}{{ e.amount_cents|euro }}{% endif %}</td>
+          <td class="num amt-out">{% if e.kind == "uscita" %}{{ e.amount_cents|euro }}{% endif %}</td>
+          <td class="actions-cell">
+            {% if e.kind == "entrata" and can_edit %}<a class="btn btn-sm btn-ghost" href="{{ PREFIX }}/contabilita/{{ e.id }}/ricevuta" title="Ricevuta">{{ ui.icon("file", "icon-sm") }}</a>{% endif %}
+            <a class="btn btn-sm" href="{{ PREFIX }}/contabilita/{{ e.id }}">{{ "Modifica" if can_edit else "Apri" }}</a>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+      <tfoot><tr><td colspan="4">Totale del filtro</td><td class="num">{{ tot.income_cents|euro }}</td><td class="num">{{ tot.expense_cents|euro }}</td><td></td></tr></tfoot>
+    </table>
+  </div>
+  {{ ui.pagination(page) }}
+  {% else %}
+  <div class="card-body">{{ ui.empty("Nessun movimento", "Non ci sono movimenti con questi filtri.", "wallet") }}</div>
+  {% endif %}
+</section>
+{% endblock %}

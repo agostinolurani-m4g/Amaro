@@ -1,7 +1,7 @@
 from sqlalchemy import Column, Date, DateTime, ForeignKey, Integer, String, Text, Boolean, func
 from sqlalchemy.orm import Mapped, relationship
 
-from .database import Base
+from .database import Base, TenantMixin
 
 DOCUMENT_CATEGORY_IDENTITY = "Carta d'identita / Passaporto"
 DOCUMENT_CATEGORY_HEALTH = "Tessera sanitaria"
@@ -11,7 +11,7 @@ MEMBERSHIP_STATUS_PENDING = "da_tesserare"
 MEMBERSHIP_STATUS_COMPLETED = "tesserato"
 
 
-class Event(Base):
+class Event(TenantMixin, Base):
     __tablename__ = "events"
 
     id: Mapped[int] = Column(Integer, primary_key=True)
@@ -78,7 +78,7 @@ class Event(Base):
     )
 
 
-class MerchItem(Base):
+class MerchItem(TenantMixin, Base):
     __tablename__ = "merch_items"
 
     id: Mapped[int] = Column(Integer, primary_key=True)
@@ -90,7 +90,7 @@ class MerchItem(Base):
     image_url: Mapped[str | None] = Column(String(255))
 
 
-class Member(Base):
+class Member(TenantMixin, Base):
     __tablename__ = "members"
 
     id: Mapped[int] = Column(Integer, primary_key=True)
@@ -129,6 +129,14 @@ class Member(Base):
     strava_refresh_token: Mapped[str | None] = Column(Text)
     strava_expires_at: Mapped[int | None] = Column(Integer)
     strava_athlete_id: Mapped[int | None] = Column(Integer)
+    # Gestionale: libro soci e tesseramento
+    member_number: Mapped[int | None] = Column(Integer)  # n. progressivo libro soci
+    admitted_at: Mapped[Date | None] = Column(Date)  # data ammissione
+    ended_at: Mapped[Date | None] = Column(Date)  # data cessazione (vuoto = socio attivo)
+    season_year: Mapped[int | None] = Column(Integer)  # anno sociale del tesseramento
+    card_number: Mapped[str | None] = Column(String(60))  # n. tessera ente (ACSI, FCI…)
+    card_expiry: Mapped[Date | None] = Column(Date)
+    internal_notes: Mapped[str | None] = Column(Text)
     created_at: Mapped[DateTime] = Column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -137,7 +145,7 @@ class Member(Base):
     )
 
 
-class MemberDocument(Base):
+class MemberDocument(TenantMixin, Base):
     __tablename__ = "member_documents"
 
     id: Mapped[int] = Column(Integer, primary_key=True)
@@ -156,7 +164,7 @@ class MemberDocument(Base):
     member: Mapped["Member"] = relationship("Member", back_populates="documents")
 
 
-class MembershipPayment(Base):
+class MembershipPayment(TenantMixin, Base):
     __tablename__ = "membership_payments"
 
     id: Mapped[int] = Column(Integer, primary_key=True)
@@ -172,7 +180,7 @@ class MembershipPayment(Base):
     member_id: Mapped[int | None] = Column(ForeignKey("members.id"))
 
 
-class EventRegistration(Base):
+class EventRegistration(TenantMixin, Base):
     __tablename__ = "event_registrations"
 
     id: Mapped[int] = Column(Integer, primary_key=True)
@@ -205,6 +213,10 @@ class EventRegistration(Base):
     payment_reference: Mapped[str | None] = Column(String(40))
     payment_status: Mapped[str | None] = Column(String(20))
     total_amount_cents: Mapped[int | None] = Column(Integer)
+    # Gestionale: giorno gara
+    bib_number: Mapped[str | None] = Column(String(20))  # pettorale
+    checked_in_at: Mapped[DateTime | None] = Column(DateTime(timezone=True))
+    admin_notes: Mapped[str | None] = Column(Text)
     created_at: Mapped[DateTime] = Column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -212,7 +224,7 @@ class EventRegistration(Base):
     event: Mapped["Event"] = relationship("Event", back_populates="registrations")
 
 
-class EventWaitlistEntry(Base):
+class EventWaitlistEntry(TenantMixin, Base):
     __tablename__ = "event_waitlist_entries"
 
     id: Mapped[int] = Column(Integer, primary_key=True)
@@ -250,6 +262,102 @@ class BarOrder(Base):
     order_email_sent_at: Mapped[DateTime | None] = Column(DateTime(timezone=True))
     confirmation_email_to: Mapped[str | None] = Column(String(140))
     redeemed_at: Mapped[DateTime | None] = Column(DateTime(timezone=True))
+
+
+class PhotoAlbum(TenantMixin, Base):
+    """Album foto del sito, gestito dal gestionale (/gestionale/foto)."""
+
+    __tablename__ = "photo_albums"
+
+    id: Mapped[int] = Column(Integer, primary_key=True)
+    title: Mapped[str] = Column(String(160), nullable=False)
+    slug: Mapped[str] = Column(String(160), unique=True, nullable=False)
+    description: Mapped[str | None] = Column(Text)
+    date: Mapped[Date | None] = Column(Date)
+    is_published: Mapped[bool] = Column(Boolean, nullable=False, default=True)
+    # niente FK: evita il ciclo album <-> foto; la foto si risolve a mano
+    cover_photo_id: Mapped[int | None] = Column(Integer)
+    created_at: Mapped[DateTime] = Column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    photos: Mapped[list["Photo"]] = relationship(
+        "Photo",
+        back_populates="album",
+        order_by="(Photo.position, Photo.id)",
+    )
+
+
+class Photo(TenantMixin, Base):
+    """Foto caricata dal gestionale: file in UPLOAD_PATH/media, servita su /media/."""
+
+    __tablename__ = "photos"
+
+    id: Mapped[int] = Column(Integer, primary_key=True)
+    album_id: Mapped[int | None] = Column(ForeignKey("photo_albums.id"))
+    stored_filename: Mapped[str] = Column(String(80), nullable=False)
+    thumb_filename: Mapped[str] = Column(String(80), nullable=False)
+    original_name: Mapped[str | None] = Column(String(255))
+    caption: Mapped[str | None] = Column(String(240))
+    width: Mapped[int | None] = Column(Integer)
+    height: Mapped[int | None] = Column(Integer)
+    show_on_home: Mapped[bool] = Column(Boolean, nullable=False, default=False)
+    position: Mapped[int] = Column(Integer, nullable=False, default=0)
+    # "gallery" = pagina Foto del gestionale; "blog" = copertina/immagine di un articolo
+    source: Mapped[str] = Column(String(20), nullable=False, default="gallery")
+    created_at: Mapped[DateTime] = Column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    album: Mapped["PhotoAlbum | None"] = relationship(
+        "PhotoAlbum", back_populates="photos"
+    )
+
+    @property
+    def url(self) -> str:
+        return f"/media/{self.stored_filename}"
+
+    @property
+    def thumb_url(self) -> str:
+        return f"/media/{self.thumb_filename}"
+
+
+class BlogPost(TenantMixin, Base):
+    __tablename__ = "blog_posts"
+
+    id: Mapped[int] = Column(Integer, primary_key=True)
+    title: Mapped[str] = Column(String(200), nullable=False)
+    slug: Mapped[str] = Column(String(200), unique=True, nullable=False)
+    excerpt: Mapped[str | None] = Column(String(400))
+    body_html: Mapped[str | None] = Column(Text)
+    cover_photo_id: Mapped[int | None] = Column(ForeignKey("photos.id"))
+    is_published: Mapped[bool] = Column(Boolean, nullable=False, default=False)
+    published_at: Mapped[DateTime | None] = Column(DateTime(timezone=True))
+    created_at: Mapped[DateTime] = Column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[DateTime | None] = Column(
+        DateTime(timezone=True), onupdate=func.now()
+    )
+
+    cover_photo: Mapped["Photo | None"] = relationship("Photo")
+
+
+class MemberRide(TenantMixin, Base):
+    """Uscita riservata ai soci: compare solo nell'area tesserati (sola lettura)."""
+
+    __tablename__ = "member_rides"
+
+    id: Mapped[int] = Column(Integer, primary_key=True)
+    title: Mapped[str] = Column(String(160), nullable=False)
+    date: Mapped[Date] = Column(Date, nullable=False)
+    start_time: Mapped[str | None] = Column(String(5))  # "08:30"
+    meeting_point: Mapped[str | None] = Column(String(200))
+    meeting_map_url: Mapped[str | None] = Column(String(255))
+    distance_km: Mapped[int | None] = Column(Integer)
+    elevation_m: Mapped[int | None] = Column(Integer)
+    route_url: Mapped[str | None] = Column(String(255))
+    notes: Mapped[str | None] = Column(Text)
 
 
 class M4gRegistration(Base):

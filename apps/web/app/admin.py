@@ -16,14 +16,15 @@ from pathlib import Path
 from uuid import uuid4
 from xml.etree import ElementTree as ET
 
+
 from fastapi import FastAPI
 from sqlalchemy import or_
 from sqladmin import Admin, BaseView, ModelView, expose
 from sqladmin.authentication import AuthenticationBackend
 from markupsafe import Markup, escape
 from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
-from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import FileResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
@@ -49,7 +50,6 @@ from .models import (
     Member,
     MemberDocument,
     MembershipPayment,
-    MerchItem,
     MEMBERSHIP_STATUS_COMPLETED,
 )
 
@@ -141,14 +141,60 @@ def _membership_status_label(status: str | None) -> str:
     return "Da tesserare"
 
 
+def _staff_superadmin(login: str | None, password: str | None) -> bool:
+    """Login di /admin con un superadmin del gestionale."""
+    from .gestionale.models import StaffUser
+    from .gestionale.security import verify_password
+
+    login = (login or "").strip().lower()
+    if not login or not password:
+        return False
+    with SessionLocal() as session:
+        user = session.query(StaffUser).filter(StaffUser.login == login).first()
+        return bool(
+            user and user.is_active and user.is_superadmin
+            and verify_password(password, user.password_hash)
+        )
+
+
+def _session_is_superadmin(request: Request) -> bool:
+    """Chi è entrato nel gestionale come superadmin vede anche /admin."""
+    from .gestionale.models import StaffUser
+
+    from .gestionale.security import password_fingerprint
+
+    user_id = request.session.get("g_uid")
+    if not user_id:
+        return False
+    with SessionLocal() as session:
+        user = session.get(StaffUser, user_id)
+        return bool(
+            user and user.is_active and user.is_superadmin
+            # password cambiata altrove = sessione non più valida (come nel gestionale)
+            and request.session.get("g_pwf") == password_fingerprint(user.password_hash)
+        )
+
+
 class AdminAuth(AuthenticationBackend):
+    def __init__(self, secret_key: str) -> None:
+        super().__init__(secret_key=secret_key)
+        # Nessun cookie di sessione separato: /admin usa la sessione del sito
+        # (amaro_session). Così il superadmin entrato nel gestionale è già dentro,
+        # i link /dl/... vedono `admin_authenticated` e /admin non sovrascrive il
+        # login del gestionale o dell'area tesserati.
+        self.middlewares = []
+
     async def login(self, request: Request) -> bool:
-        if not settings.admin_username or not settings.admin_password:
-            return False
         form = await request.form()
         username = form.get("username")
         password = form.get("password")
-        if username == settings.admin_username and password == settings.admin_password:
+        env_ok = bool(
+            settings.admin_username
+            and settings.admin_password
+            and username == settings.admin_username
+            and password == settings.admin_password
+        )
+        if env_ok or await run_in_threadpool(_staff_superadmin, username, password):
             request.session["admin_authenticated"] = True
             return True
         return False
@@ -158,7 +204,12 @@ class AdminAuth(AuthenticationBackend):
         return True
 
     async def authenticate(self, request: Request) -> bool:
-        return bool(request.session.get("admin_authenticated"))
+        if request.session.get("admin_authenticated"):
+            return True
+        if await run_in_threadpool(_session_is_superadmin, request):
+            request.session["admin_authenticated"] = True
+            return True
+        return False
 
 
 def _format_it_date(value: object) -> str:
@@ -464,12 +515,6 @@ class EventRegistrationAdmin(AmaroAdmin, model=EventRegistration):
         "medical_content_type",
         "created_at",
     ]
-
-
-class MerchItemAdmin(AmaroAdmin, model=MerchItem):
-    column_list = ["id", "name", "slug", "price_cents", "stock", "image_url"]
-    column_searchable_list = ["name", "slug"]
-    column_sortable_list = ["id", "name", "price_cents", "stock"]
 
 
 class MemberAdmin(AmaroAdmin, model=Member):
@@ -855,10 +900,9 @@ class MembershipPaymentAdmin(AmaroAdmin, model=MembershipPayment):
 
 def setup_admin(app: FastAPI) -> None:
     if not settings.admin_username or not settings.admin_password:
-        logger.warning(
-            "Admin UI disabled. Set ADMIN_USERNAME and ADMIN_PASSWORD to enable /admin."
+        logger.info(
+            "ADMIN_USERNAME/ADMIN_PASSWORD assenti: /admin accessibile solo ai superadmin del gestionale."
         )
-        return
 
     authentication_backend = AdminAuth(secret_key=settings.session_secret)
     admin = Admin(
@@ -870,7 +914,6 @@ def setup_admin(app: FastAPI) -> None:
     admin.add_view(EventAdmin)
     admin.add_view(EventRegistrationAdmin)
     admin.add_view(EventWaitlistEntryAdmin)
-    admin.add_view(MerchItemAdmin)
     admin.add_view(MemberAdmin)
     admin.add_view(MemberDocumentAdmin)
     admin.add_view(MembershipPaymentAdmin)

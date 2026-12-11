@@ -1,0 +1,38 @@
+{# Campi del socio condivisi tra nuovo socio e scheda. Uso: {% import "soci__fields.html" as sf %} #}
+{% import "_macros.html" as ui %}
+
+{% macro anagrafica(v, errors, can_sens) -%}
+<div class="form-grid">
+  {{ ui.input("first_name", "Nome", v.first_name, "text", True, error=errors.first_name) }}
+  {{ ui.input("last_name", "Cognome", v.last_name, "text", True, error=errors.last_name) }}
+  {{ ui.input("email", "Email", v.email, "email", True, error=errors.email) }}
+  {{ ui.input("phone", "Telefono", v.phone, "tel") }}
+  {% if can_sens %}
+  {{ ui.input("codice_fiscale", "Codice fiscale", v.codice_fiscale, "text", False, "16 caratteri (o 11 cifre per le partite IVA)", error=errors.codice_fiscale, attrs='style="text-transform:uppercase" maxlength="16"') }}
+  {{ ui.input("birth_date", "Data di nascita", v.birth_date, "date", error=errors.birth_date) }}
+  {{ ui.input("birth_place", "Luogo di nascita", v.birth_place) }}
+  {{ ui.input("residence", "Residenza", v.residence, full=True) }}
+  {{ ui.input("document_type", "Tipo di documento", v.document_type) }}
+  {{ ui.input("document_number", "Numero documento", v.document_number) }}
+  {{ ui.input("document_id", "Rilasciato da / altro riferimento", v.document_id) }}
+  {{ ui.input("tessera_sanitaria", "Tessera sanitaria", v.tessera_sanitaria) }}
+  {% endif %}
+  {{ ui.input("medical_certificate_expiry", "Scadenza certificato medico", v.medical_certificate_expiry, "date", error=errors.medical_certificate_expiry) }}
+</div>
+{%- endmacro %}
+
+{% macro tesseramento(v, errors, statuses, payments) -%}
+<div class="form-grid">
+  {{ ui.input("membership_type", "Tipo di socio", v.membership_type, "text", True, "Es. socio, sostenitore, minore", error=errors.membership_type, attrs='list="tipi-socio"') }}
+  <datalist id="tipi-socio"><option value="socio"><option value="sostenitore"><option value="minore"><option value="onorario"></datalist>
+  {{ ui.input("sport_type", "Sport", v.sport_type) }}
+  {{ ui.input("season_year", "Stagione", v.season_year, "number", error=errors.season_year) }}
+  {{ ui.input("member_number", "N. socio (libro soci)", v.member_number, "number", error=errors.member_number) }}
+  {{ ui.input("admitted_at", "Data di ammissione", v.admitted_at, "date", error=errors.admitted_at) }}
+  {{ ui.input("ended_at", "Data di cessazione", v.ended_at, "date", False, "Lascia vuoto se il socio è attivo", error=errors.ended_at) }}
+  {{ ui.select("membership_status", "Stato tesseramento", statuses, v.membership_status) }}
+  {{ ui.select("payment_status", "Quota associativa", payments, v.payment_status) }}
+  {{ ui.input("card_number", "N. tessera ente (ACSI, FCI…)", v.card_number) }}
+  {{ ui.input("card_expiry", "Scadenza tessera", v.card_expiry, "date", error=errors.card_expiry) }}
+</div>
+{%- endmacro %}

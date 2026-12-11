@@ -1,0 +1,121 @@
+{# Macro condivise del gestionale. Uso: {% import "_macros.html" as ui %} #}
+
+{% macro icon(name, cls="") -%}
+<svg class="icon {{ cls }}" aria-hidden="true"><use href="#i-{{ name }}"></use></svg>
+{%- endmacro %}
+
+{# Intestazione pagina: titolo, sottotitolo, breadcrumb [(label, href)], azioni via caller #}
+{% macro page_head(title, subtitle=None, crumbs=None) -%}
+<div class="page-head">
+  <div class="titles">
+    {% if crumbs %}<div class="breadcrumb">{% for label, href in crumbs %}<a href="{{ href }}">{{ label }}</a> / {% endfor %}</div>{% endif %}
+    <h1>{{ title }}</h1>
+    {% if subtitle %}<p class="subtitle">{{ subtitle }}</p>{% endif %}
+  </div>
+  {% if caller is defined %}<div class="actions">{{ caller() }}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{# Campo di testo generico. type: text|email|date|number|tel|url|password|time|color #}
+{% macro input(name, label, value="", type="text", required=False, help=None, placeholder="", full=False, attrs="", error=None) -%}
+<div class="field{% if full %} field-full{% endif %}">
+  <label for="f-{{ name }}">{{ label }}{% if required %} <span class="req">*</span>{% endif %}</label>
+  <input type="{{ type }}" id="f-{{ name }}" name="{{ name }}" value="{{ value if value is not none else '' }}"{% if required %} required{% endif %}{% if placeholder %} placeholder="{{ placeholder }}"{% endif %} {{ attrs|safe }}>
+  {% if error %}<span class="field-error">{{ error }}</span>{% endif %}
+  {% if help %}<span class="help">{{ help }}</span>{% endif %}
+</div>
+{%- endmacro %}
+
+{# Importo in euro: value in centesimi #}
+{% macro money(name, label, cents=None, required=False, help=None, full=False) -%}
+{{ input(name, label, (cents|euro(False)) if cents is not none else "", "text", required, help, "0,00", full, 'inputmode="decimal"') }}
+{%- endmacro %}
+
+{# Data: value = date/None #}
+{% macro date_input(name, label, value=None, required=False, help=None, full=False) -%}
+{{ input(name, label, value.isoformat() if value else "", "date", required, help, "", full) }}
+{%- endmacro %}
+
+{% macro textarea(name, label, value="", rows=4, help=None, full=True, placeholder="", cls="", required=False) -%}
+<div class="field{% if full %} field-full{% endif %}">
+  <label for="f-{{ name }}">{{ label }}{% if required %} <span class="req">*</span>{% endif %}</label>
+  <textarea id="f-{{ name }}" name="{{ name }}" rows="{{ rows }}" class="{{ cls }}"{% if placeholder %} placeholder="{{ placeholder }}"{% endif %}{% if required %} required{% endif %}>{{ value if value is not none else '' }}</textarea>
+  {% if help %}<span class="help">{{ help }}</span>{% endif %}
+</div>
+{%- endmacro %}
+
+{# options: lista di (valore, etichetta) #}
+{% macro select(name, label, options, value=None, help=None, full=False, empty=None, required=False, attrs="") -%}
+<div class="field{% if full %} field-full{% endif %}">
+  <label for="f-{{ name }}">{{ label }}{% if required %} <span class="req">*</span>{% endif %}</label>
+  <select id="f-{{ name }}" name="{{ name }}"{% if required %} required{% endif %} {{ attrs|safe }}>
+    {% if empty is not none %}<option value="">{{ empty }}</option>{% endif %}
+    {% for opt_value, opt_label in options %}
+    <option value="{{ opt_value }}"{% if value is not none and opt_value|string == value|string %} selected{% endif %}>{{ opt_label }}</option>
+    {% endfor %}
+  </select>
+  {% if help %}<span class="help">{{ help }}</span>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro checkbox(name, label, checked=False, help=None, full=True) -%}
+<div class="field{% if full %} field-full{% endif %}">
+  <label class="check-row"><input type="checkbox" name="{{ name }}" value="1"{% if checked %} checked{% endif %}> <span>{{ label }}</span></label>
+  {% if help %}<span class="help">{{ help }}</span>{% endif %}
+</div>
+{%- endmacro %}
+
+{# kind: ok | warn | bad | info | accent | (vuoto = neutro) #}
+{% macro badge(text, kind="") -%}
+<span class="badge{% if kind %} badge-{{ kind }}{% endif %}">{{ text }}</span>
+{%- endmacro %}
+
+{% macro stat(label, value, meta=None, href=None, kind="", icon_name=None) -%}
+{% if href %}<a class="stat {{ kind }}" href="{{ href }}">{% else %}<div class="stat {{ kind }}">{% endif %}
+  <div class="stat-label">{% if icon_name %}{{ icon(icon_name, "icon-sm") }}{% endif %}{{ label }}</div>
+  <div class="stat-value">{{ value }}</div>
+  {% if meta %}<div class="stat-meta">{{ meta }}</div>{% endif %}
+{% if href %}</a>{% else %}</div>{% endif %}
+{%- endmacro %}
+
+{% macro empty(title, text=None, icon_name="info") -%}
+<div class="empty">
+  {{ icon(icon_name) }}
+  <h3>{{ title }}</h3>
+  {% if text %}<p>{{ text }}</p>{% endif %}
+  {% if caller is defined %}{{ caller() }}{% endif %}
+</div>
+{%- endmacro %}
+
+{# page: core.Page #}
+{% macro pagination(page) -%}
+{% if page.total > page.per_page %}
+<div class="pagination">
+  <span>{{ (page.page - 1) * page.per_page + 1 }}–{{ [page.page * page.per_page, page.total]|min }} di {{ page.total }}</span>
+  <div class="pages">
+    {% if page.has_prev %}<a class="btn btn-sm" href="{{ page.url(page.page - 1) }}">← Precedenti</a>{% endif %}
+    <span class="btn btn-sm btn-ghost">Pagina {{ page.page }} di {{ page.pages }}</span>
+    {% if page.has_next %}<a class="btn btn-sm" href="{{ page.url(page.page + 1) }}">Successivi →</a>{% endif %}
+  </div>
+</div>
+{% elif page.total %}
+<div class="pagination"><span>{{ page.total }} risultat{{ 'o' if page.total == 1 else 'i' }}</span></div>
+{% endif %}
+{%- endmacro %}
+
+{# Pulsante POST con conferma (eliminazioni, invii). Usa il token CSRF della pagina. #}
+{% macro post_button(action, label, csrf, confirm=None, cls="btn", icon_name=None, fields=None) -%}
+<form method="post" action="{{ action }}" class="inline"{% if confirm %} data-confirm="{{ confirm }}"{% endif %}>
+  {{ csrf_input(csrf) }}
+  {% if fields %}{% for k, v in fields.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{% endif %}
+  <button type="submit" class="{{ cls }}">{% if icon_name %}{{ icon(icon_name, "icon-sm") }}{% endif %}{{ label }}</button>
+</form>
+{%- endmacro %}
+
+{# Stato certificato medico: scadenza = date/None #}
+{% macro cert_badge(expiry, today) -%}
+{% if not expiry %}{{ badge("Mancante", "") }}
+{% elif expiry < today %}{{ badge("Scaduto " ~ expiry|data, "bad") }}
+{% elif (expiry - today).days <= 30 %}{{ badge("Scade " ~ expiry|data, "warn") }}
+{% else %}{{ badge("Valido fino " ~ expiry|data, "ok") }}{% endif %}
+{%- endmacro %}

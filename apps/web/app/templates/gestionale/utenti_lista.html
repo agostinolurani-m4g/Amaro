@@ -1,0 +1,68 @@
+{% extends "_layout.html" %}
+{% set page_title = "Utenti e ruoli" %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/impostazioni.css?v=1">{% endblock %}
+{% block content %}
+{{ ui.page_head("Utenti e ruoli", "Chi può entrare nel gestionale di " ~ org.name ~ " e cosa può fare.") }}
+{% if new_password %}
+<div class="alert alert-warn">{{ ui.icon("alert") }}<div>
+  Password temporanea per <strong>{{ new_password.name }}</strong> ({{ new_password.login }}):
+  <span class="secret">{{ new_password.password }}</span><br>
+  <span class="small">Copiala adesso: non verrà mostrata di nuovo. Al primo accesso dovrà sceglierne una personale.</span>
+</div></div>
+{% endif %}
+<section class="card">
+  <div class="card-head"><h2>Persone con accesso</h2></div>
+  <div class="card-body flush">
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Nome</th><th>Login</th><th>Email</th><th>Ruolo</th><th>Ultimo accesso</th><th></th></tr></thead>
+    <tbody>
+    {% for m in rows %}
+    <tr>
+      <td>{{ m.user.full_name or "—" }}{% if m.user.id == user.id %} <span class="muted small">(tu)</span>{% endif %}{% if not m.user.is_active %} {{ ui.badge("Disattivato", "bad") }}{% endif %}</td>
+      <td>{{ m.user.login }}</td>
+      <td>{{ m.user.email or "—" }}</td>
+      <td>
+        <form method="post" action="{{ PREFIX }}/impostazioni/utenti/{{ m.id }}/ruolo" class="inline-form">
+          {{ csrf_input(csrf_token) }}
+          <select name="role" aria-label="Ruolo" data-autosubmit>
+            {% for code, label in ROLES.items() %}<option value="{{ code }}"{% if code == m.role %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </form>
+      </td>
+      <td class="nowrap">{{ m.user.last_login_at|dataora if m.user.last_login_at else "mai" }}</td>
+      <td class="text-right nowrap">
+        {% if m.user.id != user.id %}{{ ui.post_button(PREFIX ~ "/impostazioni/utenti/" ~ m.id ~ "/password", "Nuova password", csrf_token, "Creare una nuova password temporanea per " ~ (m.user.full_name or m.user.login) ~ "?", "btn btn-sm") }}{% endif %}
+        {{ ui.post_button(PREFIX ~ "/impostazioni/utenti/" ~ m.id ~ "/rimuovi", "Togli", csrf_token, "Togliere " ~ (m.user.full_name or m.user.login) ~ " dalla società?", "btn btn-sm btn-danger") }}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  </div>
+</section>
+<div class="grid grid-2">
+  <form class="card" method="post" action="{{ PREFIX }}/impostazioni/utenti/aggiungi">
+    <div class="card-head"><h2>Aggiungi una persona</h2></div>
+    <div class="card-body">
+      {{ csrf_input(csrf_token) }}
+      <div class="form-grid cols-1">
+        {{ ui.input("login", "Email o nome utente", "", required=True, help="Se la persona ha già un accesso, viene collegata a questa società.") }}
+        {{ ui.input("full_name", "Nome e cognome", "") }}
+        {{ ui.select("role", "Ruolo", ROLES.items()|list, "segreteria", required=True) }}
+        {{ ui.checkbox("send_email", "Manda le credenziali per email", False, "Serve un'email valida e l'invio email attivo." if not smtp_ok else None) }}
+      </div>
+      <div class="form-actions"><button class="btn btn-primary" type="submit">Aggiungi</button></div>
+    </div>
+  </form>
+  <section class="card">
+    <div class="card-head"><h2>Cosa può fare ogni ruolo</h2></div>
+    <div class="card-body">
+      <dl class="role-help">
+        {% for code, label in ROLES.items() %}<dt>{{ label }}</dt><dd>{{ role_help[code] }}</dd>{% endfor %}
+      </dl>
+    </div>
+  </section>
+</div>
+{% endblock %}
