@@ -1,6 +1,7 @@
 import type {
   AuthSession,
   CalendarEntry,
+  GymWorkout,
   ImportedActivity,
   PersonalRecords,
   UserProfile,
@@ -97,6 +98,7 @@ export function browserExportSyncSlice(): {
   athleteSettings: unknown | null;
   chat: unknown[];
   lifeBlocks: unknown[];
+  gymWorkouts: GymWorkout[];
   profile: UserProfile;
 } {
   return {
@@ -106,6 +108,7 @@ export function browserExportSyncSlice(): {
     athleteSettings: read(`${DOC_PREFIX}athlete_settings`, null),
     chat: read(`${DOC_PREFIX}coach_chat`, []),
     lifeBlocks: read(`${DOC_PREFIX}life_blocks`, []),
+    gymWorkouts: read(`${DOC_PREFIX}gym_workouts`, []),
     profile: read(PROFILE_KEY, {
       name: "",
       heightCm: 175,
@@ -122,6 +125,7 @@ export async function browserImportSyncSlice(bundle: {
   athleteSettings?: unknown | null;
   chat?: unknown[];
   lifeBlocks?: unknown[];
+  gymWorkouts?: GymWorkout[];
   profile?: UserProfile | null;
 }): Promise<void> {
   if (bundle.calendar) write(CALENDAR_KEY, bundle.calendar);
@@ -130,6 +134,7 @@ export async function browserImportSyncSlice(bundle: {
   if (bundle.athleteSettings) write(`${DOC_PREFIX}athlete_settings`, bundle.athleteSettings);
   if (bundle.chat) write(`${DOC_PREFIX}coach_chat`, bundle.chat);
   if (bundle.lifeBlocks) write(`${DOC_PREFIX}life_blocks`, bundle.lifeBlocks);
+  if (bundle.gymWorkouts) write(`${DOC_PREFIX}gym_workouts`, bundle.gymWorkouts);
   if (bundle.profile) write(PROFILE_KEY, bundle.profile);
 }
 

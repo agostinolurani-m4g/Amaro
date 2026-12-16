@@ -1,0 +1,71 @@
+{% extends "_layout.html" %}
+{% set page_title = "Cibo · " ~ event.title %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/eventi.css?v=1">{% endblock %}
+{% block content %}
+{% call ui.page_head(event.title, "Cibo e prodotti", [("Eventi", PREFIX ~ "/eventi")]) %}{% endcall %}
+{% set section = "giornata" %}
+{% include "eventi_nav.html" %}
+{% set sub = "prodotti" %}
+{% include "_giornata_tabs.html" %}
+{% set act = PREFIX ~ "/eventi/" ~ event.id ~ "/giornata/prodotti" %}
+
+<section class="card mb"><div class="card-body">
+  <h3>Vendita online</h3>
+  <p class="small muted">Pagina pubblica: <a href="/eventi/{{ event.slug }}/cibo" target="_blank" rel="noopener">/eventi/{{ event.slug }}/cibo</a></p>
+  <form method="post" action="{{ act }}">
+    {{ csrf_input(csrf_token) }}
+    <input type="hidden" name="action" value="impostazioni">
+    <fieldset {% if not can_config %}disabled{% endif %} style="border:0;padding:0;margin:0;min-width:0">
+    {{ ui.checkbox("food_online_open", "Vendita online aperta", event.food_online_open) }}
+    {{ ui.textarea("food_note", "Testo mostrato sulla pagina del cibo", event.food_note, 3) }}
+    {% if can_config %}<button class="btn btn-primary" type="submit">Salva</button>{% endif %}
+    </fieldset>
+  </form>
+</div></section>
+
+<div class="grid grid-4 mb">
+  {{ ui.stat("Ordini pagati", stats.paid_count, stats.paid_cents|euro) }}
+  {{ ui.stat("Online", stats.online_cents|euro) }}
+  {{ ui.stat("Cassa", stats.cassa_cents|euro) }}
+</div>
+
+{% macro product_form(p) %}
+<form method="post" action="{{ act }}">
+  {{ csrf_input(csrf_token) }}
+  <input type="hidden" name="action" value="salva">{% if p %}<input type="hidden" name="product_id" value="{{ p.id }}">{% endif %}
+  <fieldset {% if not can_config %}disabled{% endif %} style="border:0;padding:0;margin:0;min-width:0">
+  <div class="form-grid">
+    {{ ui.input("name", "Nome", p.name if p else "", required=True) }}
+    {{ ui.input("category", "Categoria (Cibo, Bevande…)", p.category if p else "") }}
+    {{ ui.input("description", "Descrizione", p.description if p else "", full=True) }}
+    {{ ui.money("price", "Prezzo (€)", p.price_cents if p else None) }}
+    {{ ui.input("stock", "Scorta totale (vuoto = illimitata)", p.stock if p else "", "number", attrs='min="0"') }}
+    {{ ui.checkbox("online", "Acquistabile online", p.online if p else True, full=False) }}
+    {{ ui.checkbox("active", "Attivo", p.active if p else True, full=False) }}
+  </div>
+  {% if p %}<p class="small muted">Venduti {{ sold.get(p.id, 0) }}{% if left.get(p.id) is not none %} · rimasti {{ left.get(p.id) }}{% endif %}</p>{% endif %}
+  {% if can_config %}<button class="btn btn-sm btn-primary" type="submit">{{ "Salva" if p else "Aggiungi prodotto" }}</button>{% endif %}
+  </fieldset>
+</form>
+{% endmacro %}
+
+{% for p in products %}
+<section class="card mb"><div class="card-body">
+  <h3>{{ p.name }}{% if not p.active %} {{ ui.badge("disattivo") }}{% endif %}</h3>
+  {{ product_form(p) }}
+  {% if can_config %}
+  <div class="actions" style="margin-top:.5rem">
+    {{ ui.post_button(act, "Su", csrf_token, None, "btn btn-sm", fields={"action": "su", "product_id": p.id}) }}
+    {{ ui.post_button(act, "Giù", csrf_token, None, "btn btn-sm", fields={"action": "giu", "product_id": p.id}) }}
+    {{ ui.post_button(act, "Elimina", csrf_token, "Eliminare il prodotto «" ~ p.name ~ "»?", "btn btn-sm btn-danger", fields={"action": "elimina", "product_id": p.id}) }}
+  </div>
+  {% endif %}
+</div></section>
+{% else %}
+{{ ui.empty("Nessun prodotto", "Aggiungi i primi prodotti da vendere.", "flag") }}
+{% endfor %}
+
+{% if can_config %}
+<section class="card"><div class="card-body"><h3>Nuovo prodotto</h3>{{ product_form(None) }}</div></section>
+{% endif %}
+{% endblock %}

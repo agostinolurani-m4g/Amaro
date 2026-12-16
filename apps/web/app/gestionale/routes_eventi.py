@@ -11,6 +11,7 @@ from sqlalchemy import or_
 
 from ..models import Event, EventRegistration, EventWaitlistEntry, MemberRide
 from . import eventi_service as svc
+from . import giornata_service as gs
 from .core import (
     PREFIX,
     Ctx,
@@ -28,6 +29,8 @@ from .core import (
     unique_slug,
     utcnow,
 )
+
+from .models_giornata import RegistrationChoice, StationMark
 
 router = APIRouter(prefix=PREFIX, include_in_schema=False)
 
@@ -356,8 +359,10 @@ async def evento_duplicate(event_id: int, ctx: Ctx = Depends(get_ctx)):  # type:
         slug=unique_slug(ctx.db, Event, slugify(title, "evento")),
         **data,
     )
+    copy.food_online_open = False  # la vendita online si riapre a mano
     ctx.db.add(copy)
     ctx.db.flush()
+    gs.copy_config(ctx.db, event, copy)  # opzioni, postazioni, prodotti: mai iscrizioni o ordini
     ctx.audit("duplica", "evento", copy.id, f"Copia di «{event.title}»")
     ctx.flash("Evento duplicato: controlla data e dettagli prima di pubblicarlo.", "info")
     return ctx.redirect(f"{PREFIX}/eventi/{copy.id}")
@@ -375,9 +380,17 @@ async def evento_delete(event_id: int, ctx: Ctx = Depends(get_ctx)):  # type: ig
             403,
             f"L'evento ha {paid} iscrizion{'e pagata' if paid == 1 else 'i pagate'}: solo un amministratore può eliminarlo.",
         )
+    paid_orders = gs.paid_orders_count(ctx.db, event.id)
+    if paid_orders:
+        raise GestionaleError(
+            400,
+            f"L'evento ha {paid_orders} ordin{'e' if paid_orders == 1 else 'i'} di cibo pagat{'o' if paid_orders == 1 else 'i'}: "
+            "non si può eliminare. Chiudi la vendita online e conserva i dati per la contabilità.",
+        )
     title, count = event.title, len(regs)
     for reg in regs:
         svc.remove_files(reg)
+    gs.delete_event_config(ctx.db, event.id)
     ctx.db.delete(event)
     ctx.audit("elimina", "evento", event_id, f"{title} ({count} iscrizioni, {paid} pagate)")
     ctx.flash(f"Evento «{title}» eliminato.")
@@ -414,6 +427,15 @@ def _filtered_registrations(ctx: Ctx, event: Event):  # type: ignore[no-untyped-
         query = query.filter(EventRegistration.route_length == params["percorso"])
     if params.get("disciplina"):
         query = query.filter(EventRegistration.discipline == params["disciplina"])
+    choice_filter = (params.get("scelta") or "").strip()
+    if choice_filter.isdigit():
+        query = query.filter(
+            EventRegistration.id.in_(
+                ctx.db.query(RegistrationChoice.registration_id).filter(
+                    RegistrationChoice.choice_id == int(choice_filter)
+                )
+            )
+        )
     checkin = params.get("checkin") or ""
     if checkin == "si":
         query = query.filter(EventRegistration.checked_in_at.is_not(None))
@@ -434,6 +456,11 @@ def iscrizioni(event_id: int, ctx: Ctx = Depends(get_ctx)):  # type: ignore[no-u
     used_routes = sorted({r.route_length for r in all_regs if r.route_length})
     used_disciplines = sorted({r.discipline for r in all_regs if r.discipline})
     unassigned = sum(1 for r in all_regs if r.payment_status == "paid" and not (r.bib_number or "").strip())
+    option_groups = gs.option_groups(ctx.db, event.id)
+    reg_choices = {
+        rid: gs.choice_badges(items)
+        for rid, items in gs.registration_choices(ctx.db, [r.id for r in page.items]).items()
+    }
     return ctx.render(
         "eventi_iscrizioni.html",
         active="eventi",
@@ -447,6 +474,8 @@ def iscrizioni(event_id: int, ctx: Ctx = Depends(get_ctx)):  # type: ignore[no-u
         used_routes=used_routes,
         used_disciplines=used_disciplines,
         unassigned_bibs=unassigned,
+        option_groups=option_groups,
+        reg_choices=reg_choices,
         pay_state=svc.pay_state,
         f=dict(ctx.request.query_params),
         waitlist_count=ctx.db.query(EventWaitlistEntry).filter(EventWaitlistEntry.event_id == event.id).count(),
@@ -471,8 +500,17 @@ def iscrizioni_export(event_id: int, ctx: Ctx = Depends(get_ctx)):  # type: igno
     ]
     if sensitive:
         header.append("Intolleranze")
+    option_groups = gs.option_groups(ctx.db, event.id)
+    station_list = gs.stations(ctx.db, event.id, active_only=False)
+    header += [g.label for g in option_groups] + [f"Postazione: {st.label}" for st in station_list]
+    regs = _regs(ctx, event)
+    by_reg = gs.registration_choices(ctx.db, [r.id for r in regs])
+    marks = {
+        (m.station_id, m.registration_id): m
+        for m in ctx.db.query(StationMark).filter(StationMark.station_id.in_([st.id for st in station_list] or [0])).all()
+    }
     rows = []
-    for r in _regs(ctx, event):
+    for r in regs:
         row = [
             event.title, r.first_name, r.last_name, r.email, r.phone, r.residence, r.team_name,
             _reg_label(r.discipline, disciplines), _reg_label(r.route_length, routes),
@@ -483,6 +521,18 @@ def iscrizioni_export(event_id: int, ctx: Ctx = Depends(get_ctx)):  # type: igno
         ]
         if sensitive:
             row.append((r.intolerances or "").strip())
+        picked: dict[int, list[str]] = {}
+        for rc in by_reg.get(r.id, []):
+            text = rc.choice.label + (f" x{rc.quantity}" if rc.group.kind == "qty" else "")
+            picked.setdefault(rc.group_id, []).append(text)
+        row += ["; ".join(picked.get(g.id, [])) for g in option_groups]
+        for st in station_list:
+            mark = marks.get((st.id, r.id))
+            if mark is None or mark.at is None:
+                row.append("")
+            else:
+                at = gs.to_rome(mark.at)
+                row.append(at.strftime("%H:%M:%S" if st.kind == "tempo" else "%H:%M"))
         rows.append(row)
     ctx.audit("esporta", "iscrizioni", event.id, f"{event.title}: {len(rows)} righe")
     return csv_response(f"iscrizioni_{slugify(event.title, 'evento')}_{date.today():%Y%m%d}.csv", header, rows)
@@ -565,6 +615,7 @@ async def registration_delete(event_id: int, reg_id: int, ctx: Ctx = Depends(get
         raise GestionaleError(403, "L'iscrizione è pagata: solo un amministratore può eliminarla.")
     name = _full_name(reg)
     svc.remove_files(reg)
+    gs.delete_registration_data(ctx.db, reg.id)
     ctx.db.delete(reg)
     ctx.audit("elimina", "iscrizione evento", reg_id, f"{name} ({event.title})")
     ctx.flash(f"Iscrizione di {name} eliminata.")
@@ -600,6 +651,17 @@ def registration_detail(event_id: int, reg_id: int, ctx: Ctx = Depends(get_ctx))
 
 def _registration_page(ctx: Ctx, event: Event, reg, errors: list[str] | None = None, status: int = 200):  # type: ignore[no-untyped-def]
     disciplines, routes = svc.activity_labels(event)
+    real = ctx.db.query(EventRegistration).filter(EventRegistration.id == reg.id).first() or reg
+    groups = gs.option_groups(ctx.db, event.id)
+    current = gs.registration_choices(ctx.db, [real.id]).get(real.id, [])
+    selected = {rc.choice_id: rc.quantity for rc in current}
+    pass_url = None
+    if groups or gs.stations(ctx.db, event.id):
+        if not real.pass_token:
+            gs.ensure_pass_token(real)
+            ctx.db.commit()
+        pass_url = f"/eventi/{event.slug}/pass/{real.pass_token}"
+    statuses = gs.station_statuses(ctx.db, event, real, choices=current) if gs.stations(ctx.db, event.id) else []
     return ctx.render(
         "eventi_iscrizione.html",
         status_code=status,
@@ -613,6 +675,12 @@ def _registration_page(ctx: Ctx, event: Event, reg, errors: list[str] | None = N
         pay=svc.pay_state(reg),
         disciplines=disciplines,
         routes=routes,
+        option_groups=groups,
+        selected=selected,
+        choice_badges=gs.choice_badges(current),
+        choices_total=sum((rc.unit_price_cents or 0) * (rc.quantity or 0) for rc in current),
+        pass_url=pass_url,
+        station_statuses=statuses,
     )
 
 
@@ -654,6 +722,21 @@ async def registration_save(event_id: int, reg_id: int, ctx: Ctx = Depends(get_c
         errors.append(f"Il pettorale {bib} è già assegnato a un altro iscritto.")
     if not (values.get("first_name") or values.get("last_name")):
         errors.append("Inserisci almeno nome o cognome.")
+    selections = None
+    old_total = 0
+    if form.get("choices_form"):
+        groups = gs.option_groups(ctx.db, event.id)
+        selections, choice_errors = gs.parse_form_choices(
+            ctx.db, groups, form, exclude_registration_id=reg.id, enforce_required=False
+        )
+        errors += choice_errors
+        current = gs.registration_choices(ctx.db, [reg.id]).get(reg.id, [])
+        old_total = sum((rc.unit_price_cents or 0) * (rc.quantity or 0) for rc in current)
+        # le scelte ora disattivate che l'iscritto aveva già restano com'erano
+        taken = {s.choice.id for s in selections}
+        for rc in current:
+            if not rc.choice.active and rc.choice_id not in taken:
+                selections.append(gs.Selection(rc.group, rc.choice, rc.quantity))
     if errors:
         ctx.db.rollback()
         draft = SimpleNamespace(
@@ -665,6 +748,15 @@ async def registration_save(event_id: int, reg_id: int, ctx: Ctx = Depends(get_c
         return _registration_page(ctx, event, draft, errors, 400)
     for key, value in values.items():
         setattr(reg, key, value)
+    if selections is not None:
+        gs.save_choices(ctx.db, reg, selections)
+        new_total = gs.selections_total(selections)
+        if new_total != old_total:
+            ctx.flash(
+                f"Il totale delle scelte sarebbe {gs.euro(new_total)} (prima {gs.euro(old_total)}): "
+                "l'importo dell'iscrizione non è stato ricalcolato.",
+                "warn",
+            )
     ctx.audit("modifica", "iscrizione evento", reg.id, f"{_full_name(reg)} ({event.title})")
     ctx.flash("Iscrizione salvata.")
     return ctx.redirect(f"{PREFIX}/eventi/{event.id}/iscrizioni/{reg.id}")

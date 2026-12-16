@@ -1,0 +1,56 @@
+{% extends "_layout.html" %}
+{% set page_title = "Sito: menu e contatti" %}
+{% block content %}
+{% call ui.page_head("Pagine e testi del sito", "Quello che salvi qui va subito online") %}
+  {% if public_url %}<a class="btn" href="{{ public_url }}" target="_blank" rel="noopener">{{ ui.icon("external", "icon-sm") }}Vedi il sito</a>{% endif %}
+{% endcall %}
+{% include "_sito_tabs.html" %}
+
+<form method="post" action="{{ PREFIX }}/sito/contatti">
+  {{ csrf_input(csrf_token) }}
+
+  <section class="card">
+    <div class="card-head"><h2>Voci del menu</h2></div>
+    <div class="card-body">
+      <p class="help">Togli la spunta per nascondere una voce dal menu e dal piè di pagina (la pagina resta raggiungibile con il suo indirizzo). Le pagine che crei tu si aggiungono dalla scheda <a href="{{ PREFIX }}/sito/pagine">Pagine</a>.</p>
+      <div class="form-grid">
+        {% for key, label, href in nav_builtin %}
+        {{ ui.checkbox("nav_show_" ~ key, label ~ "  (" ~ href ~ ")", v["nav_show_" ~ key], full=False) }}
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Nome e motori di ricerca</h2></div>
+    <div class="card-body"><div class="form-grid">
+      {{ ui.input("site_name", "Nome del sito", v.site_name, placeholder=org.name, help="Compare nel titolo delle pagine. Vuoto = «" ~ org.name ~ "».", attrs='maxlength="80"') }}
+      {{ ui.textarea("seo_description", "Descrizione per Google", v.seo_description, rows=2, full=False, help="Una o due frasi: è il testo sotto il titolo nei risultati di ricerca.") }}
+    </div></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Contatti nel piè di pagina</h2></div>
+    <div class="card-body"><div class="form-grid">
+      {{ ui.input("contact_email", "Email", v.contact_email, "email", placeholder=org.email or "", help="Vuota = quella dei Dati società.") }}
+      {{ ui.input("contact_phone", "Telefono", v.contact_phone, "tel", placeholder=org.phone or "") }}
+      {{ ui.input("contact_address", "Indirizzo", v.contact_address, full=True, help="Vuoto = sede dei Dati società. Denominazione e codice fiscale arrivano sempre da lì.") }}
+      {{ ui.input("footer_note", "Nota a piè di pagina", v.footer_note, full=True, help="Es. «Affiliata ACSI n. …».", attrs='maxlength="300"') }}
+    </div></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Social</h2></div>
+    <div class="card-body"><div class="form-grid">
+      {% for key, label in socials %}
+      {{ ui.input(key, label, v[key], "url", placeholder="https://…") }}
+      {% endfor %}
+    </div></div>
+  </section>
+
+  <div class="form-actions sticky-actions">
+    <span class="spacer"></span>
+    <button class="btn btn-primary" type="submit">Salva e pubblica</button>
+  </div>
+</form>
+{% endblock %}

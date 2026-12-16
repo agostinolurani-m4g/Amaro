@@ -19,6 +19,12 @@
             </p>
           {% endif %}
         {% endif %}
+      {% elif unverified %}
+        <h1>Stiamo verificando il pagamento</h1>
+        <p>Non abbiamo ancora ricevuto la conferma dalla banca. Se hai completato il pagamento
+        riceverai a breve un'email di conferma: non serve pagare di nuovo.</p>
+        {% if site.email %}<p class="muted">Se entro un'ora non arriva nulla scrivici a
+        <a class="link" href="mailto:{{ site.email }}">{{ site.email }}</a>.</p>{% endif %}
       {% else %}
         <h1>Pagamento non riuscito</h1>
         <p>Il pagamento non è stato completato o è stato annullato.</p>

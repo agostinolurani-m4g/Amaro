@@ -1,0 +1,27 @@
+{% extends "_layout.html" %}
+{% set page_title = "Ritiro cibo · " ~ event.title %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/live.css?v=1">{% endblock %}
+{% block content %}
+<div class="lv" id="lv" data-mode="cibo" data-api="{{ api }}" data-event="{{ event.id }}">
+  <div class="lv-top">
+    <a class="lv-back" href="{{ PREFIX }}/eventi/{{ event.id }}/live">&larr; Postazioni</a>
+    <h1 class="lv-title">Ritiro cibo</h1>
+  </div>
+  <form class="lv-search" id="lv-form" autocomplete="off">
+    <input id="lv-q" type="search" inputmode="text" enterkeyhint="go" autocapitalize="characters" autocorrect="off" spellcheck="false"
+           placeholder="Codice (5 lettere) o QR" aria-label="Codice ordine o QR" autofocus>
+    <button type="button" class="lv-btn lv-btn-scan" id="lv-scan">Scansiona</button>
+  </form>
+  <div class="lv-video" id="lv-video" hidden></div>
+  <div id="lv-net" class="lv-net" hidden></div>
+  <div id="lv-result" class="lv-result" aria-live="polite"></div>
+  <div id="lv-undo" class="lv-undo" hidden></div>
+  <h2 class="lv-sub">Ultime consegne</h2>
+  <ul id="lv-history" class="lv-history"></ul>
+</div>
+<div id="lv-flash" class="lv-flash" hidden></div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/gestionale/scanner.js?v=1" defer></script>
+<script src="/static/gestionale/live.js?v=1" defer></script>
+{% endblock %}

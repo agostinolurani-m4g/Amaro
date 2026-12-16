@@ -1,4 +1,4 @@
-import type { CalendarEntry, LifeBlock, Workout } from "../types";
+import type { CalendarEntry, GymWorkout, LifeBlock, Workout } from "../types";
 
 function stamp(entry: { updatedAt?: string; createdAt?: string; date?: string }): string {
   return entry.updatedAt ?? entry.createdAt ?? (entry.date ? `${entry.date}T00:00:00.000Z` : "");
@@ -34,6 +34,16 @@ export function mergeWorkouts(a: Workout[], b: Workout[]): Workout[] {
   return [...map.values()];
 }
 
+export function mergeGymWorkouts(a: GymWorkout[], b: GymWorkout[]): GymWorkout[] {
+  const map = new Map<string, GymWorkout>();
+  for (const e of [...a, ...b]) {
+    if (!e.id) continue;
+    const prev = map.get(e.id);
+    if (!prev || stamp(e) >= stamp(prev)) map.set(e.id, e);
+  }
+  return [...map.values()];
+}
+
 export function mergeCheckins<T extends { date: string }>(a: T[], b: T[]): T[] {
   const map = new Map<string, T>();
   for (const e of [...a, ...b]) {
@@ -55,6 +65,7 @@ export interface SyncBundle {
   athleteSettings: unknown | null;
   profile: unknown | null;
   workouts: Workout[];
+  gymWorkouts?: GymWorkout[];
   serverTime?: string;
 }
 
@@ -70,6 +81,7 @@ export function mergeSyncBundles(local: SyncBundle, remote: SyncBundle): SyncBun
     athleteSettings: pickNewer(local.athleteSettings, remote.athleteSettings),
     profile: pickNewer(local.profile, remote.profile),
     workouts: mergeWorkouts(local.workouts ?? [], remote.workouts ?? []),
+    gymWorkouts: mergeGymWorkouts(local.gymWorkouts ?? [], remote.gymWorkouts ?? []),
     serverTime: remote.serverTime ?? local.serverTime,
   };
 }

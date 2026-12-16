@@ -9,7 +9,8 @@ export type Screen =
   | "leaderboard"
   | "coach"
   | "history"
-  | "lab";
+  | "lab"
+  | "gym";
 
 export interface ScanResult {
   id: string;
@@ -261,6 +262,8 @@ export interface CoachContext {
   activities: CoachActivity[];
   planned: CoachActivity[];
   workouts: CoachWorkoutSummary[];
+  /** Schede palestra salvate (nome + esercizi con carichi) */
+  gymWorkouts?: { name: string; exercises: string[] }[];
   records: PersonalRecords;
   /** Ultime sessioni con serie potenza (id → punti downsample) */
   sessionSeries?: Record<string, SessionSeriesPoint[]>;
@@ -372,7 +375,8 @@ export type CoachArtifact =
   | { type: "workout"; draft: CoachWorkoutDraft }
   | { type: "plan"; sessions: CoachPlanSession[]; weeks?: number }
   | { type: "chart"; chart: CoachChartData }
-  | { type: "sources"; results: CoachWebSource[]; query: string };
+  | { type: "sources"; results: CoachWebSource[]; query: string }
+  | { type: "gym"; draft: GymWorkoutDraft; date?: string };
 
 export type TrainingFocus =
   | "ftp"
@@ -694,3 +698,65 @@ export const STEP_KIND_DEFAULTS: Record<
   recovery: { durationSecs: 180, targetPctFtp: 50 },
   cooldown: { durationSecs: 600, targetPctFtp: 45 },
 };
+
+// ---------- Palestra ----------
+
+/** Disegnino animato dell'esercizio (vedi components/ExerciseFigure). */
+export type GymFigure =
+  | "squat"
+  | "deadlift"
+  | "lunge"
+  | "stepup"
+  | "bridge"
+  | "calf"
+  | "legpress"
+  | "plank"
+  | "sideplank"
+  | "pushup"
+  | "row"
+  | "press"
+  | "pullup"
+  | "crunch"
+  | "superman"
+  | "stretch";
+
+export interface GymExercise {
+  id: string;
+  name: string;
+  /** Come si esegue */
+  description?: string;
+  figure?: GymFigure;
+  videoUrl?: string;
+  sets: number;
+  /** Ripetizioni per serie (in alternativa a durationSecs) */
+  reps?: number;
+  /** Serie a tempo, in secondi (plank, isometrie, stretching) */
+  durationSecs?: number;
+  /** Ripetizioni o tempo per ogni lato */
+  perSide?: boolean;
+  loadKg?: number;
+  /** Carico a parole: "corpo libero", "elastico medio", "70% 1RM" */
+  loadNote?: string;
+  /** Recupero tra le serie, in secondi */
+  restSecs: number;
+}
+
+export interface GymWorkout {
+  id: string;
+  name: string;
+  description?: string;
+  exercises: GymExercise[];
+  presetId?: string;
+  source?: "preset" | "manual" | "coach";
+  /** Cancellazione morbida: il sync unisce per id e non propaga le eliminazioni */
+  deleted?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Scheda proposta dal coach, prima del salvataggio. */
+export interface GymWorkoutDraft {
+  name: string;
+  description?: string;
+  exercises: Omit<GymExercise, "id">[];
+}

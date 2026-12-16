@@ -7,12 +7,13 @@ import re
 import shutil
 import hashlib
 import secrets
+import time
 import smtplib
 import tempfile
 from datetime import date, datetime, timedelta
 from email.message import EmailMessage
 from pathlib import Path
-from typing import Sequence
+from typing import Mapping, Sequence
 from urllib.parse import parse_qs, urljoin, urlparse
 from uuid import uuid4
 
@@ -39,13 +40,14 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup, escape
 import requests
-from sqlalchemy import inspect, or_, text
+from sqlalchemy import func, inspect, or_, text
 from sqlalchemy.orm import Session
 from fastapi.exception_handlers import (
     http_exception_handler,
     request_validation_exception_handler,
 )
 from fastapi.exceptions import RequestValidationError
+from starlette.datastructures import FormData
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -93,6 +95,10 @@ from .wattlab_strava import router as wattlab_strava_router
 from .wattlab_sync import router as wattlab_sync_router
 from .wattlab_download import resolve_wattlab_installer, wattlab_installer_info
 from . import content
+from . import site_content
+from .gestionale import security as gestionale_security
+from . import giornata_public
+from .gestionale import giornata_service as giornata_svc
 
 MEMBERSHIP_TYPES = [
     "Socio ordinario",
@@ -100,16 +106,15 @@ MEMBERSHIP_TYPES = [
     "Sostenitore",
 ]
 
-SPORT_TYPE_FEES = {
-    "Solo ciclismo": 50,
-    "Ciclismo + Atletica": 60,
-    "Solo atletica": 15,
-}
-
+# Discipline fisse; le quote si cambiano dal gestionale (Sito -> Tesseramento).
+SPORT_TYPE_FEES = site_content.SPORT_TYPE_FEES_DEFAULT
 SPORT_TYPES = list(SPORT_TYPE_FEES.keys())
-MEMBERSHIP_FEE_MIN = min(SPORT_TYPE_FEES.values())
-MEMBERSHIP_FEE_MAX = max(SPORT_TYPE_FEES.values())
-MEMBERSHIP_FEE_RANGE_LABEL = f"{MEMBERSHIP_FEE_MIN}-{MEMBERSHIP_FEE_MAX}"
+
+
+def membership_fee_range_label() -> str:
+    fees = site_content.membership_fees().values()
+    low, high = min(fees), max(fees)
+    return str(low) if low == high else f"{low}-{high}"
 
 WEEKDAY_LABELS = [
     "Lun",
@@ -389,7 +394,17 @@ if not static_dir.is_absolute():
 
 templates_dir = BASE_DIR / "templates"
 
-app = FastAPI(title=settings.app_name)
+_DEFAULT_SESSION_SECRET = "change-me-session"
+if settings.production and settings.session_secret == _DEFAULT_SESSION_SECRET:
+    raise RuntimeError("PRODUCTION=1 richiede SESSION_SECRET: quello predefinito è pubblico.")
+
+app = FastAPI(
+    title=settings.app_name,
+    # la mappa di tutti gli endpoint non va esposta in produzione
+    docs_url=None if settings.production else "/docs",
+    redoc_url=None if settings.production else "/redoc",
+    openapi_url=None if settings.production else "/openapi.json",
+)
 app.mount("/static", StaticFiles(directory=static_dir), name="static")
 lupo_dir = static_dir / "lupo"
 if (lupo_dir / "index.html").is_file():
@@ -397,8 +412,17 @@ if (lupo_dir / "index.html").is_file():
 templates = Jinja2Templates(directory=templates_dir)
 templates.env.globals["current_year"] = datetime.utcnow().year
 content.init_templates(templates)
+site_content.install(templates)
 logger = logging.getLogger(__name__)
-app.add_middleware(SessionMiddleware, secret_key=settings.session_secret, session_cookie="amaro_session")
+if settings.session_secret == _DEFAULT_SESSION_SECRET:
+    logger.warning("SESSION_SECRET non impostato: sessioni firmate con il valore predefinito (solo sviluppo).")
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=settings.session_secret,
+    session_cookie="amaro_session",
+    same_site="lax",
+    https_only=settings.production,
+)
 app.include_router(wattlab_router)
 app.include_router(wattlab_strava_router)
 app.include_router(wattlab_coach_router)
@@ -408,6 +432,8 @@ app.include_router(m4g_access_router)
 app.include_router(m4g_admin_router)
 app.include_router(m4g_router)
 app.include_router(content.router)
+app.include_router(site_content.router)
+app.include_router(giornata_public.router)
 setup_admin(app)
 setup_gestionale(app)
 
@@ -512,6 +538,17 @@ async def site_validation_exception_handler(request: Request, exc: RequestValida
 
 
 @app.middleware("http")
+async def security_headers_middleware(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    if settings.production:
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+    return response
+
+
+@app.middleware("http")
 async def wattlab_cors_middleware(request: Request, call_next):
     if request.url.path.startswith("/api/wattlab"):
         if request.method == "OPTIONS":
@@ -587,7 +624,7 @@ def format_price(cents: int) -> str:
 def membership_fee_for_sport(sport_type: str | None) -> int:
     if not sport_type:
         return settings.membership_fee_eur
-    return SPORT_TYPE_FEES.get(sport_type, settings.membership_fee_eur)
+    return site_content.membership_fees().get(sport_type, settings.membership_fee_eur)
 
 
 def build_payment_reference(prefix: str) -> str:
@@ -798,6 +835,11 @@ def _send_event_payment_emails(
                 f"  Maglia evento: {registration.jersey_gender}, taglia {registration.jersey_size}"
             )
         lines.append("")
+        pass_lines = giornata_public.pass_link_lines(event, registration)
+        if pass_lines:
+            lines.append("")
+            lines.extend(pass_lines)
+        lines.append("")
         lines.append("Nelle prossime settimane ti invieremo tutti i dettagli organizzativi, le tracce GPS e le informazioni logistiche.")
         lines.append("")
         lines.append("Per qualsiasi informazione rispondi pure a questa email.")
@@ -947,6 +989,15 @@ def _send_event_payment_emails(
                 pass
 
 def _require_nexi_client() -> NexiXpayClient:
+    from .database import DEFAULT_ORG_ID
+    from .gestionale.tenancy import current_org_id
+
+    if current_org_id() not in (None, DEFAULT_ORG_ID):
+        # il conto Nexi è uno solo: gli incassi di un'altra società non devono finirci
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Pagamenti online non ancora attivi per questa associazione.",
+        )
     if not nexi_client:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -1369,7 +1420,7 @@ def ensure_membership_payment_schema() -> None:
 
 
 def _hash_password(raw: str) -> str:
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    return gestionale_security.hash_password(raw)
 
 
 def _hash_reset_token(raw: str) -> str:
@@ -1382,7 +1433,11 @@ def _generate_member_password() -> tuple[str, str]:
 
 
 def _verify_password(raw: str, hashed: str | None) -> bool:
-    return bool(hashed) and _hash_password(raw) == hashed
+    return gestionale_security.verify_member_password(raw, hashed)[0]
+
+
+def _client_ip(request: Request) -> str:
+    return request.client.host if request.client else "?"
 
 
 def _month_label(month: int) -> str:
@@ -1585,9 +1640,11 @@ def _build_payment_result_context(
                 registration = session.get(EventRegistration, registration_id)
                 if registration and registration.event:
                     if success:
+                        already_paid = registration.payment_status == "paid"
                         registration.payment_status = "paid"
                         try:
-                            _send_event_payment_emails(registration, registration.event)
+                            if not already_paid:
+                                _send_event_payment_emails(registration, registration.event)
                         except Exception:
                             logger.exception("Failed to send event payment emails")
                     elif registration.payment_status != "paid":
@@ -1597,6 +1654,8 @@ def _build_payment_result_context(
                         registration.payment_reference = reference
                     session.commit()
                     return_url = f"/eventi/{registration.event.slug}?registered=1"
+                    if registration.pass_token:
+                        return_url += f"&pass={registration.pass_token}"
                     return {
                         "return_url": return_url,
                         "retry_url": None if success else f"/eventi/{registration.event.slug}",
@@ -1666,16 +1725,40 @@ def _membership_notify_url() -> str:
     return urljoin(settings.nexipay_success_url, "/nexi/notifica")
 
 
+def _nexi_return_verified(params: Mapping[str, object] | None, ref: str | None) -> bool:
+    """Il ritorno del browser vale come "pagato" solo se firmato da Nexi (MAC), con
+    esito OK e per la stessa transazione dell'URL. Senza questo controllo chiunque
+    potrebbe aprire /nexi/success?ref=... e risultare pagante.
+
+    NEXI_VERIFY_RETURN=0 riporta al vecchio comportamento (solo per emergenza).
+    """
+    if not settings.nexi_verify_return:
+        return True
+    if not nexi_client or not params or not ref:
+        return False
+    if str(params.get("codTrans") or "") != ref or str(params.get("esito") or "") != "OK":
+        return False
+    return nexi_client.verify_result(params)
+
+
 def _payment_reference_from_request(request: Request) -> str | None:
     ref = request.query_params.get("ref")
     return ref if isinstance(ref, str) and ref else None
 
 
 def _apply_reference_payment(
-    ref: str | None, session: Session, success: bool, request: Request | None
+    ref: str | None,
+    session: Session,
+    success: bool,
+    request: Request | None,
+    params: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
     if not ref:
         return {}
+
+    if ref.startswith("EVO"):
+        # ordini cibo della giornata evento: pagato solo con MAC/esito/importo verificati
+        return giornata_public.apply_evo_return(ref, session, success, params, request)
 
     bar_context = apply_m4g_payment_by_reference(ref, session, success, request)
     if bar_context:
@@ -1729,16 +1812,19 @@ def _apply_reference_payment(
             return {}
 
         if success:
+            already_paid = registration.payment_status == "paid"
             registration.payment_status = "paid"
             try:
-                _send_event_payment_emails(registration, registration.event)
+                if not already_paid:
+                    _send_event_payment_emails(registration, registration.event)
             except Exception:
                 logger.exception("Failed to send event payment emails (by ref)")
         elif registration.payment_status != "paid":
             registration.payment_status = "failed"
         session.commit()
         return {
-            "return_url": f"/eventi/{registration.event.slug}?registered=1",
+            "return_url": f"/eventi/{registration.event.slug}?registered=1"
+            + (f"&pass={registration.pass_token}" if registration.pass_token else ""),
             "retry_url": f"/eventi/{registration.event.slug}",
             "label": f"Iscrizione evento {registration.event.title}",
         }
@@ -1778,7 +1864,8 @@ def _apply_reference_payment(
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request, session: Session = Depends(get_session)) -> HTMLResponse:
     merch_preview: list[MerchItem] = []
-    if SHOW_MERCH_PREVIEW:
+    show_merch = SHOW_MERCH_PREVIEW or site_content.get_site().flag("home_show_merch")
+    if show_merch:
         merch_preview = session.query(MerchItem).order_by(MerchItem.id).limit(3).all()
     calendar_view = _build_month_view(session)
     featured_events = _build_featured_events(session)
@@ -1796,7 +1883,7 @@ def home(request: Request, session: Session = Depends(get_session)) -> HTMLRespo
             "calendar_view": calendar_view,
             "weekday_labels": WEEKDAY_LABELS,
             "merch_preview": merch_preview,
-            "show_merch_preview": SHOW_MERCH_PREVIEW,
+            "show_merch_preview": show_merch and bool(merch_preview),
             "membership_fee": settings.membership_fee_eur,
             "settings": settings,
             "price_fn": format_price,
@@ -1962,6 +2049,14 @@ def read_event(
             "Richiesta in lista d'attesa registrata. Ti contatteremo se si libera un posto."
         )
     ctx = _event_registration_template_extras(request, event, session)
+    ctx.update(giornata_public.option_context(session, event))
+    pass_url = None
+    if request.query_params.get("registered") == "1":
+        pass_reg = giornata_public._find_registration_by_pass(
+            session, event, request.query_params.get("pass")
+        )
+        if pass_reg:
+            pass_url = giornata_public.pass_path(event, pass_reg)
     return templates.TemplateResponse(
         "event_detail.html",
         {
@@ -1969,6 +2064,7 @@ def read_event(
             "event": event,
             "event_gallery": event_gallery,
             "documents_links": documents_links,
+            "pass_url": pass_url,
             "registration_notice": registration_notice,
             "waitlist_notice": waitlist_notice,
             "registration_errors": [],
@@ -2027,6 +2123,7 @@ def register_event(
     acsi_fci_document: UploadFile | None = File(None),
     medical_certificate: UploadFile | None = File(None),
     waiver_document: UploadFile | None = File(None),
+    raw_form: FormData = Depends(giornata_public.raw_form),
     session: Session = Depends(get_session),
 ) -> HTMLResponse:
     event = session.query(Event).filter_by(slug=slug).first()
@@ -2177,6 +2274,10 @@ def register_event(
     needs_agonistic = _event_route_requires_agonistic_medical(
         event, normalized["discipline"], normalized["route_length"]
     )
+    selections, option_errors = giornata_public.parse_registration_options(
+        session, event, raw_form
+    )
+    errors.extend(option_errors)
     if not medical_upload:
         if med_policy == "required":
             errors.append("Certificato medico obbligatorio.")
@@ -2184,12 +2285,17 @@ def register_event(
             errors.append(
                 "Per il percorso scelto è obbligatorio il certificato medico agonistico."
             )
+        elif giornata_svc.selections_require_medical(selections):
+            errors.append(
+                "Per le opzioni scelte è obbligatorio il certificato medico agonistico."
+            )
     if event.require_waiver_upload and not waiver_upload:
         errors.append("Caricamento della liberatoria firmata obbligatorio.")
 
     if errors:
         event_gallery = _parse_gallery_urls(event.gallery_urls)
         ctx = _event_registration_template_extras(request, event, session)
+        ctx.update(giornata_public.option_context(session, event, raw_form))
         return templates.TemplateResponse(
             "event_detail.html",
             {
@@ -2234,6 +2340,7 @@ def register_event(
         jersey_size=normalized["jersey_size"] or None,
         jersey_gender=normalized["jersey_gender"] or None,
     )
+    giornata_svc.ensure_pass_token(registration)
     session.add(registration)
     session.flush()
 
@@ -2244,7 +2351,11 @@ def register_event(
     jersey_price = 0
     if event.enable_jersey and registration.jersey_size and registration.jersey_gender:
         jersey_price = event.jersey_price_cents or 0
-    total_cents = base_price + lunch_price + jersey_price
+    total_cents = (
+        base_price + lunch_price + jersey_price + giornata_svc.selections_total(selections)
+    )
+    if selections:
+        giornata_svc.save_choices(session, registration, selections)
 
     registration.total_amount_cents = total_cents or None
 
@@ -2274,9 +2385,11 @@ def register_event(
 
     session.commit()
 
+    pass_query = f"registered=1&pass={registration.pass_token}"
     if total_cents <= 0:
+        giornata_public.registration_confirmation_email(request, event, registration)
         return RedirectResponse(
-            url=f"/eventi/{slug}?registered=1",
+            url=f"/eventi/{slug}?{pass_query}",
             status_code=status.HTTP_303_SEE_OTHER,
         )
 
@@ -2291,7 +2404,7 @@ def register_event(
             "kind": "event",
             "registration_id": registration.id,
             "reference": payment_reference,
-            "return_url": f"/eventi/{slug}?registered=1",
+            "return_url": f"/eventi/{slug}?{pass_query}",
             "retry_url": f"/eventi/{slug}",
             "label": f"Iscrizione evento {event.title}",
         },
@@ -2304,6 +2417,7 @@ def register_event(
         description=f"Iscrizione evento {event.title}",
         email=normalized["email"] or None,
         success_url=success_url,
+        notify_url=_membership_notify_url(),
         failure_url=failure_url,
     )
 
@@ -2481,6 +2595,7 @@ def merch_checkout(
         description=f"{item.name} × {quantity}",
         email=None,
         success_url=success_url,
+        notify_url=_membership_notify_url(),
         failure_url=failure_url,
     )
 
@@ -2511,14 +2626,8 @@ def calendar_view(request: Request, session: Session = Depends(get_session)) -> 
 
 
 @app.get("/associazione", response_class=HTMLResponse)
-def association(request: Request) -> HTMLResponse:
-    return templates.TemplateResponse(
-        "associazione.html",
-        {
-            "request": request,
-            "settings": settings,
-        },
-    )
+def association(request: Request, session: Session = Depends(get_session)) -> HTMLResponse:
+    return site_content.render_system_page(request, session, "associazione")
 
 
 @app.get("/tesseramento", response_class=HTMLResponse)
@@ -2527,9 +2636,9 @@ def membership_start(request: Request) -> HTMLResponse:
         "membership_start.html",
         {
             "request": request,
-            "membership_fee_range": MEMBERSHIP_FEE_RANGE_LABEL,
+            "membership_fee_range": membership_fee_range_label(),
             "sport_types": SPORT_TYPES,
-            "sport_type_fees": SPORT_TYPE_FEES,
+            "sport_type_fees": site_content.membership_fees(),
             "settings": settings,
         },
     )
@@ -2548,6 +2657,11 @@ def membership_payment_start(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Email obbligatoria.",
+        )
+    if not site_content.membership_open():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Il tesseramento online al momento è chiuso.",
         )
     if sport_type not in SPORT_TYPE_FEES:
         raise HTTPException(
@@ -2720,9 +2834,9 @@ def membership_form(request: Request, ref: str, session: Session = Depends(get_s
         {
             "request": request,
             "payment_reference": payment.reference,
-            "membership_fee_range": MEMBERSHIP_FEE_RANGE_LABEL,
+            "membership_fee_range": membership_fee_range_label(),
             "sport_types": SPORT_TYPES,
-            "sport_type_fees": SPORT_TYPE_FEES,
+            "sport_type_fees": site_content.membership_fees(),
             "selected_sport_type": payment.sport_type,
             "lock_sport_type": True,
             "prefill_email": payment.email,
@@ -2757,8 +2871,14 @@ def membership_submit(
     health_documents: list[UploadFile] = File(...),
     medical_documents: list[UploadFile] = File(...),
     request_manual_review: str | None = Form(None),
+    privacy_consent: str | None = Form(None),
     session: Session = Depends(get_session),
 ) -> Response:
+    if not privacy_consent:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Per tesserarti devi confermare di aver letto l'informativa privacy.",
+        )
     payment = (
         session.query(MembershipPayment)
         .filter_by(reference=payment_reference)
@@ -2784,6 +2904,7 @@ def membership_submit(
 
     password_plain, password_hash = _generate_member_password()
     member = Member(
+        privacy_consent_at=datetime.utcnow(),
         name=f"{first_name.strip()} {last_name.strip()}",
         first_name=first_name.strip(),
         last_name=last_name.strip(),
@@ -2884,11 +3005,9 @@ def membership_payment(
     member_id: int, request: Request, session: Session = Depends(get_session)
 ) -> HTMLResponse:
     member = session.get(Member, member_id)
-    if not member:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Richiesta di tesseramento non trovata",
-        )
+    if not member or request.session.get("member_id") != member.id:
+        # niente dati di altri soci a chi prova gli ID in sequenza: serve il login
+        return RedirectResponse(url="/area-tesserati", status_code=status.HTTP_303_SEE_OTHER)
     payment_reference = build_payment_reference("MEM")
     member.payment_reference = payment_reference
     session.commit()
@@ -2912,6 +3031,7 @@ def membership_payment(
         description=f"Tesseramento {(member.name or '').strip() or f'{member.first_name} {member.last_name}'}",
         email=member.email,
         success_url=success_url,
+        notify_url=_membership_notify_url(),
         failure_url=failure_url,
     )
     is_owner = request.session.get("member_id") == member.id
@@ -2932,15 +3052,34 @@ def membership_payment(
 
 @app.api_route("/nexi/success", methods=["GET", "POST"], response_class=HTMLResponse)
 def nexi_success(
-    request: Request, session: Session = Depends(get_session)
+    request: Request,
+    session: Session = Depends(get_session),
+    nexi_params: dict[str, str] = Depends(giornata_public.nexi_return_params),
 ) -> HTMLResponse:
+    ref = _payment_reference_from_request(request)
+    if not (ref or "").startswith("EVO") and not _nexi_return_verified(nexi_params, ref):
+        # Niente firma valida: non si tocca nessuno stato. Se il pagamento c'è stato
+        # davvero lo conferma la notifica server-to-server (/nexi/notifica).
+        logger.warning("Ritorno Nexi non verificato per %s: stato lasciato in attesa", ref)
+        return templates.TemplateResponse(
+            "payment_result.html",
+            {
+                "request": request,
+                "settings": settings,
+                "success": False,
+                "unverified": True,
+                "return_url": "/",
+                "label": None,
+            },
+        )
     pending = _pop_pending_payment(request)
     context = _build_payment_result_context(pending, session, success=True)
     ref_context = _apply_reference_payment(
-        _payment_reference_from_request(request),
+        ref,
         session,
         success=True,
         request=request,
+        params=nexi_params,
     )
     for key, value in ref_context.items():
         if value is not None:
@@ -2961,7 +3100,9 @@ def nexi_success(
 
 @app.api_route("/nexi/failure", methods=["GET", "POST"], response_class=HTMLResponse)
 def nexi_failure(
-    request: Request, session: Session = Depends(get_session)
+    request: Request,
+    session: Session = Depends(get_session),
+    nexi_params: dict[str, str] = Depends(giornata_public.nexi_return_params),
 ) -> HTMLResponse:
     pending = _pop_pending_payment(request)
     context = _build_payment_result_context(pending, session, success=False)
@@ -2970,6 +3111,7 @@ def nexi_failure(
         session,
         success=False,
         request=request,
+        params=nexi_params,
     )
     for key, value in ref_context.items():
         if value is not None:
@@ -3011,9 +3153,26 @@ async def nexi_notification(
         if not nexi_client.verify_result(params):
             logger.warning("Notifica Nexi %s scartata: MAC non valido", cod_trans)
             return ok
+        if cod_trans.startswith("EVO"):
+            outcome = giornata_public.apply_evo_notification(session, params, request)
+            logger.info("Notifica Nexi %s (ordine cibo): %s", cod_trans, outcome)
+            return ok
         payment = session.query(MembershipPayment).filter_by(reference=cod_trans).first()
         if not payment:
-            logger.info("Notifica Nexi %s: nessun tesseramento collegato", cod_trans)
+            linked = (
+                session.query(Member).filter_by(payment_reference=cod_trans).first()
+                or session.query(EventRegistration)
+                .filter(EventRegistration.payment_reference == cod_trans)
+                .first()
+            )
+            if cod_trans and linked is not None:
+                # MAC valido: l'importo è quello firmato da noi all'avvio per questo codTrans
+                _apply_reference_payment(
+                    cod_trans, session, params.get("esito") == "OK", request, params
+                )
+                logger.info("Notifica Nexi %s: esito %s applicato", cod_trans, params.get("esito"))
+            else:
+                logger.info("Notifica Nexi %s: nessun pagamento collegato", cod_trans)
             return ok
         if params.get("importo") != str(payment.amount_cents) or params.get("divisa", "EUR") != "EUR":
             logger.warning(
@@ -3176,7 +3335,7 @@ def member_area(request: Request, session: Session = Depends(get_session)) -> HT
             "documents": documents,
             "settings": settings,
             "membership_fee": membership_fee,
-            "membership_fee_range": MEMBERSHIP_FEE_RANGE_LABEL,
+            "membership_fee_range": membership_fee_range_label(),
             "password_hint": password_hint,
             "upload_notice": upload_notice,
             "profile_notice": profile_notice,
@@ -3320,10 +3479,20 @@ def member_update_profile(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Pagamento obbligatorio.",
         )
+    new_email = email.strip()
+    if new_email.lower() != (member.email or "").lower() and (
+        session.query(Member)
+        .filter(func.lower(Member.email) == new_email.lower(), Member.id != member.id)
+        .first()
+    ):
+        request.session["member_profile_notice"] = (
+            "Questa email è già usata da un altro socio: i dati non sono stati modificati."
+        )
+        return RedirectResponse(url="/area-tesserati", status_code=status.HTTP_303_SEE_OTHER)
     member.first_name = first_name.strip()
     member.last_name = last_name.strip()
     member.name = f"{member.first_name} {member.last_name}".strip()
-    member.email = email.strip()
+    member.email = new_email
     member.phone = _normalize(phone)
     member.birth_date = birth_date
     member.birth_place = _normalize(birth_place)
@@ -3345,22 +3514,37 @@ def member_login(
     password: str = Form(...),
     session: Session = Depends(get_session),
 ) -> Response:
-    member = (
-        session.query(Member)
-        .filter(Member.email == email.strip())
-        .order_by(Member.id.desc())
-        .first()
-    )
-    if not member or not _verify_password(password.strip(), member.password_hash):
+    ip, limit_key = _client_ip(request), f"socio:{email.strip().lower()}"
+    blocked = gestionale_security.login_blocked(ip, limit_key)
+    member = None
+    password_ok = needs_rehash = False
+    if not blocked:
+        member = (
+            session.query(Member)
+            .filter(Member.email == email.strip())
+            .order_by(Member.id.desc())
+            .first()
+        )
+        if member:
+            password_ok, needs_rehash = gestionale_security.verify_member_password(
+                password.strip(), member.password_hash
+            )
+    if not member or not password_ok:
+        if not blocked:
+            gestionale_security.record_failure(ip, limit_key)
         return templates.TemplateResponse(
             "member_area.html",
             {
                 "request": request,
                 "member": None,
-                "login_error": "Credenziali non valide o password errata.",
+                "login_error": (
+                    "Troppi tentativi: riprova tra 15 minuti."
+                    if blocked
+                    else "Credenziali non valide o password errata."
+                ),
                 "settings": settings,
                 "membership_fee": settings.membership_fee_eur,
-                "membership_fee_range": MEMBERSHIP_FEE_RANGE_LABEL,
+                "membership_fee_range": membership_fee_range_label(),
                 "password_reset_enabled": bool(
                     settings.smtp_host and settings.smtp_from
                 ),
@@ -3368,6 +3552,10 @@ def member_login(
             status_code=status.HTTP_401_UNAUTHORIZED,
         )
 
+    gestionale_security.clear_failures(ip, limit_key)
+    if needs_rehash:
+        member.password_hash = _hash_password(password.strip())
+        session.commit()
     request.session["member_id"] = member.id
     return RedirectResponse(url="/area-tesserati", status_code=status.HTTP_303_SEE_OTHER)
 
@@ -3396,7 +3584,12 @@ def password_reset_request(
         .order_by(Member.id.desc())
         .first()
     )
-    if member and member.payment_status == "paid":
+    ip, limit_key = _client_ip(request), f"reset:{email.strip().lower()}"
+    too_many = len(
+        [t for t in gestionale_security._FAILED.get(f"{ip}|{limit_key}", []) if time.time() - t < 900]
+    ) >= 3
+    gestionale_security.record_failure(ip, limit_key)
+    if member and member.payment_status == "paid" and not too_many:
         token = secrets.token_urlsafe(24)
         member.password_reset_token_hash = _hash_reset_token(token)
         member.password_reset_expires_at = datetime.utcnow() + timedelta(hours=2)

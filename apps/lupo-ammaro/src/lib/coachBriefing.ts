@@ -155,9 +155,10 @@ export async function applyPlanPatch(updates: CoachPlanSession[], drafts: CoachW
   for (const s of updates) {
     if (s.date < today) continue;
     const clear = new Set([s.date, s.fromDate].filter(Boolean) as string[]);
-    const previous = calendar.find((e) => e.entryType === "planned" && e.date === (s.fromDate ?? s.date));
+    // Le sedute di palestra convivono con la bici nello stesso giorno: il piano bici non le tocca.
+    const previous = calendar.find((e) => e.entryType === "planned" && e.sport !== "strength" && e.date === (s.fromDate ?? s.date));
     for (const entry of calendar) {
-      if (entry.entryType === "planned" && clear.has(entry.date)) {
+      if (entry.entryType === "planned" && entry.sport !== "strength" && clear.has(entry.date)) {
         await deleteCalendarEntry(entry.id).catch(() => undefined);
       }
     }

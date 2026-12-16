@@ -19,6 +19,7 @@ import {
 } from "./useStorage";
 import { listCheckins, loadPlanSettings } from "../lib/athleteStore";
 import { listLifeBlocks } from "../lib/lifeBlockStore";
+import { exerciseDose, listGymWorkouts } from "../lib/gymStore";
 import { emptyPersonalRecords } from "../lib/sessionStats";
 import type {
   CoachActivity,
@@ -92,7 +93,7 @@ function toActivity(entry: CalendarEntry): CoachActivity {
 }
 
 export async function buildCoachContext(goal?: string): Promise<CoachContext> {
-  const [profile, calendar, workouts, records, settings, checkins, lifeBlocks] = await Promise.all([
+  const [profile, calendar, workouts, records, settings, checkins, lifeBlocks, gym] = await Promise.all([
     getProfile(),
     listCalendar().catch(() => []),
     listWorkouts().catch(() => []),
@@ -100,6 +101,7 @@ export async function buildCoachContext(goal?: string): Promise<CoachContext> {
     loadPlanSettings(),
     listCheckins(),
     listLifeBlocks(),
+    listGymWorkouts().catch(() => []),
   ]);
 
   const activities = calendar
@@ -129,6 +131,10 @@ export async function buildCoachContext(goal?: string): Promise<CoachContext> {
       name: w.name,
       durationSecs: workoutTotalDuration(w),
       category: w.category,
+    })),
+    gymWorkouts: gym.slice(0, 12).map((g) => ({
+      name: g.name,
+      exercises: g.exercises.map((x) => `${x.name} ${exerciseDose(x)}`),
     })),
     records,
     sessionSeries:

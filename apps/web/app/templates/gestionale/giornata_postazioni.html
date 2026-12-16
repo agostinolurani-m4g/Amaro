@@ -1,0 +1,61 @@
+{% extends "_layout.html" %}
+{% set page_title = "Postazioni · " ~ event.title %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/eventi.css?v=1">{% endblock %}
+{% block content %}
+{% call ui.page_head(event.title, "Postazioni del giorno evento", [("Eventi", PREFIX ~ "/eventi")]) %}
+  <a class="btn" href="{{ PREFIX }}/eventi/{{ event.id }}/live">Apri postazioni</a>
+{% endcall %}
+{% set section = "giornata" %}
+{% include "eventi_nav.html" %}
+{% set sub = "postazioni" %}
+{% include "_giornata_tabs.html" %}
+{% set act = PREFIX ~ "/eventi/" ~ event.id ~ "/giornata/postazioni" %}
+
+{% macro station_form(st, cond) %}
+<form method="post" action="{{ act }}">
+  {{ csrf_input(csrf_token) }}
+  <input type="hidden" name="action" value="salva">{% if st %}<input type="hidden" name="station_id" value="{{ st.id }}">{% endif %}
+  <fieldset {% if not can_config %}disabled{% endif %} style="border:0;padding:0;margin:0;min-width:0">
+  <div class="form-grid">
+    {{ ui.input("label", "Nome", st.label if st else "", required=True) }}
+    {{ ui.select("kind", "Tipo", kinds, st.kind if st else "consegna") }}
+    {{ ui.select("timing_role", "Ruolo cronometrico (solo tipo passaggio)", roles, st.timing_role if st else "") }}
+    {{ ui.input("instructions", "Promemoria per il volontario", st.instructions if st else "", full=True) }}
+    {{ ui.checkbox("require_paid", "Solo iscritti in regola col pagamento", st.require_paid if st else True, full=False) }}
+    {{ ui.checkbox("active", "Attiva", st.active if st else True, full=False) }}
+  </div>
+  <div class="field"><label>Vale solo per chi ha scelto (nessuna spunta = tutti)</label>
+    {% for g in groups %}
+      <div class="small muted">{{ g.label }}</div>
+      {% for c in g.choices %}
+      <label class="check-row"><input type="checkbox" name="cond" value="{{ c.id }}"{% if c.id in cond %} checked{% endif %}> <span>{{ c.label }}</span></label>
+      {% endfor %}
+    {% else %}<span class="muted">Nessuna opzione definita.</span>{% endfor %}
+  </div>
+  {% if can_config %}<button class="btn btn-sm btn-primary" type="submit">{{ "Salva" if st else "Aggiungi postazione" }}</button>{% endif %}
+  </fieldset>
+</form>
+{% endmacro %}
+
+{% for st in stations %}
+{% set c = counters.get(st.id) %}
+<section class="card mb"><div class="card-body">
+  <h3>{{ st.label }}{% if not st.active %} {{ ui.badge("disattiva") }}{% endif %}</h3>
+  <p class="small muted">{% if c %}Devono riceverla {{ c.people }} persone ({{ c.due }} unità): {{ c.done }} già fatte.{% else %}Postazione disattiva.{% endif %}</p>
+  {{ station_form(st, st.condition_ids()) }}
+  {% if can_config %}
+  <div class="actions" style="margin-top:.5rem">
+    {{ ui.post_button(act, "Su", csrf_token, None, "btn btn-sm", fields={"action": "su", "station_id": st.id}) }}
+    {{ ui.post_button(act, "Giù", csrf_token, None, "btn btn-sm", fields={"action": "giu", "station_id": st.id}) }}
+    {{ ui.post_button(act, "Elimina", csrf_token, "Eliminare la postazione «" ~ st.label ~ "»?", "btn btn-sm btn-danger", fields={"action": "elimina", "station_id": st.id}) }}
+  </div>
+  {% endif %}
+</div></section>
+{% else %}
+{{ ui.empty("Nessuna postazione", "Aggiungine una qui sotto, oppure parti dal modello nella panoramica.", "flag") }}
+{% endfor %}
+
+{% if can_config %}
+<section class="card"><div class="card-body"><h3>Nuova postazione</h3>{{ station_form(None, []) }}</div></section>
+{% endif %}
+{% endblock %}

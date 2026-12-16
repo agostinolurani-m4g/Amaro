@@ -26,7 +26,7 @@ import {
   saveCheckin,
 } from "../lib/athleteStore";
 import { SESSION_TYPE_META } from "../lib/sessionTypes";
-import { CoachArtifactCanvas } from "../components/CoachArtifactCanvas";
+import { CoachArtifactCanvas, GymArtifact } from "../components/CoachArtifactCanvas";
 import { AthleteSettingsForm } from "../components/AthleteSettingsForm";
 import { DailyCheckinCard } from "../components/DailyCheckinCard";
 import { ZoneBars } from "../components/ZoneBars";
@@ -438,6 +438,7 @@ export function CoachPage({ onStartWorkout, onOpenProfile, compact }: CoachPageP
               </div>
             ))}
             {chatBusy && <div className="chat-msg chat-msg--assistant muted-copy">Il coach sta analizzando…</div>}
+            {artifacts.map((a, i) => (a.type === "gym" ? <GymArtifact key={`gym-${i}`} artifact={a} /> : null))}
             <div ref={chatEnd} />
           </div>
           <form

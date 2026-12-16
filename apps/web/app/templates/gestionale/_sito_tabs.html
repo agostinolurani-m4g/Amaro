@@ -1,0 +1,9 @@
+<div class="tabs">
+  <a href="{{ PREFIX }}/sito" class="{% if sub == 'home' %}active{% endif %}">Home</a>
+  <a href="{{ PREFIX }}/sito/pagine" class="{% if sub == 'pagine' %}active{% endif %}">Pagine</a>
+  <a href="{{ PREFIX }}/sito/contatti" class="{% if sub == 'contatti' %}active{% endif %}">Menu, contatti e social</a>
+  <a href="{{ PREFIX }}/sito/tesseramento" class="{% if sub == 'tesseramento' %}active{% endif %}">Tesseramento</a>
+</div>
+{% if errors %}
+<div class="alert alert-bad" role="alert">{{ ui.icon("alert") }}<div>{% for e in errors %}{{ e }}{% if not loop.last %}<br>{% endif %}{% endfor %}</div></div>
+{% endif %}

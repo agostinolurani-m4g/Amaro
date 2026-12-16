@@ -80,7 +80,9 @@ società e decide quali funzioni hanno attive.
 
 ## Sicurezza
 
-- Password con PBKDF2-SHA256; blocco dopo 8 tentativi sbagliati in 15 minuti (per IP e login).
+- Ritorno dal pagamento Nexi accettato solo con firma (MAC) valida; cookie di sessione solo
+  HTTPS e HSTS con `PRODUCTION=1`; limite tentativi anche su login soci, reset password e `/admin`.
+- Password con PBKDF2-SHA256 (anche quelle dei soci, convertite al primo login); blocco dopo 8 tentativi sbagliati in 15 minuti (per IP e login).
 - Token CSRF su ogni modulo (`await ctx.form()` lo verifica).
 - Cambiare password chiude le altre sessioni aperte.
 - Documenti dei soci scaricabili solo con il permesso `soci.sensitive`.
@@ -88,10 +90,64 @@ società e decide quali funzioni hanno attive.
 
 ## Limiti noti
 
-- Il sito pubblico (tesseramento online, area tesserati, pagine eventi) esiste solo per Amaro.
-  Le altre società usano il gestionale; un sito pubblico per società è un passo successivo.
+- Sito pubblico per altre società: testi, menu, pagine, logo e contatti sono per società, ma
+  colori/grafica sono quelli di Amaro e i pagamenti online (tesseramento, eventi, merch) sono
+  bloccati finché non esiste una configurazione Nexi per società. Le discipline del
+  tesseramento sono fisse (ciclismo/atletica).
 - `acsi`, `m4g`, `lupo` e le email automatiche del tesseramento usano configurazione
   globale (variabili d'ambiente) pensata per Amaro. Le tabelle M4G (`bar_orders`,
   `m4g_registrations`) non hanno `organization_id`: sono solo di Amaro.
 - SQLite su un solo disco: va bene per poche società; con molte società conviene Postgres
   (il codice usa solo SQLAlchemy, gli `ALTER` di avvio sono compatibili).
+
+## Sito pubblico modificabile (*Sito → Pagine e testi*)
+
+Serve la funzione `sito` e il permesso sui contenuti (amministratore, segreteria, tecnico).
+Quello che si salva va subito online; ogni modifica finisce nel registro attività.
+
+- **Home**: frase e foto di apertura, i due pulsanti, fascia di avviso in cima a tutte le
+  pagine, quali sezioni mostrare (calendario, blog, foto, merch) e i loro titoli.
+- **Pagine**: pagine libere con l'editor del blog (`/pagine/<indirizzo>`), bozza/pubblicata,
+  nel menu e/o nel piè di pagina. Pagine fisse: *Associazione* (`/associazione`) e
+  *Informativa privacy* (`/privacy`): partono da un testo predefinito, «Ripristina» lo rimette.
+- **Menu, contatti e social**: voci del menu, nome del sito, descrizione per Google,
+  contatti e social nel piè di pagina (denominazione, sede e C.F. arrivano da *Dati società*).
+- **Tesseramento**: testo introduttivo, apertura/chiusura del tesseramento online, quote per
+  disciplina (solo amministratore; valgono per i pagamenti avviati da quel momento).
+
+L'informativa privacy predefinita è una **bozza** costruita con i dati della società: va
+riletta da chi risponde del trattamento. Il modulo di tesseramento chiede il consenso e ne
+salva la data (`members.privacy_consent_at`).
+
+Ogni società ha i suoi testi: il sito risponde con quelli della società del dominio
+(`hostnames`). I pagamenti online restano attivi solo per la società n. 1 (un solo conto Nexi).
+
+## Giornata evento (iscrizioni su misura, postazioni, cibo online)
+
+Pensata per eventi grandi (5° Giro d'Amaro), vale per qualsiasi evento. Tab **Giornata** e
+**Postazioni** nella pagina dell'evento.
+
+- **Opzioni d'iscrizione** (*Giornata → Opzioni*): domande definite dallo staff, mostrate nel
+  modulo pubblico. Tipi: una scelta (Percorso: Lungo/Corto), più scelte, quantità (Pasti:
+  Pranzo x2, Cena x1). Per ogni scelta: prezzo, posti, sigla per i badge, "richiede
+  certificato agonistico". Le opzioni "solo staff" non compaiono sul sito. Il pulsante
+  *Parti dal modello Giro d'Amaro* crea percorso, pasti, maglia e le postazioni tipiche.
+- **Postazioni** (*Giornata → Postazioni*): cosa si consegna o si registra (Arrivato, Pacco
+  gara, Pranzo, Cena, Maglia, Partenza/Arrivo per il tempo). Una postazione può valere solo
+  per chi ha certe scelte; la quantità dovuta segue le quantità scelte (3 pranzi = 3).
+- **Pass**: ogni iscritto ha un QR personale (`/eventi/<slug>/pass/<token>`, link nel
+  dettaglio iscrizione e nelle email). Lo staff lo scansiona con il telefono
+  (*Postazioni*: fotocamera, lettore barcode o pettorale/nome) e consegna con un tap.
+- **Cibo** (*Giornata → Prodotti*): prodotti con prezzo e scorta. Con "ordini online aperti"
+  il pubblico compra da `/eventi/<slug>/cibo`, paga con Nexi e riceve un QR + codice di 5
+  lettere; allo stand *Ritiro cibo* lo scansiona e consegna. *Cassa* vende sul posto
+  (contanti/POS/omaggio). Gli ordini online sono segnati pagati **solo** con MAC Nexi valido
+  e importo esatto (ritorno o notifica server-to-server `/nexi/notifica`).
+- **Ruolo Volontario**: vede solo le postazioni (scanner, ritiro cibo, cassa), niente soci.
+- Orari mostrati in ora italiana anche col server in UTC (`giornata_service.to_rome`).
+- In produzione serve `APP_PUBLIC_URL=https://www.amarobici.it` perché QR e link nelle email
+  puntino al dominio giusto.
+
+Codice: `gestionale/models_giornata.py`, `giornata_service.py`, `routes_giornata.py`
+(configurazione), `routes_giornata_live.py` (postazioni, API JSON), `app/giornata_public.py`
+(modulo, pass, cibo), static `gestionale/live.js`, `scanner.js`, `vendor/jsQR.js`.

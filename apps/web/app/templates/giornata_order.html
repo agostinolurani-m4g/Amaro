@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block title %}Ordine {{ order.short_code }} · {{ event.title }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex, nofollow" />{% endblock %}
+
+{% block content %}
+  <section class="section">
+    <article class="card card--spacious gi-pass" id="gi-order"
+      data-slug="{{ event.slug }}" data-token="{{ order.token }}" data-code="{{ order.short_code }}"
+      data-status="{{ order.status }}" data-total="{{ euro(order.total_cents) }}">
+      <p class="muted">{{ event.title }}</p>
+      <h1>Ordine {{ order.short_code }}</h1>
+
+      {% if order.status == 'paid' %}
+        <p class="alert alert--success" id="gi-order-msg">
+          {% if order.collected_at %}Ordine ritirato.{% else %}Pagato. Mostra il QR allo stand per ritirare senza coda.{% endif %}
+        </p>
+      {% elif order.status == 'pending' %}
+        <p class="alert alert--warn" id="gi-order-msg">
+          {% if verifying %}Pagamento in verifica: la conferma può richiedere qualche istante. Questa pagina si aggiorna da sola.
+          {% else %}In attesa di pagamento. Se hai già pagato, aspetta qualche istante: la pagina si aggiorna da sola.{% endif %}
+        </p>
+      {% elif order.status == 'failed' %}
+        <p class="alert" id="gi-order-msg">Pagamento non riuscito.</p>
+      {% else %}
+        <p class="alert" id="gi-order-msg">{{ status_label }}.</p>
+      {% endif %}
+
+      {% if order.status == 'paid' %}
+      <div class="gi-qr" role="img" aria-label="QR dell'ordine {{ order.short_code }}">{{ qr }}</div>
+      {% endif %}
+      <p class="gi-code" aria-label="Codice ordine">{{ order.short_code }}</p>
+      <p class="gi-qr__hint muted">Codice da dire allo stand se il QR non si legge.</p>
+
+      <h2 class="gi-h2">Cosa hai ordinato</h2>
+      <ul class="gi-list" id="gi-order-items">
+        {% for i in card["items"] %}
+          <li class="{{ 'gi-done' if i.complete else '' }}">{{ i.qty }} &times; {{ i.name }}
+            {% if order.status == 'paid' %}
+              <span class="muted">{% if i.complete %}consegnato{% elif i.delivered %}{{ i.delivered }} consegnati{% else %}da ritirare{% endif %}</span>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+      <p>Totale: <strong>{{ card.total }}</strong></p>
+
+      {% if payable %}
+        <div class="hero__actions" id="gi-order-pay">
+          <a class="btn {{ 'btn-primary' if order.status == 'failed' else 'btn-secondary' }}" href="/eventi/{{ event.slug }}/ordine/{{ order.token }}/paga">
+            {% if order.status == 'failed' %}Riprova il pagamento{% else %}Completa il pagamento{% endif %}
+          </a>
+        </div>
+        {% if order.status == 'pending' %}
+          <p class="muted">Usa «Completa il pagamento» solo se non hai ancora pagato.</p>
+        {% endif %}
+      {% endif %}
+      {% if food_note %}<p class="muted">{{ food_note | format_text }}</p>{% endif %}
+      <div class="hero__actions">
+        <a class="btn btn-secondary btn-sm" href="/eventi/{{ event.slug }}/cibo">Altri ordini</a>
+        <a class="btn btn-secondary btn-sm" href="/eventi/{{ event.slug }}">Pagina evento</a>
+      </div>
+      <p class="muted">Salva questa pagina nei preferiti o fai uno screenshot: ti serve per ritirare.</p>
+    </article>
+  </section>
+  <script src="/static/js/giornata-order.js" defer></script>
+{% endblock %}

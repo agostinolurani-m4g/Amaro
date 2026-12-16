@@ -47,11 +47,17 @@ EXTRA_COLUMNS: dict[str, dict[str, str]] = {
         "card_number": "VARCHAR(60)",
         "card_expiry": "DATE",
         "internal_notes": "TEXT",
+        "privacy_consent_at": "DATETIME",
     },
     "event_registrations": {
         "bib_number": "VARCHAR(20)",
         "checked_in_at": "DATETIME",
         "admin_notes": "TEXT",
+        "pass_token": "VARCHAR(40)",
+    },
+    "events": {
+        "food_online_open": "BOOLEAN NOT NULL DEFAULT 0",
+        "food_note": "TEXT",
     },
 }
 
@@ -62,7 +68,10 @@ _ROUTE_MODULES = [
     "routes_contabilita",
     "routes_comunicazioni",
     "routes_contenuti",
+    "routes_sito",  # sito pubblico: home, pagine, menu, contatti, tesseramento
     "routes_impostazioni",
+    "routes_giornata",  # giornata evento: configurazione (opzioni, postazioni, prodotti)
+    "routes_giornata_live",  # giornata evento: scanner, consegne, cassa, cruscotto
 ]
 
 

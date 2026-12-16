@@ -14,6 +14,7 @@ ROLES: dict[str, str] = {
     "tesoreria": "Tesoreria",
     "tecnico": "Tecnico / istruttore",
     "lettura": "Sola lettura (revisore, consigliere)",
+    "volontario": "Volontario (solo postazioni del giorno evento)",
 }
 
 ROLE_HELP: dict[str, str] = {
@@ -22,9 +23,11 @@ ROLE_HELP: dict[str, str] = {
     "tesoreria": "Contabilità completa; soci ed eventi in lettura.",
     "tecnico": "Eventi, uscite e contenuti; soci in lettura senza documenti.",
     "lettura": "Vede tutto (contabilità compresa) ma non modifica nulla.",
+    "volontario": "Solo le postazioni del giorno evento: scansiona pass e ordini, consegna, cassa.",
 }
 
-_ALL = frozenset(ROLES)
+# Il volontario vede solo le postazioni del giorno evento: niente soci, niente cruscotto.
+_ALL = frozenset(ROLES) - {"volontario"}
 
 # permesso -> ruoli che lo hanno. Il superadmin della piattaforma li ha tutti.
 PERMISSIONS: dict[str, frozenset[str]] = {
@@ -44,6 +47,10 @@ PERMISSIONS: dict[str, frozenset[str]] = {
     "impostazioni.edit": frozenset({"admin"}),
     "utenti.manage": frozenset({"admin"}),
     "registro.view": frozenset({"admin"}),
+    # Giornata evento: opzioni d'iscrizione, postazioni, prodotti (configurazione)
+    "giornata.config": frozenset({"admin", "segreteria", "tecnico"}),
+    # Giornata evento: scanner, consegne, cassa cibo (anche i volontari)
+    "giornata.operate": frozenset({"admin", "segreteria", "tecnico", "tesoreria", "volontario"}),
 }
 
 
@@ -80,6 +87,21 @@ def verify_password(raw: str, stored: str | None) -> bool:
     except (ValueError, TypeError):
         return False
     return hmac.compare_digest(digest.hex(), expected)
+
+
+def verify_member_password(raw: str, stored: str | None) -> tuple[bool, bool]:
+    """Password dell'area tesserati: (corretta, da_rifare).
+
+    I soci iscritti prima avevano un SHA-256 semplice: resta valido, ma al primo login
+    riuscito va sostituito con `hash_password` (da_rifare=True).
+    """
+    if not stored or not raw:
+        return False, False
+    if stored.startswith("pbkdf2_sha256$"):
+        return verify_password(raw, stored), False
+    legacy = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    ok = hmac.compare_digest(legacy, stored)
+    return ok, ok
 
 
 def password_problem(raw: str) -> str | None:

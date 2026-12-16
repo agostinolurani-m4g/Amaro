@@ -122,7 +122,9 @@ def format_date(value: object) -> str:
 def format_datetime(value: object) -> str:
     if isinstance(value, datetime):
         if value.tzinfo is not None:
-            value = value.astimezone()
+            from .giornata_service import to_rome  # ora italiana anche col server in UTC
+
+            value = to_rome(value) or value
         return value.strftime("%d/%m/%Y %H:%M")
     return format_date(value)
 
@@ -336,6 +338,7 @@ NAV: list[NavGroup] = [
         [
             NavItem("eventi", "Eventi e iscrizioni", f"{PREFIX}/eventi", "flag", "eventi.view"),
             NavItem("uscite", "Uscite soci", f"{PREFIX}/uscite", "bike", "eventi.view"),
+            NavItem("giornata", "Postazioni", f"{PREFIX}/giornata", "flag", "giornata.operate"),
         ],
     ),
     NavGroup(
@@ -349,6 +352,7 @@ NAV: list[NavGroup] = [
     NavGroup(
         "Sito",
         [
+            NavItem("sito", "Pagine e testi", f"{PREFIX}/sito", "globe", "contenuti.edit", feature="sito"),
             NavItem("foto", "Foto", f"{PREFIX}/foto", "image", "contenuti.edit", feature="sito"),
             NavItem("blog", "Blog", f"{PREFIX}/blog", "pen", "contenuti.edit", feature="sito"),
             NavItem("merch", "Merch", f"{PREFIX}/merch", "bag", "contenuti.edit", feature="sito"),

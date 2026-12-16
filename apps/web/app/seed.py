@@ -152,6 +152,10 @@ SAMPLE_MERCH = [
 
 
 def seed_sample_data(session: Session) -> None:
+    """Dati di esempio solo su un database vuoto: altrimenti a ogni riavvio tornerebbero
+    gli eventi che lo staff ha cancellato."""
+    if session.query(Event).first() is not None or session.query(MerchItem).first() is not None:
+        return
     calendar_events = _build_calendar_events(date.today().year)
     for payload in SAMPLE_EVENTS + calendar_events:
         existing = session.query(Event).filter_by(slug=payload["slug"]).first()

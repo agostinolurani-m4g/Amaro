@@ -297,6 +297,8 @@ def dashboard_noslash() -> RedirectResponse:
 
 @router.get("/", response_class=HTMLResponse)
 def dashboard(ctx: Ctx = Depends(get_ctx)):  # type: ignore[no-untyped-def]
+    if not ctx.can("dashboard.view") and ctx.can("giornata.operate"):
+        return ctx.redirect(f"{PREFIX}/giornata")  # volontario: solo postazioni del giorno evento
     ctx.require("dashboard.view")
     kpis = _member_kpis(ctx)
     activity = []

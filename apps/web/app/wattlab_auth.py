@@ -54,11 +54,15 @@ class MeResponse(BaseModel):
 
 
 def _hash_password(raw: str) -> str:
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    from .gestionale import security
+
+    return security.hash_password(raw)
 
 
 def _verify_password(raw: str, hashed: str | None) -> bool:
-    return bool(hashed) and _hash_password(raw) == hashed
+    from .gestionale import security
+
+    return security.verify_member_password(raw, hashed)[0]
 
 
 def _b64url_encode(data: bytes) -> str:

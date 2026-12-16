@@ -1,0 +1,15 @@
+{% extends "_layout.html" %}
+{% set page_title = "Cruscotto · " ~ event.title %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/live.css?v=1">{% endblock %}
+{% block content %}
+<div class="lv" id="lv" data-mode="cruscotto" data-fragment="{{ fragment_url }}">
+  <div class="lv-top">
+    <a class="lv-back" href="{{ PREFIX }}/eventi/{{ event.id }}/live">&larr; Postazioni</a>
+    <h1 class="lv-title">Cruscotto</h1>
+    <div class="lv-counter muted" id="lv-refresh">Si aggiorna ogni 20 secondi</div>
+  </div>
+  <div id="lv-net" class="lv-net" hidden></div>
+  <div id="cruscotto-body">{% include "giornata_live_cruscotto_dati.html" %}</div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="/static/gestionale/live.js?v=1" defer></script>{% endblock %}

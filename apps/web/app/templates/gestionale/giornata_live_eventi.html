@@ -1,0 +1,27 @@
+{% extends "_layout.html" %}
+{% set page_title = "Postazioni" %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/live.css?v=1">{% endblock %}
+{% block content %}
+{% call ui.page_head("Postazioni", "Scegli l'evento su cui lavori oggi.") %}{% endcall %}
+<div class="lv-list">
+  {% for e in soon %}
+  <a class="lv-event" href="{{ PREFIX }}/eventi/{{ e.id }}/live">
+    <span class="lv-event-main"><strong>{{ e.title }}</strong><span class="muted">{{ e.date|data }}{% if e.location %} · {{ e.location }}{% endif %}</span></span>
+    <span class="lv-event-count">{{ counts.get(e.id, 0) }} iscritti</span>
+  </a>
+  {% else %}
+  <p class="muted">Nessun evento imminente.</p>
+  {% endfor %}
+</div>
+{% if others %}
+<h2 class="lv-sub">Altri eventi</h2>
+<div class="lv-list">
+  {% for e in others %}
+  <a class="lv-event lv-event-old" href="{{ PREFIX }}/eventi/{{ e.id }}/live">
+    <span class="lv-event-main"><strong>{{ e.title }}</strong><span class="muted">{{ (e.date|data) if e.date else "senza data" }}</span></span>
+    <span class="lv-event-count">{{ counts.get(e.id, 0) }} iscritti</span>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

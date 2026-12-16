@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Tesseramento · {{ settings.app_name }}{% endblock %}
+{% block title %}Tesseramento · {{ site.name }}{% endblock %}
 
 {% block content %}
   <section class="section">
@@ -25,7 +25,7 @@
         id="membership-form"
         method="post"
         enctype="multipart/form-data"
-        class="form stacked"
+        class="form"
         data-doc-validation
       >
         <input type="hidden" name="payment_reference" value="{{ payment_reference }}" />
@@ -146,6 +146,12 @@
           />
           <div class="doc-validation" data-for="medical_documents"></div>
         </fieldset>
+
+        <label class="checkbox">
+          <input type="checkbox" name="privacy_consent" value="1" required />
+          <span>Ho letto l'<a class="link" href="/privacy" target="_blank" rel="noopener">informativa privacy</a>
+          e acconsento al trattamento dei miei dati (compresi documenti e certificato medico) per il tesseramento.</span>
+        </label>
 
         <button class="btn btn-primary" type="submit" data-doc-submit>Invia dati e completa il tesseramento</button>
       </form>

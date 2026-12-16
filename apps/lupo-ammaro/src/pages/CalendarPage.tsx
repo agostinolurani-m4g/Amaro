@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { formatDuration } from "../lib/workoutEngine";
+import "../styles/gym-calendar.css";
+import { formatDuration, workoutTotalDuration } from "../lib/workoutEngine";
 import {
   deleteCalendarEntry,
   ensurePresetWorkouts,
@@ -16,13 +17,16 @@ import { SessionSeriesChart } from "../components/SessionSeriesChart";
 import { EntryMetricsGrid } from "../components/EntryMetricsGrid";
 import { RichText } from "../components/RichText";
 import { metricsFromPoints, plannedCompliance, storageSeries } from "../lib/sessionEvaluation";
-import { complianceLevel, entrySessionType, SESSION_TYPE_META, sessionColor } from "../lib/sessionTypes";
+import { complianceLevel, entrySessionType, SESSION_TYPE_KEYS, SESSION_TYPE_META, sessionColor } from "../lib/sessionTypes";
+import type { SessionType } from "../types";
+import { exerciseDose, gymDurationSecs, isGymEntry, listGymWorkouts, planGymWorkout } from "../lib/gymStore";
+import { SESSION_TYPES } from "../../shared/engine/workoutGen.mjs";
 import { sportColor, sportLabel } from "../lib/sportTypes";
 import { activityTss } from "../lib/activityLoad";
 import { collapseStravaDuplicates, syncStrava } from "../lib/stravaSync";
 import { computePmc, weeklySummary } from "../../shared/engine/load.mjs";
 import { addDaysIso, diffDays, mondayOfIso, WEEKDAY_LABELS } from "../../shared/engine/dates.mjs";
-import type { CalendarEntry, ImportedActivity, LifeBlock, UserProfile, Workout } from "../types";
+import type { CalendarEntry, GymWorkout, ImportedActivity, LifeBlock, UserProfile, Workout } from "../types";
 import { lifeBlocksForDate, listLifeBlocks } from "../lib/lifeBlockStore";
 import { isTauri } from "../lib/runtime";
 import { openExternalUrl } from "../lib/amaroAuth";
@@ -83,11 +87,15 @@ function dateAtPoint(x: number, y: number): string | null {
   return el?.closest<HTMLElement>("[data-date]")?.dataset.date ?? null;
 }
 
+type NewTab = "rulli" | "strada" | "palestra";
+
 interface Props {
   onStartWorkout?: (workout: Workout) => void;
+  onStartGym?: (workout: GymWorkout, plannedEntry?: CalendarEntry) => void;
+  onOpenGym?: () => void;
 }
 
-export function CalendarPage({ onStartWorkout }: Props) {
+export function CalendarPage({ onStartWorkout, onStartGym, onOpenGym }: Props) {
   const today = todayIso();
   const [entries, setEntries] = useState<CalendarEntry[]>([]);
   const [workouts, setWorkouts] = useState<Workout[]>([]);
@@ -98,6 +106,14 @@ export function CalendarPage({ onStartWorkout }: Props) {
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [planWorkoutId, setPlanWorkoutId] = useState("");
+  const [gymWorkouts, setGymWorkouts] = useState<GymWorkout[]>([]);
+  const [newTab, setNewTab] = useState<NewTab>("rulli");
+  const [gymPlanId, setGymPlanId] = useState("");
+  const [roadTitle, setRoadTitle] = useState("Uscita su strada");
+  const [roadMin, setRoadMin] = useState("90");
+  const [roadType, setRoadType] = useState("");
+  const [roadNotes, setRoadNotes] = useState("");
+  const [roadWorkoutId, setRoadWorkoutId] = useState("");
   const [fileDragOver, setFileDragOver] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -111,8 +127,10 @@ export function CalendarPage({ onStartWorkout }: Props) {
   useEffect(() => {
     void collapseStravaDuplicates()
       .catch(() => 0)
-      .then(() => Promise.all([listCalendar(), ensurePresetWorkouts(), getProfile(), listLifeBlocks()]))
-      .then(([cal, wos, prof, blocks]) => {
+      .then(() => Promise.all([listCalendar(), ensurePresetWorkouts(), getProfile(), listLifeBlocks(), listGymWorkouts().catch(() => [] as GymWorkout[])]))
+      .then(([cal, wos, prof, blocks, gyms]) => {
+        setGymWorkouts(gyms);
+        if (gyms[0]) setGymPlanId(gyms[0].id);
         setEntries(cal);
         setWorkouts(wos);
         setProfile(prof);
@@ -214,6 +232,8 @@ export function CalendarPage({ onStartWorkout }: Props) {
   const dayEntries = byDate.get(selectedDate) ?? [];
   const selectedEntry = dayEntries.find((e) => e.id === selectedEntryId) ?? null;
   const workoutById = useMemo(() => new Map(workouts.map((w) => [w.id, w])), [workouts]);
+  const gymById = useMemo(() => new Map(gymWorkouts.map((w) => [w.id, w])), [gymWorkouts]);
+  const gymOf = (entry: CalendarEntry) => (isGymEntry(entry) && entry.workoutId ? gymById.get(entry.workoutId) : undefined);
 
   async function moveEntry(id: string, date: string) {
     const entry = entries.find((e) => e.id === id);
@@ -294,7 +314,36 @@ export function CalendarPage({ onStartWorkout }: Props) {
       entryType: "planned",
       title: workout.name,
       workoutId: workout.id,
+      sport: "virtual_ride",
+      durationSecs: workoutTotalDuration(workout),
     });
+    setEntries((prev) => [...prev, saved]);
+  }
+
+  async function handlePlanRoad() {
+    const minutes = Math.max(10, Math.round(Number(roadMin) || 90));
+    const tssH = roadType && roadType in SESSION_TYPES ? (SESSION_TYPES as Record<string, { tssH: number }>)[roadType].tssH : 50;
+    const notes = roadNotes.trim();
+    const saved = await saveCalendarEntry({
+      id: "",
+      date: selectedDate,
+      entryType: "planned",
+      title: roadTitle.trim() || "Uscita su strada",
+      sport: "ride",
+      durationSecs: minutes * 60,
+      plannedTss: Math.round((minutes / 60) * tssH),
+      sessionType: roadType || undefined,
+      notes: notes || undefined,
+      workoutId: roadWorkoutId || undefined,
+    });
+    setEntries((prev) => [...prev, saved]);
+    setRoadNotes("");
+  }
+
+  async function handlePlanGym() {
+    const workout = gymById.get(gymPlanId);
+    if (!workout) return;
+    const saved = await planGymWorkout(workout, selectedDate);
     setEntries((prev) => [...prev, saved]);
   }
 
@@ -305,6 +354,11 @@ export function CalendarPage({ onStartWorkout }: Props) {
   }
 
   function startEntry(entry: CalendarEntry) {
+    const gym = gymOf(entry);
+    if (gym && onStartGym) {
+      onStartGym(gym, entry);
+      return;
+    }
     const workout = entry.workoutId ? workoutById.get(entry.workoutId) : undefined;
     if (workout && onStartWorkout) onStartWorkout(workout);
   }
@@ -343,7 +397,7 @@ export function CalendarPage({ onStartWorkout }: Props) {
           {tss ? ` · ${tss}` : ""}
         </span>
         {level && <i className={`cal-chip__dot cal-chip__dot--${level}`} title={`Compliance ${entry.compliance}%`} />}
-        {detailed && planned && entry.workoutId && onStartWorkout && workoutById.has(entry.workoutId) && entry.date === today && (
+        {detailed && planned && entry.workoutId && ((onStartGym && gymOf(entry)) || (onStartWorkout && workoutById.has(entry.workoutId) && entry.date === today)) && (
           <button
             type="button"
             className="btn btn--primary btn--small cal-chip__start"
@@ -523,7 +577,7 @@ export function CalendarPage({ onStartWorkout }: Props) {
                     {entry.np ? ` · NP ${entry.np} W` : entry.avgPower ? ` · ${entry.avgPower} W` : ""}
                   </span>
                 </button>
-                {entry.entryType === "planned" && entry.workoutId && workoutById.has(entry.workoutId) && onStartWorkout && (
+                {entry.entryType === "planned" && entry.workoutId && ((onStartGym && gymOf(entry)) || (workoutById.has(entry.workoutId) && onStartWorkout)) && (
                   <button type="button" className="btn btn--primary btn--small" onClick={() => startEntry(entry)}>
                     Avvia
                   </button>
@@ -550,6 +604,16 @@ export function CalendarPage({ onStartWorkout }: Props) {
                 />
               </label>
             )}
+            {selectedEntry.entryType === "planned" && gymOf(selectedEntry) && (
+              <ul className="gym-cal-exlist">
+                {gymOf(selectedEntry)!.exercises.map((e) => (
+                  <li key={e.id}>
+                    <span>{e.name}</span>
+                    <small>{exerciseDose(e)}</small>
+                  </li>
+                ))}
+              </ul>
+            )}
             {selectedEntry.notes && <p className="muted-copy">{selectedEntry.notes.replace(/^Coach WattLab · /, "")}</p>}
             {selectedEntry.feel && <p className="muted-copy">Sensazioni: {selectedEntry.feel}</p>}
             {selectedEntry.coachComment && (
@@ -567,20 +631,101 @@ export function CalendarPage({ onStartWorkout }: Props) {
           </div>
         )}
 
-        {workouts.length > 0 && (
-          <div className="plan-row">
-            <select value={planWorkoutId} onChange={(e) => setPlanWorkoutId(e.target.value)}>
-              {workouts.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
-            <button type="button" className="btn btn--primary btn--small" onClick={() => void handlePlan()}>
-              Programma il {selectedDate.slice(8)}/{selectedDate.slice(5, 7)}
-            </button>
+        <div className="gym-newsession">
+          <p className="eyebrow">Nuova sessione</p>
+          <div className="mode-tabs">
+            {(["rulli", "strada", "palestra"] as NewTab[]).map((t) => (
+              <button key={t} type="button" className={`mode-tab${newTab === t ? " mode-tab--active" : ""}`} onClick={() => setNewTab(t)}>
+                {t === "rulli" ? "Rulli" : t === "strada" ? "Strada" : "Palestra"}
+              </button>
+            ))}
           </div>
-        )}
+
+          {newTab === "rulli" && workouts.length > 0 && (
+            <div className="plan-row">
+              <select value={planWorkoutId} onChange={(e) => setPlanWorkoutId(e.target.value)}>
+                {workouts.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+              <button type="button" className="btn btn--primary btn--small" onClick={() => void handlePlan()}>
+                Programma il {selectedDate.slice(8)}/{selectedDate.slice(5, 7)}
+              </button>
+            </div>
+          )}
+
+          {newTab === "strada" && (
+            <div className="gym-form">
+              <label>
+                <span>Titolo</span>
+                <input type="text" value={roadTitle} onChange={(e) => setRoadTitle(e.target.value)} />
+              </label>
+              <label>
+                <span>Durata (min)</span>
+                <input type="number" min={10} step={5} value={roadMin} onChange={(e) => setRoadMin(e.target.value)} />
+              </label>
+              <label>
+                <span>Tipo sessione</span>
+                <select value={roadType} onChange={(e) => setRoadType(e.target.value)}>
+                  <option value="">Libera</option>
+                  {SESSION_TYPE_KEYS.map((k: SessionType) => (
+                    <option key={k} value={k}>
+                      {SESSION_TYPE_META[k].label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="gym-form__wide">
+                <span>Note</span>
+                <input type="text" value={roadNotes} placeholder="Es. 3×10' in salita a soglia" onChange={(e) => setRoadNotes(e.target.value)} />
+              </label>
+              {workouts.length > 0 && (
+                <label className="gym-form__wide">
+                  <span>Struttura da allenamento (opzionale)</span>
+                  <select value={roadWorkoutId} onChange={(e) => setRoadWorkoutId(e.target.value)}>
+                    <option value="">Nessuna</option>
+                    {workouts.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <button type="button" className="btn btn--primary btn--small" onClick={() => void handlePlanRoad()}>
+                Programma il {selectedDate.slice(8)}/{selectedDate.slice(5, 7)}
+              </button>
+            </div>
+          )}
+
+          {newTab === "palestra" && (
+            <div className="plan-row">
+              {gymWorkouts.length > 0 ? (
+                <>
+                  <select value={gymPlanId} onChange={(e) => setGymPlanId(e.target.value)}>
+                    {gymWorkouts.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name} · {w.exercises.length} esercizi · ~{Math.round(gymDurationSecs(w) / 60)} min
+                      </option>
+                    ))}
+                  </select>
+                  <button type="button" className="btn btn--primary btn--small" onClick={() => void handlePlanGym()}>
+                    Programma il {selectedDate.slice(8)}/{selectedDate.slice(5, 7)}
+                  </button>
+                </>
+              ) : (
+                <p className="muted-copy">Nessuna scheda disponibile.</p>
+              )}
+              {onOpenGym && (
+                <button type="button" className="btn btn--ghost btn--small" onClick={onOpenGym}>
+                  Crea o modifica schede
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       {error && (

@@ -1,0 +1,86 @@
+/* Sessioni di palestra e nuova sessione nel calendario */
+.gym-newsession {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.gym-newsession .mode-tabs {
+  margin-bottom: 8px;
+}
+
+.gym-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+.gym-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: var(--muted);
+  min-width: 0;
+}
+
+.gym-form__wide {
+  grid-column: 1 / -1;
+}
+
+.gym-form input,
+.gym-form select,
+.gym-newsession .plan-row select {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: inherit;
+  padding: 10px 12px;
+  font: inherit;
+}
+
+.gym-newsession .plan-row select {
+  flex: 1 1 220px;
+}
+
+.gym-cal-exlist {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.gym-cal-exlist li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.9rem;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.gym-cal-exlist small {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.gym-session-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.gym-today-meta {
+  margin: 4px 0 8px;
+}
+
+.gym-done {
+  color: var(--accent);
+  font-weight: 600;
+}

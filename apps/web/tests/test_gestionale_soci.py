@@ -230,7 +230,7 @@ class CrudTests(_Base):
             self.assertTrue(m.password_hash)
             secret = m.access_code
             mid = m.id
-        self.assertEqual(len(m.password_hash), 64)
+        self.assertTrue(m.password_hash.startswith("pbkdf2_sha256$"))
         page = self.client.get(f"{BASE}/soci/{mid}?tab=accesso")
         self.assertNotIn(secret, page.text)
         r = self.post(f"{BASE}/soci/{mid}/password")

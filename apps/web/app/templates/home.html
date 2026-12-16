@@ -2,22 +2,29 @@
 
 {% block content %}
   <section class="hero-photo">
+    {% if site.hero_image_url %}
     <div class="hero-photo__media">
-      <img src="{{ url_for('static', path='img/hero.png') }}" alt="Volontari Amaro in bici" class="hero-photo__img" />
+      <img src="{{ site.hero_image_url }}" alt="{{ site.hero_image_alt }}" class="hero-photo__img" />
     </div>
+    {% endif %}
     <div class="hero-photo__content">
-      <p class="hero-photo__quote">Questo nostro tempo è un tempo balordo, ma ci sono pur sempre le stelle in cielo e le biciclette sulle montagne</p>
+      {% if site.hero_quote %}
+      <p class="hero-photo__quote">{{ site.hero_quote }}</p>
+      {% else %}
+      <h1>{{ site.name }}</h1>
+      {% endif %}
       <div class="hero__actions">
-        <a class="btn btn-primary" href="/tesseramento">Tesserati</a>
-        <a class="btn btn-secondary" href="/calendario">Calendario eventi</a>
+        {% if site.hero_cta1_label and site.hero_cta1_url %}<a class="btn btn-primary" href="{{ site.hero_cta1_url }}">{{ site.hero_cta1_label }}</a>{% endif %}
+        {% if site.hero_cta2_label and site.hero_cta2_url %}<a class="btn btn-secondary" href="{{ site.hero_cta2_url }}">{{ site.hero_cta2_label }}</a>{% endif %}
       </div>
     </div>
   </section>
 
+  {% if site.flag('home_show_calendar') %}
   <section class="section" id="calendario">
     <header class="section__header">
-      <h2>Calendario</h2>
-      <p>Eventi in evidenza e calendario del mese corrente.</p>
+      <h2>{{ site.home_calendar_title }}</h2>
+      {% if site.home_calendar_text %}<p>{{ site.home_calendar_text }}</p>{% endif %}
     </header>
     {% if featured_events %}
     <article class="card">
@@ -72,12 +79,13 @@
       <a class="link link--block" href="/calendario">Vedi calendario completo</a>
     </article>
   </section>
+  {% endif %}
 
-  {% if latest_posts %}
+  {% if latest_posts and site.flag('home_show_blog') %}
   <section class="section" id="blog">
     <header class="section__header">
-      <h2>Dal blog</h2>
-      <p>Racconti e notizie dell'associazione.</p>
+      <h2>{{ site.home_blog_title }}</h2>
+      {% if site.home_blog_text %}<p>{{ site.home_blog_text }}</p>{% endif %}
     </header>
     <div class="card-grid card-grid--tight">
       {% for item in latest_posts %}
@@ -100,10 +108,10 @@
   </section>
   {% endif %}
 
-  {% if home_photos %}
+  {% if home_photos and site.flag('home_show_photos') %}
   <section class="section" id="foto">
     <header class="section__header">
-      <h2>Foto</h2>
+      <h2>{{ site.home_photos_title }}</h2>
     </header>
     <div class="photo-strip">
       {% for photo in home_photos %}
@@ -121,8 +129,8 @@
   {% if show_merch_preview %}
   <section class="section">
     <header class="section__header">
-      <h2>Merch & Supporto</h2>
-      <p>Sostieni l'associazione con l'acquisto dei nostri articoli.</p>
+      <h2>{{ site.home_merch_title }}</h2>
+      {% if site.home_merch_text %}<p>{{ site.home_merch_text }}</p>{% endif %}
     </header>
     <div class="card-grid">
       {% for item in merch_preview %}
