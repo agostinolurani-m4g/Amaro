@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+
+{% block title %}Ordina online · {{ event.title }}{% endblock %}
+
+{% block content %}
+  <section class="section">
+    <article class="card card--spacious">
+      <h1>Ordina online</h1>
+      <p class="muted">{{ event.title }}</p>
+      {% if not open %}
+        <p class="alert alert--warn">Gli ordini online sono chiusi. Puoi ordinare direttamente agli stand il giorno dell'evento.</p>
+        <div class="hero__actions"><a class="btn btn-secondary" href="/eventi/{{ event.slug }}">Torna all'evento</a></div>
+      {% else %}
+        {% if event.food_note %}<p>{{ event.food_note | format_text }}</p>{% endif %}
+        {% if errors %}
+          <p class="alert">{% for e in errors %}{{ e }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>
+        {% endif %}
+        <div id="gi-myorders" class="gi-myorders" hidden data-slug="{{ event.slug }}">
+          <h2 class="gi-h2">I tuoi ordini</h2>
+          <ul class="gi-list" id="gi-myorders-list"></ul>
+        </div>
+        {% if not menu %}
+          <p class="muted">Nessun prodotto disponibile online al momento.</p>
+        {% else %}
+        <form method="post" action="/eventi/{{ event.slug }}/cibo" class="form stacked gi-food" id="gi-food" data-max="{{ max_qty }}">
+          <input type="hidden" name="pass" value="{{ pass_token }}" />
+          {% for category, items in menu %}
+            <h2 class="gi-h2">{{ category }}</h2>
+            <div class="gi-choices">
+              {% for p in items %}
+                {% set rest = left.get(p.id) %}
+                {% set soldout = rest is not none and rest <= 0 %}
+                {% set maxq = [max_qty, rest] | min if rest is not none else max_qty %}
+                <div class="gi-choice gi-choice--qty{% if soldout %} gi-choice--off{% endif %}">
+                  <span class="gi-choice__body">
+                    <span class="gi-choice__label">{{ p.name }}</span>
+                    {% if p.description %}<span class="gi-choice__desc">{{ p.description }}</span>{% endif %}
+                    <span class="gi-choice__meta">{{ euro(p.price_cents) }}{% if soldout %} · Esaurito{% elif rest is not none and rest <= 10 %} · Ultimi {{ rest }}{% endif %}</span>
+                  </span>
+                  <span class="gi-stepper" data-stepper>
+                    <button type="button" class="gi-stepper__btn" data-step="-1" aria-label="Meno {{ p.name }}" {% if soldout %}disabled{% endif %}>&minus;</button>
+                    <input type="number" name="qty_{{ p.id }}" min="0" max="{{ 0 if soldout else maxq }}" value="{{ cart.get(p.id, 0) }}"
+                      data-price="{{ p.price_cents }}" inputmode="numeric" aria-label="Quantità {{ p.name }}" {% if soldout %}disabled{% endif %} />
+                    <button type="button" class="gi-stepper__btn" data-step="1" aria-label="Più {{ p.name }}" {% if soldout %}disabled{% endif %}>+</button>
+                  </span>
+                </div>
+              {% endfor %}
+            </div>
+          {% endfor %}
+
+          <h2 class="gi-h2">I tuoi dati</h2>
+          <div class="form-grid">
+            <div>
+              <label for="food_name">Nome *</label>
+              <input id="food_name" name="name" type="text" required autocomplete="name" value="{{ values.name }}" />
+            </div>
+            <div>
+              <label for="food_email">Email * <span class="muted">(ti mandiamo il QR)</span></label>
+              <input id="food_email" name="email" type="email" required autocomplete="email" value="{{ values.email }}" />
+            </div>
+          </div>
+          <div>
+            <label for="food_phone">Cellulare (facoltativo)</label>
+            <input id="food_phone" name="phone" type="tel" autocomplete="tel" value="{{ values.phone }}" />
+          </div>
+          <p class="gi-total">Totale: <strong id="gi-total">€ 0,00</strong></p>
+          <button class="btn btn-primary btn-lg" type="submit" id="gi-food-submit" disabled>Vai al pagamento</button>
+          <p class="muted">I prezzi sono ricalcolati dal server. Pagamento sicuro con carta (Nexi/XPay).</p>
+        </form>
+        {% endif %}
+      {% endif %}
+    </article>
+  </section>
+  <script src="/static/js/giornata-food.js" defer></script>
+{% endblock %}

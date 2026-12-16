@@ -1,0 +1,42 @@
+{% extends "_layout.html" %}
+{% set page_title = "Giornata · " ~ event.title %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/eventi.css?v=1">{% endblock %}
+{% block content %}
+{% call ui.page_head(event.title, event.date|data ~ " · " ~ (event.location or ""), [("Eventi", PREFIX ~ "/eventi")]) %}
+  <a class="btn btn-primary" href="{{ PREFIX }}/eventi/{{ event.id }}/live">Apri postazioni</a>
+{% endcall %}
+{% set section = "giornata" %}
+{% include "eventi_nav.html" %}
+{% set sub = "home" %}
+{% include "_giornata_tabs.html" %}
+
+{% if can_template and can_config %}
+<section class="card mb"><div class="card-body">
+  <h3>Parti dal modello Giro d'Amaro</h3>
+  <p class="muted">Crea in un colpo: Percorso (Lungo/Corto), Pasti (Pranzo/Cena), Maglia (S-XL) e le postazioni Arrivato, Pacco gara, Pranzo, Cena, Maglia, Partenza, Arrivo. Poi imposti prezzi e posti.</p>
+  {{ ui.post_button(PREFIX ~ "/eventi/" ~ event.id ~ "/giornata/modello", "Crea dal modello", csrf_token, None, "btn btn-primary") }}
+</div></section>
+{% endif %}
+
+<div class="grid grid-4 mb">
+  {{ ui.stat("Opzioni", groups|length, (groups|map(attribute="choices")|map("length")|sum) ~ " scelte", href=PREFIX ~ "/eventi/" ~ event.id ~ "/giornata/opzioni") }}
+  {{ ui.stat("Postazioni", stations|length, (stations|selectattr("active")|list|length) ~ " attive", href=PREFIX ~ "/eventi/" ~ event.id ~ "/giornata/postazioni") }}
+  {{ ui.stat("Prodotti", products|length, "Incasso online/cassa " ~ (stats.paid_cents|euro), href=PREFIX ~ "/eventi/" ~ event.id ~ "/giornata/prodotti") }}
+  {{ ui.stat("Cibo online", "Aperto" if event.food_online_open else "Chiuso", "link pubblico /eventi/" ~ event.slug ~ "/cibo", kind="ok" if event.food_online_open else "warn", href=PREFIX ~ "/eventi/" ~ event.id ~ "/giornata/prodotti") }}
+</div>
+
+<div class="mini-stats">
+  <div class="card"><div class="card-body"><h3>Opzioni d'iscrizione</h3>
+  {% for g in groups %}
+    <div class="small muted">{{ g.label }}{% if g.required %} · obbligatoria{% endif %}{% if not g.public %} · solo staff{% endif %}</div>
+    <ul class="mini-list">{% for c in g.choices %}<li><span>{{ c.label }}{% if not c.active %} (disattiva){% endif %}</span><strong>{{ usage.get(c.id, 0) }}{% if c.capacity is not none %} / {{ c.capacity }}{% endif %}</strong></li>{% endfor %}</ul>
+  {% else %}<p class="muted">Nessuna opzione.</p>{% endfor %}
+  </div></div>
+  <div class="card"><div class="card-body"><h3>Postazioni</h3>
+    <ul class="mini-list">{% for st in stations %}{% set c = counters.get(st.id) %}<li><span>{{ st.label }}{% if not st.active %} (disattiva){% endif %}</span><strong>{% if c %}{{ c.done }} / {{ c.due }}{% else %}–{% endif %}</strong></li>{% else %}<li class="muted">Nessuna postazione.</li>{% endfor %}</ul>
+  </div></div>
+  <div class="card"><div class="card-body"><h3>Prodotti</h3>
+    <ul class="mini-list">{% for p in products %}<li><span>{{ p.name }}{% if not p.active %} (disattivo){% endif %}</span><strong>{{ p.price_cents|euro }}</strong></li>{% else %}<li class="muted">Nessun prodotto.</li>{% endfor %}</ul>
+  </div></div>
+</div>
+{% endblock %}

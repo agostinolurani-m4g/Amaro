@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page_title }} · {{ site.name }}{% endblock %}
+
+{% block head %}
+  {% if preview %}<meta name="robots" content="noindex" />{% endif %}
+  {% if page_description %}<meta name="description" content="{{ page_description }}" />{% endif %}
+  <meta property="og:title" content="{{ page_title }}" />
+{% endblock %}
+
+{% block content %}
+  {% if preview %}
+    <p class="alert alert--warn">Anteprima: così apparirà la pagina sul sito.</p>
+  {% endif %}
+  <section class="section">
+    <article class="card card--spacious prose">
+      <h1>{{ page_title }}</h1>
+      {{ page_body | safe }}
+    </article>
+  </section>
+{% endblock %}

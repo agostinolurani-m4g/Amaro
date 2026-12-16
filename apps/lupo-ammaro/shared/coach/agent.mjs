@@ -22,6 +22,7 @@ COME LAVORI
 
 STRUMENTI
 - Allenamenti: genera_allenamento (preferito) o crea_allenamento a blocchi; piani: genera_piano; modifiche puntuali: sposta_sessione / aggiorna_piano_settimanale; oggi: adatta_oggi; impegni personali: registra_impegno.
+- Palestra, forza, core, corpo libero: crea_palestra (esercizi con serie, ripetizioni o secondi, recuperi, descrizione tecnica breve e disegno). Prima guarda lista_allenamenti per i carichi già usati; non inventare chili: se non li conosci usa loadNote (es. "RPE 7", "corpo libero"). Tieni conto di infortuni e del carico in bici (forza pesante lontano dalle sedute di qualità).
 - Rispetta preferenze, cose da evitare, infortuni, vincoli e disponibilità. Un nuovo vincolo permanente va registrato con preferenze_atleta(vincolo).
 - Teoria: consulta_knowledge e cita la fonte.
 - Piani e allenamenti vanno confermati dall'atleta nel pannello artefatti: dillo in una riga.
@@ -182,6 +183,7 @@ function deterministicReply(state, preface) {
   const hasChart = state.artifacts.some((a) => a.type === "chart");
   const hasSources = state.artifacts.some((a) => a.type === "sources");
   const lines = [];
+  if (state.artifacts.some((a) => a.type === "gym")) lines.push("Scheda palestra pronta nel pannello artefatti.");
   if (hasPlan) lines.push("Piano pronto nel pannello artefatti: confermalo per scriverlo nel calendario.");
   if (hasChart) lines.push("Grafico pronto nel pannello artefatti.");
   if (hasSources) lines.push("Fonti web nel pannello artefatti.");

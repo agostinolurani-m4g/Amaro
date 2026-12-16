@@ -1,0 +1,110 @@
+{% extends "_layout.html" %}
+{% set page_title = "Opzioni · " ~ event.title %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/eventi.css?v=1">{% endblock %}
+{% block content %}
+{% call ui.page_head(event.title, "Opzioni d'iscrizione", [("Eventi", PREFIX ~ "/eventi")]) %}{% endcall %}
+{% set section = "giornata" %}
+{% include "eventi_nav.html" %}
+{% set sub = "opzioni" %}
+{% include "_giornata_tabs.html" %}
+{% set act = PREFIX ~ "/eventi/" ~ event.id ~ "/giornata/opzioni" %}
+
+{% for g in groups %}
+<section class="card mb"><div class="card-body">
+  <form method="post" action="{{ act }}">
+    {{ csrf_input(csrf_token) }}
+    <input type="hidden" name="action" value="gruppo_salva"><input type="hidden" name="group_id" value="{{ g.id }}">
+    <fieldset {% if not can_config %}disabled{% endif %} style="border:0;padding:0;margin:0;min-width:0">
+    <div class="form-grid">
+      {{ ui.input("label", "Nome opzione", g.label, required=True) }}
+      {{ ui.select("kind", "Tipo", kinds, g.kind) }}
+      {{ ui.input("help_text", "Testo di aiuto", g.help_text, full=True) }}
+      {{ ui.input("max_qty", "Quantità massima (tipo quantità)", g.max_qty, "number", attrs='min="1" max="50"') }}
+      {{ ui.checkbox("required", "Obbligatoria", g.required, full=False) }}
+      {{ ui.checkbox("public", "Visibile nel modulo pubblico (se spento: solo staff)", g.public, full=False) }}
+    </div>
+    {% if can_config %}<button class="btn btn-primary" type="submit">Salva opzione</button>{% endif %}
+    </fieldset>
+  </form>
+  {% if can_config %}
+  <div class="actions" style="margin-top:.5rem">
+    {{ ui.post_button(act, "Su", csrf_token, None, "btn btn-sm", fields={"action": "gruppo_su", "group_id": g.id}) }}
+    {{ ui.post_button(act, "Giù", csrf_token, None, "btn btn-sm", fields={"action": "gruppo_giu", "group_id": g.id}) }}
+    {{ ui.post_button(act, "Elimina opzione", csrf_token, "Eliminare l'opzione «" ~ g.label ~ "» e le sue scelte?", "btn btn-sm btn-danger", fields={"action": "gruppo_elimina", "group_id": g.id}) }}
+  </div>
+  {% endif %}
+
+  <h4>Scelte</h4>
+  {% for c in g.choices %}
+  {% set used = usage.get(c.id, 0) %}
+  <div class="card" style="margin:.5rem 0"><div class="card-body">
+    <form method="post" action="{{ act }}">
+      {{ csrf_input(csrf_token) }}
+      <input type="hidden" name="action" value="scelta_salva"><input type="hidden" name="group_id" value="{{ g.id }}"><input type="hidden" name="choice_id" value="{{ c.id }}">
+      <fieldset {% if not can_config %}disabled{% endif %} style="border:0;padding:0;margin:0;min-width:0">
+      <div class="form-grid">
+        {{ ui.input("label", "Nome", c.label, required=True) }}
+        {{ ui.input("code", "Sigla (badge)", c.code, attrs='maxlength="20"') }}
+        {{ ui.input("description", "Descrizione", c.description, full=True) }}
+        {{ ui.money("price", "Prezzo (€)", c.price_cents) }}
+        {{ ui.input("capacity", "Posti totali (vuoto = illimitati)", c.capacity, "number", attrs='min="0"') }}
+        {{ ui.checkbox("requires_medical", "Richiede certificato medico", c.requires_medical, full=False) }}
+        {{ ui.checkbox("active", "Attiva", c.active, full=False) }}
+      </div>
+      <p class="small muted">Presa {{ used }} volte{% if c.capacity is not none %} · restano {{ [c.capacity - used, 0]|max }} posti{% endif %}</p>
+      {% if can_config %}<button class="btn btn-sm btn-primary" type="submit">Salva scelta</button>{% endif %}
+      </fieldset>
+    </form>
+    {% if can_config %}
+    <div class="actions" style="margin-top:.5rem">
+      {{ ui.post_button(act, "Su", csrf_token, None, "btn btn-sm", fields={"action": "scelta_su", "group_id": g.id, "choice_id": c.id}) }}
+      {{ ui.post_button(act, "Giù", csrf_token, None, "btn btn-sm", fields={"action": "scelta_giu", "group_id": g.id, "choice_id": c.id}) }}
+      {% if used %}<span class="small muted">Già presa: disattivala invece di eliminarla.</span>
+      {% else %}{{ ui.post_button(act, "Elimina", csrf_token, "Eliminare la scelta «" ~ c.label ~ "»?", "btn btn-sm btn-danger", fields={"action": "scelta_elimina", "group_id": g.id, "choice_id": c.id}) }}{% endif %}
+    </div>
+    {% endif %}
+  </div></div>
+  {% else %}<p class="muted">Nessuna scelta.</p>{% endfor %}
+
+  {% if can_config %}
+  <details><summary class="btn btn-sm">Aggiungi scelta</summary>
+    <form method="post" action="{{ act }}">
+      {{ csrf_input(csrf_token) }}
+      <input type="hidden" name="action" value="scelta_salva"><input type="hidden" name="group_id" value="{{ g.id }}">
+      <div class="form-grid">
+        {{ ui.input("label", "Nome", "", required=True) }}
+        {{ ui.input("code", "Sigla (badge)", "", attrs='maxlength="20"') }}
+        {{ ui.input("description", "Descrizione", "", full=True) }}
+        {{ ui.money("price", "Prezzo (€)", None) }}
+        {{ ui.input("capacity", "Posti totali (vuoto = illimitati)", "", "number", attrs='min="0"') }}
+        {{ ui.checkbox("requires_medical", "Richiede certificato medico", False, full=False) }}
+        {{ ui.checkbox("active", "Attiva", True, full=False) }}
+      </div>
+      <button class="btn btn-sm btn-primary" type="submit">Aggiungi</button>
+    </form>
+  </details>
+  {% endif %}
+</div></section>
+{% else %}
+{{ ui.empty("Nessuna opzione", "Aggiungi la prima opzione, oppure parti dal modello nella panoramica.", "flag") }}
+{% endfor %}
+
+{% if can_config %}
+<section class="card"><div class="card-body">
+  <h3>Nuova opzione</h3>
+  <form method="post" action="{{ act }}">
+    {{ csrf_input(csrf_token) }}
+    <input type="hidden" name="action" value="gruppo_salva">
+    <div class="form-grid">
+      {{ ui.input("label", "Nome opzione (es. Percorso)", "", required=True) }}
+      {{ ui.select("kind", "Tipo", kinds, "single") }}
+      {{ ui.input("help_text", "Testo di aiuto", "", full=True) }}
+      {{ ui.input("max_qty", "Quantità massima (tipo quantità)", 5, "number", attrs='min="1" max="50"') }}
+      {{ ui.checkbox("required", "Obbligatoria", True, full=False) }}
+      {{ ui.checkbox("public", "Visibile nel modulo pubblico (se spento: solo staff)", True, full=False) }}
+    </div>
+    <button class="btn btn-primary" type="submit">Crea opzione</button>
+  </form>
+</div></section>
+{% endif %}
+{% endblock %}

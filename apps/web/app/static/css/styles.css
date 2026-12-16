@@ -3,18 +3,19 @@
 :root {
   --bg-base: #3a0a2a;
   --bg-panel: #4b0d36;
-  --bg-card: #4b0d36;
+  --bg-card: #561142;
   --bg-input: #300822;
   --bg-banner: #4b0d36;
   --text-main: #ffffff;
-  --text-muted: #fdcaca;
-  --text-soft: rgba(255, 255, 255, 0.72);
+  --text-muted: #dcbacb;
+  --text-soft: rgba(255, 255, 255, 0.78);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   /* rosa: pulsanti primari, focus, dettagli */
   --accent: #fdcaca;
   --accent-dark: #f4a7b4;
   --accent-ink: #3a0a2a;
   --accent-light: #6a1a4f;
-  --border-muted: #6a1a4f;
+  --border-muted: #7a2a5f;
   --border-strong: #8a2e6a;
   --border-on-accent: #3a0a2a;
   --highlight: #fdcaca;
@@ -177,7 +178,7 @@ a {
 
 .site-nav a:hover,
 .site-nav a:focus-visible {
-  color: var(--text-muted);
+  color: var(--accent);
 }
 
 .site-nav a[aria-current="page"] {
@@ -234,7 +235,7 @@ a {
 
 .site-footer nav a:hover,
 .site-footer nav a:focus-visible {
-  color: var(--text-muted);
+  color: var(--accent);
 }
 
 /* ---------- Sezioni e card ---------- */
@@ -346,7 +347,7 @@ a {
 
 .link:hover,
 .link:focus-visible {
-  color: var(--text-muted);
+  color: var(--accent);
 }
 
 .link--block {
@@ -831,7 +832,7 @@ a {
 
 .post-card h2 a:hover,
 .post-card h3 a:hover {
-  color: var(--text-muted);
+  color: var(--accent);
 }
 
 @media (min-width: 720px) {
@@ -965,8 +966,9 @@ a {
   margin-bottom: -0.5rem;
 }
 
+/* stessa distanza label/campo anche dentro le griglie (il gap del form qui non c'è) */
 .form-grid label {
-  margin-bottom: 0.3rem;
+  margin-bottom: 0.35rem;
 }
 
 /* label che contengono checkbox/radio: testo normale, in riga */
@@ -1011,7 +1013,7 @@ a {
 
 .form input::placeholder,
 .form textarea::placeholder {
-  color: rgba(255, 255, 255, 0.4);
+  color: rgba(255, 255, 255, 0.62);
 }
 
 .form input[type="checkbox"],
@@ -1167,6 +1169,7 @@ a {
 }
 
 .document-list a {
+  min-width: 0;
   font-weight: 600;
   color: var(--text-main);
   overflow-wrap: anywhere;
@@ -1174,7 +1177,7 @@ a {
 
 .document-list a:hover,
 .document-list a:focus-visible {
-  color: var(--text-muted);
+  color: var(--accent);
 }
 
 .document-list__meta {
@@ -1326,7 +1329,7 @@ a {
   background: var(--bg-base);
   color: var(--text-main);
   padding: 1rem;
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--font-mono);
   overflow-x: auto;
   border: 1px solid var(--border-muted);
 }
@@ -1369,7 +1372,7 @@ a {
 }
 
 .disclosure > summary:hover {
-  color: var(--text-muted);
+  color: var(--accent);
 }
 
 .disclosure__body {
@@ -1516,7 +1519,7 @@ a {
 }
 
 .secret {
-  font-family: "JetBrains Mono", "Fira Code", monospace;
+  font-family: var(--font-mono);
   background: var(--bg-base);
   border: 1px solid var(--border-muted);
   padding: 0.15rem 0.5rem;
@@ -1627,4 +1630,351 @@ a {
 
 .leaflet-container {
   font-family: inherit;
+}
+
+
+/* ---------- Ritocchi (menu mobile, indice area tesserati, gruppi form) ---------- */
+
+.nav-toggle {
+  display: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text-main);
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  padding: 0.4rem 0.9rem;
+  cursor: pointer;
+}
+
+.nav-toggle[aria-expanded="true"] {
+  background: var(--bg-base);
+}
+
+@media (max-width: 760px) {
+  .js .nav-toggle {
+    display: inline-block;
+  }
+
+  .js .site-nav {
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    flex-basis: 100%;
+    gap: 0;
+    border-top: 1px solid var(--border-muted);
+  }
+
+  .js .site-nav.is-open {
+    display: flex;
+  }
+
+  .js .site-nav a {
+    padding: 0.7rem 0;
+    border-bottom: 1px solid var(--border-muted);
+  }
+
+  .js .site-nav a[aria-current="page"] {
+    border-bottom-color: var(--accent);
+  }
+
+  .js .site-nav .nav-icon {
+    padding: 0.5rem 0;
+  }
+}
+
+.pill-nav {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0 0 1.5rem;
+  overflow-x: auto;
+  padding-bottom: 0.25rem;
+}
+
+.pill-nav .pill {
+  flex: none;
+}
+
+.pill:hover,
+.pill:focus-visible {
+  border-color: var(--accent);
+}
+
+.form-group {
+  border: 1px solid var(--border-muted);
+  margin: 0;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.form-group legend {
+  padding: 0 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+@media (max-width: 480px) {
+  .page {
+    padding-top: 1.25rem;
+  }
+
+  .card {
+    padding: 1.1rem;
+  }
+
+  .secret,
+  .kv dd,
+  .kv dt {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Giornata evento */
+
+.gi-callout {
+  border-color: var(--accent);
+}
+
+.gi-group + .gi-group {
+  margin-top: 1.25rem;
+}
+
+.gi-group__title,
+.gi-h2 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.gi-group__title {
+  margin-top: 0;
+}
+
+.gi-group__help {
+  margin: -0.25rem 0 0.5rem;
+}
+
+.gi-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.gi-choice,
+.form label.gi-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-height: 3.5rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border-muted);
+  background: var(--bg-input);
+  color: var(--text-main);
+  font-size: 1rem;
+  font-weight: 400;
+  margin: 0;
+  cursor: pointer;
+}
+
+.gi-choice:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-light);
+}
+
+.gi-choice--qty {
+  cursor: default;
+  justify-content: space-between;
+}
+
+.gi-choice--off {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.gi-choice input[type="radio"],
+.gi-choice input[type="checkbox"] {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--accent);
+}
+
+.gi-choice__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.gi-choice__label {
+  font-weight: 600;
+}
+
+.gi-choice__desc,
+.gi-choice__meta {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.gi-stepper {
+  display: inline-flex;
+  align-items: stretch;
+  flex: none;
+}
+
+.gi-stepper__btn {
+  width: 2.75rem;
+  min-height: 2.75rem;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font: inherit;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+.gi-stepper__btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.form .gi-stepper input,
+.gi-stepper input {
+  width: 3.25rem;
+  min-height: 2.75rem;
+  padding: 0;
+  text-align: center;
+  border: 1px solid var(--border-strong);
+  border-left: 0;
+  border-right: 0;
+  background: var(--bg-input);
+  color: var(--text-main);
+  font: inherit;
+  -moz-appearance: textfield;
+}
+
+.gi-stepper input::-webkit-outer-spin-button,
+.gi-stepper input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.gi-total {
+  margin: 0.5rem 0 0;
+  font-size: 1.1rem;
+}
+
+.gi-list {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+}
+
+.gi-list li {
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--border-muted);
+}
+
+.gi-list li.gi-done {
+  color: var(--ok);
+}
+
+.gi-badge {
+  display: inline-block;
+  margin-right: 0.4rem;
+  padding: 0.05rem 0.45rem;
+  border: 1px solid var(--accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.gi-pass {
+  max-width: 34rem;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.gi-qr {
+  width: min(100%, 22rem);
+  margin: 1.25rem auto 0.5rem;
+  padding: 0.5rem;
+  background: #fff;
+}
+
+.gi-qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.gi-qr__hint {
+  text-align: center;
+  margin: 0.25rem 0 1rem;
+}
+
+.gi-bib {
+  text-align: center;
+  font-size: 1.5rem;
+}
+
+.gi-code {
+  margin: 0.5rem 0 0;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: clamp(2.5rem, 14vw, 4.5rem);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: var(--accent);
+}
+
+/* ---------- Contenuti modificabili dal gestionale ---------- */
+
+.site-notice {
+  background: var(--accent);
+  color: var(--accent-ink);
+  text-align: center;
+  padding: 0.6rem 1rem;
+  font-weight: 600;
+}
+
+.site-notice a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.brand__name {
+  font-weight: 700;
+  font-size: 1.25rem;
+  color: var(--text-main);
+}
+
+.site-footer__links {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.site-footer a {
+  color: inherit;
+}
+
+.site-footer__social a {
+  text-decoration: underline;
+}
+
+.prose img {
+  max-width: 100%;
+  height: auto;
 }

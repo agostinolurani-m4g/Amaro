@@ -1,0 +1,521 @@
+/* Palestra: libreria schede, editor e sessione guidata */
+
+.gym-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 760px;
+}
+
+.gym-figure {
+  color: var(--text-2);
+  flex: none;
+}
+
+.gym-figure__ground {
+  opacity: 0.3;
+}
+
+.gym-figure__props {
+  opacity: 0.5;
+}
+
+.gym-figure__plate {
+  color: var(--accent);
+  stroke: none;
+}
+
+.gym-flash {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(74, 222, 128, 0.5);
+  background: rgba(74, 222, 128, 0.12);
+  cursor: pointer;
+}
+
+.gym-resume {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-color: var(--accent);
+}
+
+.gym-resume p {
+  margin: 0;
+}
+
+.gym-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gym-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gym-card .muted-copy {
+  margin: 0;
+}
+
+.gym-card__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gym-card__title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gym-card__title strong {
+  font-size: 1.05rem;
+}
+
+.gym-card__title small {
+  color: var(--muted);
+}
+
+.gym-card__actions,
+.gym-card__plan,
+.gym-editor__actions,
+.gym-player__actions,
+.gym-player__nav,
+.gym-player__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.gym-card__plan input,
+.gym-editor__add select,
+.gym-edit-ex input,
+.gym-edit-ex select,
+.gym-edit-ex textarea {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  color: var(--text);
+  font: inherit;
+  min-width: 0;
+}
+
+.gym-exlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gym-exlist li {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.gym-exlist li > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.gym-exlist p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.gym-exlist .rich-text__link {
+  align-self: flex-start;
+}
+
+.gym-exlist__dose {
+  color: var(--accent-2);
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+/* ---------- editor ---------- */
+
+.gym-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gym-edit-ex {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.gym-edit-ex__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gym-edit-ex__name {
+  flex: 1;
+  font-weight: 600;
+}
+
+.gym-edit-ex__order {
+  display: flex;
+  gap: 4px;
+}
+
+.gym-edit-ex__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px;
+  align-items: end;
+}
+
+.gym-edit-ex label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.gym-edit-ex label.gym-edit-ex__check {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 8px;
+}
+
+.gym-edit-ex__more {
+  font-size: 0.9rem;
+}
+
+.gym-edit-ex__more summary {
+  cursor: pointer;
+  color: var(--accent-2);
+}
+
+.gym-edit-ex__more label {
+  margin-top: 8px;
+}
+
+.gym-editor__add select {
+  width: 100%;
+}
+
+/* ---------- sessione guidata ---------- */
+
+.gym-player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.gym-player--work {
+  border-color: var(--accent);
+}
+
+.gym-player--rest {
+  border-color: #4ade80;
+}
+
+.gym-player__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.gym-player__progress {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.gym-player__bar {
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+
+.gym-player__bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s;
+}
+
+.gym-player__phase {
+  margin: 6px 0 0;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 0.8rem;
+  color: var(--accent-2);
+}
+
+.gym-player--rest .gym-player__phase {
+  color: #4ade80;
+}
+
+.gym-player__name {
+  margin: 0;
+  font-size: clamp(1.5rem, 6vw, 2.2rem);
+  line-height: 1.15;
+}
+
+.gym-player__set {
+  margin: 0;
+  font-size: 1.1rem;
+  color: var(--text-2);
+}
+
+.gym-player__stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  min-height: 150px;
+}
+
+.gym-player__clock {
+  font-size: clamp(3.4rem, 18vw, 5.5rem);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.gym-player__clock--hot {
+  color: var(--accent);
+}
+
+.gym-player__clock--reps {
+  color: var(--accent-2);
+}
+
+.gym-player__main {
+  width: 100%;
+  max-width: 420px;
+  padding: 18px 20px;
+  font-size: 1.2rem;
+}
+
+.gym-player__actions {
+  justify-content: center;
+}
+
+.gym-player__actions .btn {
+  padding: 12px 18px;
+}
+
+.gym-tweaks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.gym-stepper {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.gym-stepper button {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+
+.gym-stepper span {
+  min-width: 92px;
+  padding: 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gym-player__how {
+  margin: 0;
+  max-width: 560px;
+  color: var(--text-2);
+  line-height: 1.5;
+  text-align: left;
+}
+
+.gym-player__links {
+  justify-content: center;
+  gap: 16px;
+}
+
+.gym-player__nav {
+  justify-content: center;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  width: 100%;
+}
+
+.gym-checklist {
+  list-style: none;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+
+.gym-checklist__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+
+.gym-checklist__row--current {
+  border-color: var(--accent);
+}
+
+.gym-checklist__name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.gym-checklist__name span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.gym-checklist__sets {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.gym-check {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.gym-check--on {
+  background: #4ade80;
+  border-color: #4ade80;
+  color: #06250f;
+  font-weight: 700;
+}
+
+.gym-finish-stats {
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+}
+
+.gym-finish-stats div {
+  display: flex;
+  flex-direction: column;
+}
+
+.gym-finish-stats strong {
+  font-size: 2rem;
+}
+
+.gym-finish-stats span,
+.gym-label {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 0;
+}
+
+.gym-rpe {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.gym-rpe__btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.gym-rpe__btn--on {
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 700;
+}
+
+.gym-player--finished .form-row {
+  width: 100%;
+  max-width: 420px;
+  text-align: left;
+}
+
+/* ---------- scheda proposta dal coach ---------- */
+
+.artifact--gym .gym-exlist li {
+  padding-top: 8px;
+}

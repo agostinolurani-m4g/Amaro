@@ -1,0 +1,68 @@
+{% extends "_layout.html" %}
+{% set page_title = "Sito: home" %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/contenuti.css?v=1">{% endblock %}
+{% block content %}
+{% call ui.page_head("Pagine e testi del sito", "Quello che salvi qui va subito online") %}
+  {% if public_url %}<a class="btn" href="{{ public_url }}" target="_blank" rel="noopener">{{ ui.icon("external", "icon-sm") }}Vedi il sito</a>{% endif %}
+{% endcall %}
+{% include "_sito_tabs.html" %}
+
+<form method="post" enctype="multipart/form-data" action="{{ PREFIX }}/sito">
+  {{ csrf_input(csrf_token) }}
+
+  <section class="card">
+    <div class="card-head"><h2>Apertura della home</h2></div>
+    <div class="card-body"><div class="form-grid">
+      {{ ui.textarea("hero_quote", "Frase di apertura", v.hero_quote, rows=3, help="La frase grande in cima alla home. Vuota = il nome dell'associazione.") }}
+      <div class="field">
+        <label for="f-hero_image">Foto di apertura</label>
+        {% if v.hero_image_url %}
+        <img class="blog-cover" src="{{ v.hero_image_url }}" alt="">
+        <label class="check-row"><input type="checkbox" name="hero_image_remove" value="1"> <span>Togli la foto</span></label>
+        {% else %}
+        <label class="check-row"><input type="checkbox" name="hero_image_reset" value="1"> <span>Rimetti la foto predefinita (se c'è)</span></label>
+        {% endif %}
+        <input type="file" id="f-hero_image" name="hero_image" accept="image/jpeg,image/png,image/webp">
+        <span class="help">JPG, PNG o WebP: viene ridimensionata da sola. Meglio orizzontale.</span>
+      </div>
+      {{ ui.input("hero_image_alt", "Descrizione della foto", v.hero_image_alt, help="Per chi usa un lettore di schermo e per i motori di ricerca.", attrs='maxlength="200"') }}
+      {{ ui.input("hero_cta1_label", "Primo pulsante: testo", v.hero_cta1_label, help="Vuoto = pulsante nascosto.", attrs='maxlength="40"') }}
+      {{ ui.input("hero_cta1_url", "Primo pulsante: indirizzo", v.hero_cta1_url, placeholder="/tesseramento") }}
+      {{ ui.input("hero_cta2_label", "Secondo pulsante: testo", v.hero_cta2_label, attrs='maxlength="40"') }}
+      {{ ui.input("hero_cta2_url", "Secondo pulsante: indirizzo", v.hero_cta2_url, placeholder="/calendario") }}
+    </div></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Avviso in evidenza</h2></div>
+    <div class="card-body"><div class="form-grid">
+      {{ ui.checkbox("notice_active", "Mostra una fascia di avviso in cima a tutte le pagine", v.notice_active, help="Utile per iscrizioni aperte, rinvii per maltempo, assemblea dei soci.") }}
+      {{ ui.input("notice_text", "Testo dell'avviso", v.notice_text, attrs='maxlength="240"') }}
+      {{ ui.input("notice_url", "Link dell'avviso (facoltativo)", v.notice_url, placeholder="/eventi/…  oppure https://…") }}
+    </div></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Sezioni della home</h2></div>
+    <div class="card-body"><div class="form-grid">
+      {{ ui.checkbox("home_show_calendar", "Calendario ed eventi in evidenza", v.home_show_calendar) }}
+      {{ ui.input("home_calendar_title", "Titolo", v.home_calendar_title, attrs='maxlength="80"') }}
+      {{ ui.input("home_calendar_text", "Sottotitolo", v.home_calendar_text, attrs='maxlength="240"') }}
+      {{ ui.checkbox("home_show_blog", "Ultimi articoli del blog", v.home_show_blog, help="Compare solo se c'è almeno un articolo pubblicato.") }}
+      {{ ui.input("home_blog_title", "Titolo", v.home_blog_title, attrs='maxlength="80"') }}
+      {{ ui.input("home_blog_text", "Sottotitolo", v.home_blog_text, attrs='maxlength="240"') }}
+      {{ ui.checkbox("home_show_photos", "Foto segnate «In home»", v.home_show_photos) }}
+      {{ ui.input("home_photos_title", "Titolo", v.home_photos_title, attrs='maxlength="80"') }}
+      <div class="field"></div>
+      {{ ui.checkbox("home_show_merch", "Anteprima del merch", v.home_show_merch, help="Mostra i primi tre articoli del merch.") }}
+      {{ ui.input("home_merch_title", "Titolo", v.home_merch_title, attrs='maxlength="80"') }}
+      {{ ui.input("home_merch_text", "Sottotitolo", v.home_merch_text, attrs='maxlength="240"') }}
+    </div></div>
+  </section>
+
+  <div class="form-actions sticky-actions">
+    <span class="spacer"></span>
+    <button class="btn btn-primary" type="submit">Salva e pubblica</button>
+  </div>
+</form>
+{% endblock %}

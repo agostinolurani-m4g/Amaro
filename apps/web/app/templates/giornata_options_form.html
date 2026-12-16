@@ -1,0 +1,67 @@
+{# Opzioni d'iscrizione definite dallo staff (Giornata evento). Incluso da event_detail.html dentro il form. #}
+{% set _mpol = (event.medical_certificate_policy or 'optional')|lower %}
+{% set _rmode = (event.route_option_mode or 'distances')|lower %}
+{% set _std_medical_row = event.require_acsi_fci or _mpol != 'none' or (event.enable_route_option and _rmode == 'distances') or use_activities_config %}
+<fieldset class="fieldset gi-options" id="gi-options" data-base="{{ option_base_cents }}" data-medical-ids="{{ option_medical_ids | tojson | forceescape }}">
+  <legend>Le tue scelte</legend>
+  {% for g in option_groups %}
+  <div class="gi-group">
+    <p class="gi-group__title">{{ g.label }}{% if g.required and g.kind != 'qty' %} *{% endif %}</p>
+    {% if g.help_text %}<p class="muted gi-group__help">{{ g.help_text }}</p>{% endif %}
+    <div class="gi-choices">
+      {% for c in g.choices if c.active %}
+        {% set left = option_left.get(c.id) %}
+        {% set soldout = left is not none and left <= 0 %}
+        {% if g.kind == 'qty' %}
+          {% set maxq = [g.max_qty or 1, 1] | max %}
+          {% if left is not none %}{% set maxq = [maxq, left] | min %}{% endif %}
+          {% set cur = option_values.get('qty_' ~ c.id, 0) or 0 %}
+          <div class="gi-choice gi-choice--qty{% if soldout %} gi-choice--off{% endif %}">
+            <span class="gi-choice__body">
+              <span class="gi-choice__label">{{ c.label }}</span>
+              {% if c.description %}<span class="gi-choice__desc">{{ c.description }}</span>{% endif %}
+              <span class="gi-choice__meta">
+                {% if c.price_cents %}{{ euro(c.price_cents) }} cad.{% endif %}
+                {% if soldout %}Esaurito{% elif left is not none and left <= 10 %}Ultimi {{ left }}{% endif %}
+              </span>
+            </span>
+            <span class="gi-stepper" data-stepper>
+              <button type="button" class="gi-stepper__btn" data-step="-1" aria-label="Meno {{ c.label }}" {% if soldout %}disabled{% endif %}>&minus;</button>
+              <input type="number" name="qty_{{ c.id }}" min="0" max="{{ 0 if soldout else maxq }}" value="{{ cur }}" inputmode="numeric"
+                data-price="{{ c.price_cents or 0 }}" data-medical="{{ 1 if c.requires_medical else 0 }}" aria-label="Quantità {{ c.label }}" {% if soldout %}disabled{% endif %} />
+              <button type="button" class="gi-stepper__btn" data-step="1" aria-label="Più {{ c.label }}" {% if soldout %}disabled{% endif %}>+</button>
+            </span>
+          </div>
+        {% else %}
+          {% set picked = (c.id|string) in option_values.get('opt_' ~ g.id, []) %}
+          <label class="gi-choice{% if soldout %} gi-choice--off{% endif %}">
+            <input type="{{ 'radio' if g.kind == 'single' else 'checkbox' }}" name="opt_{{ g.id }}" value="{{ c.id }}"
+              data-price="{{ c.price_cents or 0 }}" data-medical="{{ 1 if c.requires_medical else 0 }}"
+              {% if picked %}checked{% endif %} {% if soldout %}disabled{% endif %} />
+            <span class="gi-choice__body">
+              <span class="gi-choice__label">{{ c.label }}</span>
+              {% if c.description %}<span class="gi-choice__desc">{{ c.description }}</span>{% endif %}
+              <span class="gi-choice__meta">
+                {% if c.price_cents %}{{ euro(c.price_cents) }}{% endif %}
+                {% if soldout %}Esaurito{% elif left is not none and left <= 10 %}Ultimi {{ left }} posti{% endif %}
+                {% if c.requires_medical %}Certificato medico agonistico richiesto{% endif %}
+              </span>
+            </span>
+          </label>
+        {% endif %}
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+
+  {% if option_medical_ids and not _std_medical_row %}
+  <div id="gi-medical-row" hidden>
+    <label for="gi_medical_certificate">Certificato medico agonistico *</label>
+    <input id="gi_medical_certificate" name="medical_certificate" type="file" accept=".pdf,image/*" />
+  </div>
+  {% endif %}
+
+  <p class="gi-total">Totale: <strong id="gi-total">{{ euro(option_base_cents) }}</strong>
+    <span class="muted">(il totale definitivo è calcolato al momento dell'invio)</span></p>
+</fieldset>
+<script src="/static/js/giornata-options.js" defer></script>

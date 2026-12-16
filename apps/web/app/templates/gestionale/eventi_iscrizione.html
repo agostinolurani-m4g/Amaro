@@ -35,6 +35,47 @@
       {{ ui.checkbox("waiver_accepted", "Liberatoria accettata", r.waiver_accepted, full=False) }}
     </div>
   </fieldset>
+  {% if option_groups %}
+  <fieldset class="section"><legend>Scelte dell'iscritto</legend>
+    <input type="hidden" name="choices_form" value="1">
+    {% for g in option_groups %}
+    <div class="field field-full"><label>{{ g.label }}{% if not g.public %} <span class="badge">solo staff</span>{% endif %}</label>
+      {% if g.help_text %}<span class="help">{{ g.help_text }}</span>{% endif %}
+      {% if g.kind == "single" %}
+        <label class="check-row"><input type="radio" name="opt_{{ g.id }}" value=""{% if not g.choices|selectattr("id", "in", selected.keys()|list)|list %} checked{% endif %}> <span>Nessuna</span></label>
+        {% for c in g.choices if c.active or c.id in selected %}
+        <label class="check-row"><input type="radio" name="opt_{{ g.id }}" value="{{ c.id }}"{% if c.id in selected %} checked{% endif %}{% if not c.active %} disabled{% endif %}> <span>{{ c.label }}{% if c.price_cents %} ({{ c.price_cents|euro }}){% endif %}{% if not c.active %} · disattiva{% endif %}</span></label>
+        {% endfor %}
+      {% elif g.kind == "multi" %}
+        {% for c in g.choices if c.active or c.id in selected %}
+        <label class="check-row"><input type="checkbox" name="opt_{{ g.id }}" value="{{ c.id }}"{% if c.id in selected %} checked{% endif %}{% if not c.active %} disabled{% endif %}> <span>{{ c.label }}{% if c.price_cents %} ({{ c.price_cents|euro }}){% endif %}{% if not c.active %} · disattiva{% endif %}</span></label>
+        {% endfor %}
+      {% else %}
+        {% for c in g.choices if c.active or c.id in selected %}
+        <label class="check-row"><span>{{ c.label }}{% if c.price_cents %} ({{ c.price_cents|euro }}){% endif %}</span> <input type="number" name="qty_{{ c.id }}" min="0" max="{{ g.max_qty }}" value="{{ selected.get(c.id, 0) }}"{% if not c.active %} disabled{% endif %} style="width:5rem"></label>
+        {% endfor %}
+      {% endif %}
+    </div>
+    {% endfor %}
+    <p class="small muted">Totale delle scelte: {{ choices_total|euro }}. Cambiare le scelte non ricalcola l'importo pagato.</p>
+  </fieldset>
+  {% endif %}
+  {% if pass_url or station_statuses %}
+  <fieldset class="section"><legend>Giornata evento</legend>
+    {% if pass_url %}<p>Pass del partecipante: <a href="{{ pass_url }}" target="_blank" rel="noopener">{{ pass_url }}</a></p>{% endif %}
+    {% if choice_badges %}<p>{% for b in choice_badges %}{{ ui.badge(b.badge ~ (" x" ~ b.qty if b.qty > 1 else "")) }} {% endfor %}</p>{% endif %}
+    {% if station_statuses %}
+    <ul class="list-plain">
+      {% for s in station_statuses %}
+      <li><span class="grow">{{ s.station.label }}</span>
+        {% if not s.applies %}<span class="faint">non spetta</span>
+        {% elif s.complete %}{{ ui.badge("Fatto" ~ (" " ~ s.done ~ "/" ~ s.due if s.due > 1 else ""), "ok") }}{% if s.mark and s.mark.at %} <span class="small muted">{{ s.mark.at|dataora }}</span>{% endif %}
+        {% else %}{{ ui.badge("Da fare" ~ (" " ~ s.done ~ "/" ~ s.due if s.due > 1 else ""), "warn") }}{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </fieldset>
+  {% endif %}
   <fieldset class="section"><legend>Pagamento e giorno gara</legend>
     <div class="form-grid">
       {{ ui.select("payment_status", "Stato del pagamento", statuses, r.payment_status or "") }}

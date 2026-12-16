@@ -38,6 +38,53 @@ class WattlabSyncTests(unittest.TestCase):
             again = get_member_sync(7, root)
             self.assertEqual(len(again["calendar"]), 2)
 
+    def test_gym_workouts_roundtrip(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            scheda = {"id": "g1", "name": "Gambe", "updatedAt": "2026-03-01T00:00:00Z"}
+            merged = merge_member_sync(8, {"gymWorkouts": [scheda]}, root)
+            self.assertEqual(merged["gymWorkouts"], [scheda])
+            self.assertEqual(get_member_sync(8, root)["gymWorkouts"], [scheda])
+
+    def test_gym_workouts_newer_updated_at_wins(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            merge_member_sync(
+                8, {"gymWorkouts": [{"id": "g1", "name": "nuovo", "updatedAt": "2026-03-02T00:00:00Z"}]}, root
+            )
+            merged = merge_member_sync(
+                8, {"gymWorkouts": [{"id": "g1", "name": "vecchio", "updatedAt": "2026-03-01T00:00:00Z"}]}, root
+            )
+            self.assertEqual([g["name"] for g in merged["gymWorkouts"]], ["nuovo"])
+
+    def test_put_without_gym_key_keeps_saved(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            merge_member_sync(
+                8, {"gymWorkouts": [{"id": "g1", "name": "Gambe", "updatedAt": "2026-03-01T00:00:00Z"}]}, root
+            )
+            merged = merge_member_sync(8, {"calendar": []}, root)
+            self.assertEqual(len(merged["gymWorkouts"]), 1)
+            self.assertEqual(len(get_member_sync(8, root)["gymWorkouts"]), 1)
+
+    def test_gym_workouts_newer_tombstone_stays(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            merge_member_sync(
+                8, {"gymWorkouts": [{"id": "g1", "name": "Gambe", "updatedAt": "2026-03-01T00:00:00Z"}]}, root
+            )
+            merge_member_sync(
+                8,
+                {"gymWorkouts": [{"id": "g1", "deleted": True, "updatedAt": "2026-03-05T00:00:00Z"}]},
+                root,
+            )
+            # un client in ritardo rimanda la versione vecchia: il tombstone resta
+            merged = merge_member_sync(
+                8, {"gymWorkouts": [{"id": "g1", "name": "Gambe", "updatedAt": "2026-03-01T00:00:00Z"}]}, root
+            )
+            self.assertEqual(len(merged["gymWorkouts"]), 1)
+            self.assertTrue(merged["gymWorkouts"][0].get("deleted"))
+
 
 if __name__ == "__main__":
     unittest.main()

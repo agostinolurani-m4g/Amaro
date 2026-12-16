@@ -22,7 +22,11 @@ class Settings(BaseSettings):
     )
     # Notifica server-to-server (urlpost) per i tesseramenti; vuoto = dominio di NEXI_SUCCESS_URL + /nexi/notifica
     nexipay_notify_url: str | None = Field(None, env='NEXI_NOTIFY_URL')
+    # Il ritorno del browser da Nexi conta come pagato solo con MAC valido (0 = vecchio comportamento)
+    nexi_verify_return: bool = Field(True, env='NEXI_VERIFY_RETURN')
     uploads_path: str = Field('uploads', env='UPLOAD_PATH')
+    # In produzione (HTTPS): cookie di sessione solo su HTTPS, HSTS, niente /docs, niente dati di esempio
+    production: bool = Field(False, env='PRODUCTION')
     google_vision_api_key: str | None = Field(None, env='GOOGLE_VISION_API_KEY')
     session_secret: str = Field('change-me-session', env='SESSION_SECRET')
     admin_username: str | None = Field(None, env='ADMIN_USERNAME')

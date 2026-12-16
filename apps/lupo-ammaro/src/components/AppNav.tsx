@@ -4,6 +4,7 @@ import { NavIcon } from "./NavIcon";
 const MOBILE_NAV: { id: Screen; label: string }[] = [
   { id: "today", label: "Oggi" },
   { id: "calendar", label: "Calendario" },
+  { id: "gym", label: "Palestra" },
   { id: "coach", label: "Coach" },
   { id: "profile", label: "Profilo" },
 ];
@@ -11,6 +12,7 @@ const MOBILE_NAV: { id: Screen; label: string }[] = [
 const NAV_ITEMS: { id: Screen; label: string }[] = [
   { id: "connect", label: "Rullo" },
   { id: "workouts", label: "Allenamenti" },
+  { id: "gym", label: "Palestra" },
   { id: "coach", label: "Coach" },
   { id: "calendar", label: "Calendario" },
   { id: "history", label: "Storico" },

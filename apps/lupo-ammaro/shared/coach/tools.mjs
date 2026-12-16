@@ -49,6 +49,7 @@ function newId() {
 
 const STEP_KINDS = ["warmup", "steady", "interval", "recovery", "cooldown"];
 const TYPE_KEYS = Object.keys(SESSION_TYPES);
+const GYM_FIGURES = ["squat", "deadlift", "lunge", "stepup", "bridge", "calf", "legpress", "plank", "sideplank", "pushup", "row", "press", "pullup", "crunch", "superman", "stretch"];
 
 const MMP_LABELS = MMP_WINDOWS.map((s) => (s < 60 ? `${s}s` : `${Math.round(s / 60)}m`));
 
@@ -146,6 +147,30 @@ export const TOOLS = [
     description: { type: "string" },
     blocks: blockSchema,
   }, ["name", "blocks"]),
+  fn("crea_palestra", "Crea una scheda di palestra/forza/core guidata (esercizi con serie, ripetizioni o secondi, carico, recupero, descrizione). L'atleta la esegue con il timer dell'app. Con 'data' viene proposta anche per il calendario.", {
+    name: { type: "string" },
+    description: { type: "string", description: "Scopo della seduta in una riga" },
+    data: { type: "string", description: "YYYY-MM-DD in cui metterla in calendario (facoltativa)" },
+    exercises: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          name: { type: "string" },
+          description: { type: "string", description: "Come si esegue, 1-3 frasi con i punti tecnici" },
+          figure: { type: "string", enum: GYM_FIGURES, description: "Disegno più simile al movimento" },
+          sets: { type: "integer" },
+          reps: { type: "integer", description: "Ripetizioni per serie (oppure durationSecs)" },
+          durationSecs: { type: "integer", description: "Per esercizi a tempo (plank, isometrie)" },
+          perSide: { type: "boolean", description: "Ripetizioni o tempo per ogni lato" },
+          loadKg: { type: "number", description: "Carico in kg, solo se l'atleta lo ha indicato o è noto dalle schede salvate" },
+          loadNote: { type: "string", description: "Carico a parole: corpo libero, RPE 7, 70% 1RM, elastico" },
+          restSecs: { type: "integer", description: "Recupero tra le serie in secondi" },
+        },
+        required: ["name", "sets", "restSecs"],
+      },
+    },
+  }, ["name", "exercises"]),
   fn("predici_allenamento", "Predice TSS, IF, kJ, CHO, W'bal minimo e lattato di un workout a blocchi senza salvarlo.", {
     blocks: blockSchema,
   }, ["blocks"]),
@@ -220,6 +245,7 @@ const GROUPS = [
   { re: /lattat|soglia|vo2|vlamax|fatmax|zon[ae]|lt1|lt2|mlss|\bcp\b|w'|w prime|profilo|fisiolog/, tools: ["stima_lattato", "curva_lattato", "curva_potenza", "record_personali"] },
   { re: /pian|settiman|programm|periodizz|gara|evento|granfondo|mese|macrocicl|blocco/, tools: ["genera_piano", "preferenze_atleta", "trend", "aggiorna_piano_settimanale", "sposta_sessione"] },
   { re: /allenament|workout|ripetut|intervall|crea|genera|sweet|sst|30\/30|over|test ftp/, tools: ["genera_allenamento", "crea_allenamento", "predici_allenamento", "lista_allenamenti"] },
+  { re: /palestr|forza|pesi|squat|stacc|core|plank|addominal|corpo libero|gym|esercizi/, tools: ["crea_palestra", "lista_allenamenti", "consulta_knowledge"] },
   { re: /oggi|stanc|dormit|fatic|dolor|adatt|riposo|tempo libero|poco tempo|malat|influenz/, tools: ["adatta_oggi", "sposta_sessione", "preferenze_atleta"] },
   { re: /spost|anticip|posticip|non posso|impegn|salt|cambia|fuori|viagg|cena|lavoro/, tools: ["sposta_sessione", "aggiorna_piano_settimanale", "preferenze_atleta", "registra_impegno"] },
   { re: /mangi|carbo|gel|aliment|idrat|carburant|fuel|bere|borracc|nutriz/, tools: ["carburante", "stima_lattato"] },
@@ -762,6 +788,39 @@ export function runTool(name, args, ctx, state) {
       return `Creato "${draft.name}". Previsione: ${predictionText(prediction)}. Conferma dall'artefatto per salvarlo.`;
     }
 
+    case "crea_palestra": {
+      const exercises = (Array.isArray(args.exercises) ? args.exercises : [])
+        .filter((x) => x && x.name)
+        .slice(0, 14)
+        .map((x) => {
+          const timed = Number(x.durationSecs) > 0 && !(Number(x.reps) > 0);
+          const load = Number(x.loadKg);
+          return {
+            name: String(x.name).slice(0, 80),
+            description: x.description ? String(x.description).slice(0, 600) : undefined,
+            figure: GYM_FIGURES.includes(x.figure) ? x.figure : undefined,
+            sets: Math.min(12, Math.max(1, Math.round(num(x.sets, 3)))),
+            reps: timed ? undefined : Math.min(100, Math.max(1, Math.round(num(x.reps, 10)))),
+            durationSecs: timed ? Math.min(900, Math.max(5, Math.round(Number(x.durationSecs)))) : undefined,
+            perSide: x.perSide ? true : undefined,
+            loadKg: Number.isFinite(load) && load > 0 ? load : undefined,
+            loadNote: x.loadNote ? String(x.loadNote).slice(0, 60) : undefined,
+            restSecs: Math.min(600, Math.max(0, Math.round(num(x.restSecs, 60)))),
+          };
+        });
+      if (!exercises.length) return "Scheda senza esercizi validi.";
+      const draft = {
+        name: String(args.name ?? "Palestra").slice(0, 80),
+        description: args.description ? String(args.description).slice(0, 300) : undefined,
+        exercises,
+      };
+      const date = args.data && isoDay(args.data) >= e.today ? isoDay(args.data) : undefined;
+      state.artifacts = state.artifacts.filter((a) => !(a.type === "gym" && a.draft?.name === draft.name));
+      state.artifacts.push({ type: "gym", draft, date });
+      const sets = exercises.reduce((n, x) => n + x.sets, 0);
+      return `Scheda "${draft.name}" pronta: ${exercises.length} esercizi, ${sets} serie${date ? `, proposta per il ${date}` : ""}. L'atleta la salva dal pannello artefatti e la esegue in Palestra con la guida a tempo.`;
+    }
+
     case "predici_allenamento": {
       const blocks = cleanBlocks(args.blocks);
       if (!blocks.length) return "Nessun blocco valido.";
@@ -771,8 +830,9 @@ export function runTool(name, args, ctx, state) {
 
     case "lista_allenamenti": {
       const workouts = ctx.workouts ?? [];
-      if (!workouts.length) return "Nessun allenamento salvato.";
-      return JSON.stringify(workouts.slice(0, 40).map((w) => ({ nome: w.name, min: minutes(w.durationSecs), categoria: w.category ?? "custom" })));
+      const gym = (ctx.gymWorkouts ?? []).slice(0, 12).map((g) => ({ nome: g.name, categoria: "palestra", esercizi: g.exercises }));
+      if (!workouts.length && !gym.length) return "Nessun allenamento salvato.";
+      return JSON.stringify([...workouts.slice(0, 40).map((w) => ({ nome: w.name, min: minutes(w.durationSecs), categoria: w.category ?? "custom" })), ...gym]);
     }
 
     case "genera_piano": {

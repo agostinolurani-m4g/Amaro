@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}{{ event.title }} · {{ settings.app_name }}{% endblock %}
+{% block title %}{{ event.title }} · {{ site.name }}{% endblock %}
 
 {% block content %}
   {% set event_route_gpx = event_route_gpx|default([]) %}
@@ -12,6 +12,13 @@
       <h1>{{ event.title }}</h1>
       {% if registration_notice %}
         <p class="alert alert--success">{{ registration_notice }}</p>
+      {% endif %}
+      {% if pass_url %}
+        <p class="alert alert--info">
+          Il tuo pass personale con il QR da mostrare alle postazioni:
+          <a class="link" href="{{ pass_url }}">apri il pass</a>.
+          Salvalo nei preferiti o aggiungilo alla schermata Home del telefono.
+        </p>
       {% endif %}
       {% if waitlist_notice %}
         <p class="alert alert--success">{{ waitlist_notice }}</p>
@@ -86,6 +93,16 @@
       {% endif %}
     </article>
   </section>
+
+  {% if event.food_online_open %}
+  <section class="section">
+    <article class="card card--spacious gi-callout">
+      <h2>Mangia senza fare la coda</h2>
+      <p>Ordina online il cibo e le bevande, paga con carta e ritira allo stand mostrando il QR.</p>
+      <a class="btn btn-primary" href="/eventi/{{ event.slug }}/cibo">Ordina online</a>
+    </article>
+  </section>
+  {% endif %}
 
   {% if event_route_gpx and event_route_gpx | length > 0 %}
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
@@ -651,6 +668,10 @@
           placeholder="Indica eventuali intolleranze o allergie."
           {% if event.require_intolerances %}required{% endif %}
         >{{ form_values.intolerances }}</textarea>
+
+        {% if option_groups %}
+          {% include "giornata_options_form.html" %}
+        {% endif %}
 
         {% if event.enable_lunch_option %}
         <fieldset class="fieldset">

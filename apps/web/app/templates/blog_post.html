@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}{{ post.title }} · {{ settings.app_name }}{% endblock %}
+{% block title %}{{ post.title }} · {{ site.name }}{% endblock %}
 
 {% block head %}
   {% if preview %}<meta name="robots" content="noindex" />{% endif %}

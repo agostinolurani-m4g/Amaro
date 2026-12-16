@@ -38,6 +38,7 @@
     <div class="field"><label for="pagamento">Pagamento</label><select id="pagamento" name="pagamento" data-autosubmit><option value="">Tutti</option><option value="pagato"{% if f.pagamento == 'pagato' %} selected{% endif %}>Pagato</option><option value="da_pagare"{% if f.pagamento == 'da_pagare' %} selected{% endif %}>Da pagare</option></select></div>
     {% if used_routes %}<div class="field"><label for="percorso">Percorso</label><select id="percorso" name="percorso" data-autosubmit><option value="">Tutti</option>{% for k in used_routes %}<option value="{{ k }}"{% if f.percorso == k %} selected{% endif %}>{{ routes.get(k|lower, k) }}</option>{% endfor %}</select></div>{% endif %}
     {% if used_disciplines %}<div class="field"><label for="disciplina">Disciplina</label><select id="disciplina" name="disciplina" data-autosubmit><option value="">Tutte</option>{% for k in used_disciplines %}<option value="{{ k }}"{% if f.disciplina == k %} selected{% endif %}>{{ disciplines.get(k|lower, k) }}</option>{% endfor %}</select></div>{% endif %}
+    {% if option_groups %}<div class="field"><label for="scelta">Scelta</label><select id="scelta" name="scelta" data-autosubmit><option value="">Tutte</option>{% for g in option_groups %}<optgroup label="{{ g.label }}">{% for c in g.choices %}<option value="{{ c.id }}"{% if f.scelta == c.id|string %} selected{% endif %}>{{ c.label }}</option>{% endfor %}</optgroup>{% endfor %}</select></div>{% endif %}
     <div class="field"><label for="checkin">Check-in</label><select id="checkin" name="checkin" data-autosubmit><option value="">Tutti</option><option value="si"{% if f.checkin == 'si' %} selected{% endif %}>Presenti</option><option value="no"{% if f.checkin == 'no' %} selected{% endif %}>Non presenti</option></select></div>
     <button class="btn" type="submit">{{ ui.icon("search", "icon-sm") }}Filtra</button>
     <a class="btn btn-ghost" href="{{ PREFIX }}/eventi/{{ event.id }}/iscrizioni">Azzera</a>
@@ -55,7 +56,8 @@
             <div class="cell-sub">iscritto il {{ r.created_at|data }}</div></td>
           <td>{{ routes.get((r.route_length or "")|lower, r.route_length or "") }}<div class="cell-sub">{{ disciplines.get((r.discipline or "")|lower, r.discipline or "") }}{% if r.team_name %} · {{ r.team_name }}{% endif %}</div></td>
           <td>{% if r.lunch_option %}{{ ui.badge("Pranzo" ~ (" +" ~ r.lunch_guests if r.lunch_guests else "")) }}{% endif %}
-              {% if r.jersey_size %}{{ ui.badge("Maglia " ~ r.jersey_size ~ (" " ~ r.jersey_gender if r.jersey_gender else "")) }}{% endif %}</td>
+              {% if r.jersey_size %}{{ ui.badge("Maglia " ~ r.jersey_size ~ (" " ~ r.jersey_gender if r.jersey_gender else "")) }}{% endif %}
+              {% for b in reg_choices.get(r.id, []) %}{{ ui.badge(b.badge ~ (" x" ~ b.qty if b.qty > 1 else ""), "accent") }} {% endfor %}</td>
           {% if sensitive %}<td class="small">
             {% if r.medical_stored_filename %}<a href="{{ PREFIX }}/eventi/{{ event.id }}/iscrizioni/{{ r.id }}/file/medical">Certificato</a><br>{% endif %}
             {% if r.acsi_fci_stored_filename %}<a href="{{ PREFIX }}/eventi/{{ event.id }}/iscrizioni/{{ r.id }}/file/acsi_fci">Tessera</a><br>{% endif %}

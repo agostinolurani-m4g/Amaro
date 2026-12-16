@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { logout, restoreSession } from "./lib/amaroAuth";
 import { getLastSessionSamples } from "./hooks/useBle";
 import { MembershipBlockedPage } from "./pages/MembershipBlockedPage";
@@ -39,12 +39,14 @@ import { LeaderboardPage } from "./pages/LeaderboardPage";
 import { CoachPage } from "./pages/CoachPage";
 import { TodayPage } from "./pages/TodayPage";
 import { MobileCalendarPage } from "./pages/MobileCalendarPage";
+import { GymPage, type GymStartRequest } from "./pages/GymPage";
 import { useMobileShell } from "./hooks/useMobileShell";
 import { pullMemberSync } from "./lib/syncClient";
 import { isTauri } from "./lib/runtime";
 import type {
   AuthSession,
   CalendarEntry,
+  GymWorkout,
   PersonalRecordHit,
   Screen,
   SessionSeriesPoint,
@@ -81,6 +83,7 @@ function App() {
     ftpWatts: 200,
   });
   const [activeWorkout, setActiveWorkout] = useState<Workout | null>(null);
+  const [gymStart, setGymStart] = useState<GymStartRequest | null>(null);
   const [sessionEval, setSessionEval] = useState<SessionEvaluation | null>(null);
   const [coachComment, setCoachComment] = useState<string | null>(null);
   const [coachCommentPending, setCoachCommentPending] = useState(false);
@@ -168,7 +171,9 @@ function App() {
           e.entryType === "planned" &&
           e.date === today &&
           (!!activeWorkout?.id && e.workoutId === activeWorkout.id),
-      ) ?? calendarBefore.find((e) => e.entryType === "planned" && e.date === today);
+      ) ??
+      // Una seduta di palestra in programma non va agganciata a un'uscita sui rulli.
+      calendarBefore.find((e) => e.entryType === "planned" && e.date === today && e.sport !== "strength");
     try {
       const samples = await getLastSessionSamples();
       const points = pointsFromSamples(samples);
@@ -286,6 +291,12 @@ function App() {
     setLastSavedEntry(next);
   }
 
+  const startGym = useCallback((workout: GymWorkout, entry?: CalendarEntry) => {
+    setGymStart({ workout, entry });
+    setScreen("gym");
+  }, []);
+  const clearGymStart = useCallback(() => setGymStart(null), []);
+
   if (authLoading) {
     return (
       <div className="login-shell">
@@ -390,13 +401,17 @@ function App() {
           />
         )}
 
-        {screen === "today" && <TodayPage />}
+        {screen === "today" && <TodayPage onStartGym={startGym} onOpenGym={() => setScreen("gym")} />}
+
+        {screen === "gym" && <GymPage startRequest={gymStart} onStartHandled={clearGymStart} />}
 
         {screen === "calendar" &&
           (mobileShell ? (
-            <MobileCalendarPage />
+            <MobileCalendarPage onStartGym={startGym} onOpenGym={() => setScreen("gym")} />
           ) : (
             <CalendarPage
+              onStartGym={startGym}
+              onOpenGym={() => setScreen("gym")}
               onStartWorkout={(workout) => {
                 setActiveWorkout(workout);
                 setScreen(connection.status === "connected" ? "live" : "connect");

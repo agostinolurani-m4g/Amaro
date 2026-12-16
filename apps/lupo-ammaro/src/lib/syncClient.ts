@@ -2,7 +2,7 @@ import { amaroJson } from "./amaroAuth";
 import { browserExportSyncSlice, browserImportSyncSlice } from "./browserStorage";
 import { isTauri } from "./runtime";
 import { mergeSyncBundles, type SyncBundle } from "./syncMerge";
-import type { CalendarEntry, LifeBlock, UserProfile, Workout } from "../types";
+import type { CalendarEntry, GymWorkout, LifeBlock, UserProfile, Workout } from "../types";
 import { invoke } from "@tauri-apps/api/core";
 
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -14,11 +14,12 @@ async function tauriExportSlice(): Promise<SyncBundle> {
     invoke<UserProfile>("get_profile").catch(() => null),
     invoke<Workout[]>("list_workouts").catch(() => []),
   ]);
-  const [checkins, athleteSettings, chat, lifeBlocks] = await Promise.all([
+  const [checkins, athleteSettings, chat, lifeBlocks, gymWorkouts] = await Promise.all([
     invoke<unknown[] | null>("get_doc", { name: "checkins" }).catch(() => []),
     invoke<unknown | null>("get_doc", { name: "athlete_settings" }).catch(() => null),
     invoke<unknown[] | null>("get_doc", { name: "coach_chat" }).catch(() => []),
     invoke<LifeBlock[] | null>("get_doc", { name: "life_blocks" }).catch(() => []),
+    invoke<GymWorkout[] | null>("get_doc", { name: "gym_workouts" }).catch(() => []),
   ]);
   return {
     calendar,
@@ -28,6 +29,7 @@ async function tauriExportSlice(): Promise<SyncBundle> {
     athleteSettings: athleteSettings ?? null,
     chat: chat ?? [],
     lifeBlocks: lifeBlocks ?? [],
+    gymWorkouts: gymWorkouts ?? [],
   };
 }
 
@@ -45,6 +47,7 @@ async function tauriImportSlice(bundle: SyncBundle): Promise<void> {
   }
   if (bundle.chat) await invoke("save_doc_cmd", { name: "coach_chat", value: bundle.chat });
   if (bundle.lifeBlocks) await invoke("save_doc_cmd", { name: "life_blocks", value: bundle.lifeBlocks });
+  if (bundle.gymWorkouts) await invoke("save_doc_cmd", { name: "gym_workouts", value: bundle.gymWorkouts });
 }
 
 async function localSlice(): Promise<SyncBundle> {
@@ -57,6 +60,7 @@ async function localSlice(): Promise<SyncBundle> {
     athleteSettings: slice.athleteSettings,
     chat: slice.chat ?? [],
     lifeBlocks: (slice.lifeBlocks ?? []) as LifeBlock[],
+    gymWorkouts: slice.gymWorkouts ?? [],
     profile: slice.profile,
   };
 }
@@ -73,6 +77,7 @@ async function applySlice(bundle: SyncBundle): Promise<void> {
     athleteSettings: bundle.athleteSettings,
     chat: bundle.chat,
     lifeBlocks: bundle.lifeBlocks,
+    gymWorkouts: bundle.gymWorkouts,
     profile: (bundle.profile as UserProfile | null | undefined) ?? undefined,
   });
 }

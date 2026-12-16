@@ -60,7 +60,9 @@ BASE_DIR = Path(__file__).resolve().parent
 UPLOADS_DIR = (BASE_DIR / settings.uploads_path).resolve()
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 def _hash_password(raw: str) -> str:
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    from .gestionale import security
+
+    return security.hash_password(raw)
 
 
 def _generate_member_password() -> tuple[str, str]:
@@ -188,15 +190,27 @@ class AdminAuth(AuthenticationBackend):
         form = await request.form()
         username = form.get("username")
         password = form.get("password")
+        import hmac
+
+        from .gestionale import security
+
+        ip = request.client.host if request.client else "?"
+        key = f"admin:{username or ''}"
+        if security.login_blocked(ip, key):
+            return False
         env_ok = bool(
             settings.admin_username
             and settings.admin_password
-            and username == settings.admin_username
-            and password == settings.admin_password
+            and isinstance(username, str)
+            and isinstance(password, str)
+            and hmac.compare_digest(username.encode(), settings.admin_username.encode())
+            and hmac.compare_digest(password.encode(), settings.admin_password.encode())
         )
         if env_ok or await run_in_threadpool(_staff_superadmin, username, password):
+            security.clear_failures(ip, key)
             request.session["admin_authenticated"] = True
             return True
+        security.record_failure(ip, key)
         return False
 
     async def logout(self, request: Request) -> bool:

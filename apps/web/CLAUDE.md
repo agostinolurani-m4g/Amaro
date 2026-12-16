@@ -10,9 +10,11 @@ Config: `app/config.py` (pydantic settings, tutte da env). DB: `app/database.py`
 | `main.py` | Home, eventi (`/eventi/{slug}`, iscrizione, lista attesa, GPX), merch, calendario, tesseramento (`/tesseramento*`), area soci (`/area-tesserati*`), documenti, mount `/static` e `/lupo` |
 | `models.py` | Modelli SQLAlchemy (eventi, merch, soci, documenti, iscrizioni, foto/album, blog, uscite soci, M4G…) |
 | `content.py` | Foto e blog: upload foto (Pillow: resize 1600/720 px, via EXIF/GPS) in `UPLOAD_PATH/media`, servite da `/media/{nome}` (solo nomi generati, mai i documenti soci); HTML blog ripulito con `nh3`; pagine `/foto`, `/foto/{slug}`, `/blog`, `/blog/{slug}` |
+| `site_content.py` | Testi e pagine del sito modificabili dal gestionale: `DEFAULTS` (chiavi + valori predefiniti), globale Jinja `site` (nome, logo, menu, contatti, quote: società del dominio, cache 30 s), pagine libere `/pagine/{slug}`, pagine di sistema `/associazione` e `/privacy`, `robots.txt`, `sitemap.xml`. Nuovo testo modificabile → chiave in `DEFAULTS` + campo in `gestionale/routes_sito.py` |
 | `nexi.py` | Firma payload Nexi/XPay (pagamenti) + verifica MAC esito; `urlpost` opzionale (usato solo dai tesseramenti → `POST /nexi/notifica` in `main.py`) |
 | `ocr.py` | Validazione documenti con Google Cloud Vision (REST) |
 | `acsi.py` | Excel ACSI + invio email automatico al tesseramento completo |
+| `giornata_public.py` | Giornata evento lato sito: opzioni nel modulo iscrizione, pass con QR `/eventi/{slug}/pass/{token}`, cibo online `/eventi/{slug}/cibo` e ordini `/eventi/{slug}/ordine/{token}` (Nexi con verifica MAC) |
 | `gestionale/` | **Gestionale multi-società** `/gestionale` (vedi sezione sotto e `docs/GESTIONALE.md`) |
 | `admin.py` + `admin_templates/` | `/admin` (sqladmin) = "Database (avanzato)" solo per superadmin: tabelle grezze, tool ACSI e statistiche vecchie. Foto, blog, merch e uscite ora stanno nel gestionale |
 | `seed.py` | Dati di esempio al primo avvio |
@@ -30,7 +32,7 @@ Config: `app/config.py` (pydantic settings, tutte da env). DB: `app/database.py`
 
 - Multi-società: modelli con `TenantMixin` (`database.py`) hanno `organization_id`; `tenancy.py` filtra in automatico SELECT, UPDATE e DELETE ORM sulla società attiva (gestionale: quella scelta; sito/API/`/admin`: quella del dominio, default 1 = Amaro) e la assegna alle righe nuove. Fuori da una richiesta (thread, script) NON filtra. Query trasversali: `.execution_options(skip_tenant_filter=True)`; slug unici: `core.unique_slug`.
 - `core.py`: `Ctx` (`Depends(get_ctx)`), `ctx.require(permesso)`, `await ctx.form()` (CSRF), `ctx.render/flash/redirect/audit`, helper euro/date/CSV, `NAV`. Permessi e ruoli in `security.py`. `__init__.py`: `ensure_gestionale_schema()` (ALTER all'avvio, società 1, superadmin da `ADMIN_*`) e `setup_gestionale()` (include i `routes_*.py`, importa da solo i `models_*.py`).
-- Aree: `routes_soci.py` (+`soci_service.py`: soci, documenti, import CSV, certificati, libro soci, ACSI), `routes_eventi.py` (+`eventi_service.py`: eventi, iscrizioni, pettorali, giorno gara, uscite), `routes_contabilita.py` (+`contabilita.py`, `models_contabilita.py`: prima nota, sync pagamenti online, rendiconto Mod. D, ricevute), `routes_comunicazioni.py` (+`segmenti.py`, `models_comunicazioni.py`), `routes_contenuti.py` (foto, blog, merch), `routes_impostazioni.py` (società, utenti, registro, piattaforma), `cli.py`.
+- Aree: `routes_soci.py` (+`soci_service.py`: soci, documenti, import CSV, certificati, libro soci, ACSI), `routes_eventi.py` (+`eventi_service.py`: eventi, iscrizioni, pettorali, giorno gara, uscite), `routes_contabilita.py` (+`contabilita.py`, `models_contabilita.py`: prima nota, sync pagamenti online, rendiconto Mod. D, ricevute), `routes_comunicazioni.py` (+`segmenti.py`, `models_comunicazioni.py`), `routes_contenuti.py` (foto, blog, merch), `routes_sito.py` (+`models_sito.py`: home, pagine, menu/contatti/social, testi e quote del tesseramento), `routes_impostazioni.py` (società, utenti, registro, piattaforma), `routes_giornata.py` + `routes_giornata_live.py` (+`giornata_service.py`, `models_giornata.py`: opzioni d'iscrizione, postazioni con scanner QR, cibo/cassa, tempi — vedi docs/GESTIONALE.md), `cli.py`.
 - Template `templates/gestionale/` (`_layout.html`, `_macros.html` come `ui`), static `static/gestionale/`.
 - Test: `tests/gestionale_helpers.py` (`GestionaleTestCase`: società di prova nuova per classe, cancellata alla fine) + `tests/test_gestionale_*.py`.
 
@@ -45,6 +47,8 @@ Config: `app/config.py` (pydantic settings, tutte da env). DB: `app/database.py`
 ```powershell
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
+Pagamenti: `/nexi/success` segna pagato solo con MAC Nexi valido (`_nexi_return_verified`; `NEXI_VERIFY_RETURN=0` lo spegne in emergenza); gli altri casi li chiude `/nexi/notifica`. Password soci: PBKDF2 (`security.verify_member_password` accetta i vecchi SHA-256 e li converte al login). `PRODUCTION=1` (in `render.yaml`): cookie solo HTTPS, HSTS, niente `/docs`.
+
 Env richiesti in CI: `NEXI_ENDPOINT`, `NEXI_SUCCESS_URL`, `NEXI_FAILURE_URL`, `SESSION_SECRET`, `M4G_SITE_PASSWORD`.
 
 ## Deploy

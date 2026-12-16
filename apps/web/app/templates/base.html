@@ -4,29 +4,28 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#4b0d36" />
-    <title>{% block title %}{{ settings.app_name }}{% endblock %}</title>
+    <title>{% block title %}{{ site.name }}{% endblock %}</title>
     <link rel="stylesheet" href="{{ url_for('static', path='css/styles.css') }}" />
-    {% block head %}{% endblock %}
+    {% block head %}{% if site.description %}<meta name="description" content="{{ site.description }}" />{% endif %}{% endblock %}
   </head>
   <body>
     {% set _path = request.url.path if request else '' %}
     <header class="site-header">
       <div class="brand">
         <a href="/">
-          <img
-            src="{{ url_for('static', path='img/logo.png') }}"
-            alt="{{ settings.app_name }}"
-            class="brand__logo"
-          />
+          {% if site.logo_url %}
+          <img src="{{ site.logo_url }}" alt="{{ site.name }}" class="brand__logo" />
+          {% else %}
+          <span class="brand__name">{{ site.name }}</span>
+          {% endif %}
         </a>
       </div>
-      <nav class="site-nav" aria-label="Navigazione principale">
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" hidden>Menu</button>
+      <nav class="site-nav" id="site-nav" aria-label="Navigazione principale">
         <a href="/" {% if _path == '/' %}aria-current="page"{% endif %}>Home</a>
-        <a href="/associazione" {% if _path.startswith('/associazione') %}aria-current="page"{% endif %}>Associazione</a>
-        <a href="/calendario" {% if _path.startswith('/calendario') or _path.startswith('/eventi') %}aria-current="page"{% endif %}>Calendario</a>
-        <a href="/blog" {% if _path.startswith('/blog') %}aria-current="page"{% endif %}>Blog</a>
-        <a href="/foto" {% if _path.startswith('/foto') %}aria-current="page"{% endif %}>Foto</a>
-        <a href="/tesseramento" {% if _path.startswith('/tesseramento') %}aria-current="page"{% endif %}>Tesseramento</a>
+        {% for item in site.nav %}
+        <a href="{{ item.href }}" {% if _path.startswith(item.href) or (item.key == 'calendario' and _path.startswith('/eventi')) %}aria-current="page"{% endif %}>{{ item.label }}</a>
+        {% endfor %}
         <a
           class="nav-icon"
           href="/area-tesserati"
@@ -41,6 +40,25 @@
         </a>
       </nav>
     </header>
+    <script>
+      (function () {
+        var btn = document.querySelector(".nav-toggle");
+        var nav = document.getElementById("site-nav");
+        if (!btn || !nav) return;
+        document.documentElement.classList.add("js");
+        btn.hidden = false;
+        btn.addEventListener("click", function () {
+          var open = nav.classList.toggle("is-open");
+          btn.setAttribute("aria-expanded", open ? "true" : "false");
+        });
+      })();
+    </script>
+
+    {% if site.flag('notice_active') and site.notice_text %}
+    <div class="site-notice" role="status">
+      {% if site.notice_url %}<a href="{{ site.notice_url }}">{{ site.notice_text }}</a>{% else %}{{ site.notice_text }}{% endif %}
+    </div>
+    {% endif %}
 
     <main class="page">
       {% block content %}{% endblock %}
@@ -49,17 +67,33 @@
     <footer class="site-footer">
       <div class="site-footer__inner">
         <p>
-          <strong>{{ settings.app_name }}</strong><br />
+          <strong>{{ site.legal_name }}</strong><br />
+          {% if site.address %}<small class="muted">{{ site.address }}</small><br />{% endif %}
+          {% if site.org.tax_code %}<small class="muted">C.F. {{ site.org.tax_code }}{% if site.org.vat_number %} &middot; P.IVA {{ site.org.vat_number }}{% endif %}</small><br />{% endif %}
+          {% if site.email or site.phone %}
+          <small>
+            {% if site.email %}<a href="mailto:{{ site.email }}">{{ site.email }}</a>{% endif %}
+            {% if site.email and site.phone %} &middot; {% endif %}
+            {% if site.phone %}<a href="tel:{{ site.phone | replace(' ', '') }}">{{ site.phone }}</a>{% endif %}
+          </small><br />
+          {% endif %}
           <small class="muted">&copy; {{ current_year }} &middot; Tutti i diritti riservati</small>
+          {% if site.footer_note %}<br /><small class="muted">{{ site.footer_note }}</small>{% endif %}
         </p>
-        <nav aria-label="Link utili">
-          <a href="/associazione">Associazione</a>
-          <a href="/calendario">Calendario</a>
-          <a href="/blog">Blog</a>
-          <a href="/foto">Foto</a>
-          <a href="/tesseramento">Tesseramento</a>
-          <a href="/area-tesserati">Area tesserati</a>
-        </nav>
+        <div class="site-footer__links">
+          <nav aria-label="Link utili">
+            {% for link in site.footer_links %}
+            <a href="{{ link.href }}">{{ link.label }}</a>
+            {% endfor %}
+          </nav>
+          {% if site.socials %}
+          <nav aria-label="Social" class="site-footer__social">
+            {% for social in site.socials %}
+            <a href="{{ social.href }}" target="_blank" rel="noopener noreferrer">{{ social.label }}</a>
+            {% endfor %}
+          </nav>
+          {% endif %}
+        </div>
       </div>
     </footer>
   </body>

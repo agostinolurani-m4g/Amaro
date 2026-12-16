@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Area tesserati · {{ settings.app_name }}{% endblock %}
+{% block title %}Area tesserati · {{ site.name }}{% endblock %}
 
 {% block content %}
   {% if member %}
@@ -32,6 +32,15 @@
         </div>
       {% endif %}
 
+      {% if member.payment_status == "paid" %}
+        <nav class="pill-nav" aria-label="Sezioni dell'area tesserati">
+          <a class="pill" href="#uscite">Uscite</a>
+          <a class="pill" href="#lupo">Lupo Ammaro</a>
+          <a class="pill" href="#documenti">Documenti</a>
+          <a class="pill" href="#dati">Profilo</a>
+        </nav>
+      {% endif %}
+
       {% if member.payment_status != "paid" %}
         <article class="card card--accent">
           <h3>Pagamento da completare</h3>
@@ -47,8 +56,10 @@
         <div class="card-grid card-grid--tight">
           <article class="card stat-card">
             <h3>Tessera</h3>
-            <p class="stat-card__value">{{ member.sport_type or "—" }}</p>
+            <p class="stat-card__value">Attiva</p>
             <dl class="kv">
+              <dt>Disciplina</dt>
+              <dd>{{ member.sport_type or "—" }}</dd>
               <dt>Tipologia</dt>
               <dd>{{ member.membership_type }}</dd>
               {% if member.document_id %}
@@ -58,6 +69,13 @@
               {% if membership_fee %}
                 <dt>Quota</dt>
                 <dd>{{ membership_fee }} &euro;</dd>
+              {% endif %}
+              {% if "iclismo" in (member.sport_type or "") %}
+                <dt>Scadenza</dt>
+                <dd>{% if "tletica" in member.sport_type %}Ciclismo: 31 dicembre · Atletica: 365 giorni{% else %}31 dicembre (anno solare){% endif %}</dd>
+              {% elif member.sport_type %}
+                <dt>Durata</dt>
+                <dd>365 giorni dall'emissione</dd>
               {% endif %}
             </dl>
           </article>
@@ -156,54 +174,52 @@
 
       <section class="section" id="lupo">
         <header class="section__header">
-          <h2>Lupo</h2>
-          <p class="muted">Le app per i tesserati: allenamento e uscite. Entri con la tessera, senza altri account.</p>
+          <h2>Lupo Ammaro</h2>
+          <p class="muted">Allenamento e uscite per i tesserati. Entri con le credenziali dell'area tesserati, senza altri account.</p>
         </header>
-        <article class="card card--accent">
-          <h2>Lupo Companion</h2>
-          <p class="muted">
-            Pianifica i giri, esplora percorsi e condizioni, organizza le uscite con il gruppo.
-            Ti riconosce dall'area tesserati: non serve un'altra password.
-          </p>
-          <div class="hero__actions">
-            <a class="btn btn-primary" href="/area-tesserati/companion">Apri Lupo Companion</a>
-          </div>
-        </article>
-      </section>
-
-      {% if wattlab_info %}
-        <section class="section" id="wattlab">
+        <div class="split">
           <article class="card card--accent">
-            <h2>Lupo Ammaro</h2>
+            <h3>Lupo Companion</h3>
             <p class="muted">
-              Sul telefono apri coach e calendario, sul PC scarica l'app per il rullo.
-              In entrambi i casi entri con le stesse credenziali dell'area tesserati.
+              Pianifica i giri, esplora percorsi e condizioni, organizza le uscite con il gruppo.
             </p>
             <div class="hero__actions">
-              <a class="btn btn-primary" href="/lupo/">Apri sul telefono</a>
-              {% if wattlab_info.available %}
-                <a class="btn btn-secondary" href="/area-tesserati/wattlab/download">Scarica per Windows</a>
-              {% endif %}
+              <a class="btn btn-primary" href="/area-tesserati/companion">Apri Lupo Companion</a>
             </div>
-            {% if wattlab_info.available %}
-              <dl class="wattlab-meta">
-                <dt>Versione</dt>
-                <dd>{{ wattlab_info.version }}</dd>
-                <dt>Piattaforma</dt>
-                <dd>Windows</dd>
-                <dt>File</dt>
-                <dd>{{ wattlab_info.filename }}</dd>
-                <dt>Dimensione</dt>
-                <dd>{{ wattlab_info.sizeLabel }}</dd>
-              </dl>
-            {% else %}
-              <p class="muted small">
-                L'app per Windows sarà disponibile a breve. Contatta la segreteria se ti serve subito.
-              </p>
-            {% endif %}
           </article>
-        </section>
-      {% endif %}
+
+          {% if wattlab_info %}
+            <article class="card card--accent" id="wattlab">
+              <h3>Coach e app per il rullo</h3>
+              <p class="muted">
+                Sul telefono apri coach e calendario, sul PC scarica l'app per il rullo.
+              </p>
+              <div class="hero__actions">
+                <a class="btn btn-primary" href="/lupo/">Apri sul telefono</a>
+                {% if wattlab_info.available %}
+                  <a class="btn btn-secondary" href="/area-tesserati/wattlab/download">Scarica per Windows</a>
+                {% endif %}
+              </div>
+              {% if wattlab_info.available %}
+                <dl class="wattlab-meta">
+                  <dt>Versione</dt>
+                  <dd>{{ wattlab_info.version }}</dd>
+                  <dt>Piattaforma</dt>
+                  <dd>Windows</dd>
+                  <dt>File</dt>
+                  <dd>{{ wattlab_info.filename }}</dd>
+                  <dt>Dimensione</dt>
+                  <dd>{{ wattlab_info.sizeLabel }}</dd>
+                </dl>
+              {% else %}
+                <p class="muted small">
+                  L'app per Windows sarà disponibile a breve. Contatta la segreteria se ti serve subito.
+                </p>
+              {% endif %}
+            </article>
+          {% endif %}
+        </div>
+      </section>
 
       <section class="section" id="documenti">
         <header class="section__header">
@@ -298,6 +314,10 @@
         </div>
       </section>
 
+      <section class="section" id="informative">
+        {% include "_acsi_info.html" %}
+      </section>
+
       <section class="section" id="dati">
         <header class="section__header">
           <h2>Il tuo profilo</h2>
@@ -310,6 +330,8 @@
               Puoi aggiornare dati anagrafici e di contatto. Se cambi email, userai la nuova per il login.
             </p>
             <form method="post" action="/area-tesserati/profilo" class="form">
+              <fieldset class="form-group">
+                <legend>Dati anagrafici</legend>
               <div class="form-grid">
                 <div>
                   <label for="profile_first_name">Nome</label>
@@ -328,29 +350,6 @@
                     name="last_name"
                     type="text"
                     value="{{ member.last_name }}"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div class="form-grid">
-                <div>
-                  <label for="profile_email">Email</label>
-                  <input
-                    id="profile_email"
-                    name="email"
-                    type="email"
-                    value="{{ member.email }}"
-                    required
-                  />
-                </div>
-                <div>
-                  <label for="profile_phone">Telefono</label>
-                  <input
-                    id="profile_phone"
-                    name="phone"
-                    type="tel"
-                    value="{{ member.phone or '' }}"
                     required
                   />
                 </div>
@@ -401,7 +400,36 @@
                   />
                 </div>
               </div>
+              </fieldset>
 
+              <fieldset class="form-group">
+                <legend>Contatti</legend>
+              <div class="form-grid">
+                <div>
+                  <label for="profile_email">Email</label>
+                  <input
+                    id="profile_email"
+                    name="email"
+                    type="email"
+                    value="{{ member.email }}"
+                    required
+                  />
+                </div>
+                <div>
+                  <label for="profile_phone">Telefono</label>
+                  <input
+                    id="profile_phone"
+                    name="phone"
+                    type="tel"
+                    value="{{ member.phone or '' }}"
+                    required
+                  />
+                </div>
+              </div>
+              </fieldset>
+
+              <fieldset class="form-group">
+                <legend>Documento e certificato</legend>
               <div class="form-grid">
                 <div>
                   <label for="profile_document_type">Tipo documento</label>
@@ -446,6 +474,7 @@
                   />
                 </div>
               </div>
+              </fieldset>
 
               <button class="btn btn-primary" type="submit">Salva modifiche</button>
             </form>

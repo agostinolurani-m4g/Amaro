@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}{{ album.title }} · Foto · {{ settings.app_name }}{% endblock %}
+{% block title %}{{ album.title }} · Foto · {{ site.name }}{% endblock %}
 
 {% block head %}
   {% if album.description %}<meta name="description" content="{{ album.description }}" />{% endif %}

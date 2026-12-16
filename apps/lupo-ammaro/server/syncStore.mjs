@@ -58,6 +58,7 @@ export function getMemberSync(memberId) {
     athleteSettings: readJson(path.join(dir, "athlete_settings.json"), null),
     profile: readJson(path.join(dir, "profile.json"), null),
     workouts: readJson(path.join(dir, "workouts.json"), []),
+    gymWorkouts: readJson(path.join(dir, "gym_workouts.json"), []),
     serverTime: new Date().toISOString(),
   };
 }
@@ -72,6 +73,8 @@ export function mergeMemberSync(memberId, incoming) {
     athleteSettings: pickNewerDoc(current.athleteSettings, incoming.athleteSettings),
     profile: pickNewerDoc(current.profile, incoming.profile),
     workouts: mergeById(current.workouts, incoming.workouts ?? []),
+    // client vecchi non mandano la chiave: si conserva quanto salvato
+    gymWorkouts: mergeById(current.gymWorkouts, incoming.gymWorkouts ?? []),
   };
 
   const dir = memberDir(memberId);
@@ -82,6 +85,7 @@ export function mergeMemberSync(memberId, incoming) {
   if (next.athleteSettings) writeJson(path.join(dir, "athlete_settings.json"), next.athleteSettings);
   if (next.profile) writeJson(path.join(dir, "profile.json"), next.profile);
   writeJson(path.join(dir, "workouts.json"), next.workouts);
+  writeJson(path.join(dir, "gym_workouts.json"), next.gymWorkouts);
 
   return { ...next, serverTime: new Date().toISOString() };
 }

@@ -135,6 +135,30 @@ class NexiNotificationRouteTests(unittest.TestCase):
         self.client.get("/nexi/success", params={"ref": ref})
         self.assertEqual(self.completion_email.call_count, 1)
 
+    def test_browser_return_without_mac_does_not_pay(self) -> None:
+        """Aprire a mano /nexi/success?ref=... non deve segnare pagato."""
+        ref = self._payment()
+        response = self.client.get("/nexi/success", params={"ref": ref})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Stiamo verificando", response.text)
+        self.assertEqual(self._status(ref), "pending")
+        self.assertEqual(self.completion_email.call_count, 0)
+        # firma di un'altra transazione riusata su questo ref: rifiutata
+        other = _notification("MEM-ALTRA")
+        self.client.get("/nexi/success", params={**other, "ref": ref})
+        self.assertEqual(self._status(ref), "pending")
+        # esito KO firmato: non paga
+        self.client.get("/nexi/success", params={**_notification(ref, esito="KO"), "ref": ref})
+        self.assertEqual(self._status(ref), "pending")
+
+    def test_browser_return_with_valid_mac_pays(self) -> None:
+        ref = self._payment()
+        response = self.client.get("/nexi/success", params={**_notification(ref), "ref": ref})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Pagamento confermato", response.text)
+        self.assertEqual(self._status(ref), "paid")
+        self.assertEqual(self.completion_email.call_count, 1)
+
     def test_bad_mac_is_ignored(self) -> None:
         ref = self._payment()
         params = {**_notification(ref), "mac": "0" * 40}

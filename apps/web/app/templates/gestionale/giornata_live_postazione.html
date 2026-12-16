@@ -1,0 +1,31 @@
+{% extends "_layout.html" %}
+{% set page_title = station.label ~ " · " ~ event.title %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/live.css?v=1">{% endblock %}
+{% block content %}
+<div class="lv" id="lv" data-mode="station" data-api="{{ api }}" data-event="{{ event.id }}"
+     data-station="{{ station.id }}" data-kind="{{ station.kind }}" data-label="{{ station.label }}">
+  <div class="lv-top">
+    <a class="lv-back" href="{{ PREFIX }}/eventi/{{ event.id }}/live">&larr; Postazioni</a>
+    <h1 class="lv-title">{{ station.label }}</h1>
+    <div class="lv-counter" id="lv-counter"><strong>{{ counter.done }}</strong> / {{ counter.due }} {% if station.kind == "tempo" %}passaggi{% else %}consegnati{% endif %}</div>
+  </div>
+  {% if station.instructions %}<div class="lv-hint">{{ station.instructions }}</div>{% endif %}
+  <form class="lv-search" id="lv-form" autocomplete="off">
+    <input id="lv-q" type="search" inputmode="search" enterkeyhint="go" autocapitalize="off" autocorrect="off" spellcheck="false"
+           placeholder="Pettorale, nome o QR" aria-label="Pettorale, nome o QR" autofocus>
+    <button type="button" class="lv-btn lv-btn-scan" id="lv-scan">Scansiona</button>
+  </form>
+  <div class="lv-video" id="lv-video" hidden></div>
+  <label class="lv-auto"><input type="checkbox" id="lv-auto"> Auto-consegna alla scansione del QR</label>
+  <div id="lv-net" class="lv-net" hidden></div>
+  <div id="lv-result" class="lv-result" aria-live="polite"></div>
+  <div id="lv-undo" class="lv-undo" hidden></div>
+  <h2 class="lv-sub">Ultime azioni</h2>
+  <ul id="lv-history" class="lv-history"></ul>
+</div>
+<div id="lv-flash" class="lv-flash" hidden></div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/gestionale/scanner.js?v=1" defer></script>
+<script src="/static/gestionale/live.js?v=1" defer></script>
+{% endblock %}

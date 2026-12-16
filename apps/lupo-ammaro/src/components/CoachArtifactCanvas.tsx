@@ -4,6 +4,9 @@ import { WorkoutProfileChart } from "./WorkoutProfileChart";
 import { flattenWorkout, formatDuration } from "../lib/workoutEngine";
 import { workoutFromCoachDraft } from "../lib/coachWorkouts";
 import { feasibilityLabel } from "../lib/coachLabels";
+import { ExerciseFigure } from "./ExerciseFigure";
+import { exerciseDose, hasLoad, gymDurationSecs, gymWorkoutFromDraft, planGymWorkout, saveGymDraft } from "../lib/gymStore";
+import "../styles/gym.css";
 import type {
   CoachArtifact,
   CoachPlanSession,
@@ -234,6 +237,66 @@ function WorkoutArtifact({
   );
 }
 
+export function GymArtifact({ artifact }: { artifact: Extract<CoachArtifact, { type: "gym" }> }) {
+  const preview = useMemo(() => gymWorkoutFromDraft(artifact.draft), [artifact.draft]);
+  const [state, setState] = useState<"idle" | "saving" | "saved" | "planned">("idle");
+
+  async function save(plan: boolean) {
+    setState("saving");
+    try {
+      const saved = await saveGymDraft(artifact.draft);
+      if (plan && artifact.date) await planGymWorkout(saved, artifact.date);
+      setState(plan ? "planned" : "saved");
+    } catch {
+      setState("idle");
+    }
+  }
+
+  const day = artifact.date ? `${artifact.date.slice(8)}/${artifact.date.slice(5, 7)}` : "";
+
+  return (
+    <div className="artifact artifact--gym">
+      <div className="artifact__head">
+        <h3>{preview.name}</h3>
+        <p className="artifact__meta">
+          Palestra · {preview.exercises.length} esercizi · ~{Math.round(gymDurationSecs(preview) / 60)} min
+          {preview.description ? ` · ${preview.description}` : ""}
+        </p>
+      </div>
+      <ol className="gym-exlist">
+        {preview.exercises.map((e) => (
+          <li key={e.id}>
+            <ExerciseFigure figure={e.figure} loaded={hasLoad(e)} size={64} still />
+            <div>
+              <strong>{e.name}</strong>
+              <span className="gym-exlist__dose">
+                {exerciseDose(e)} · recupero {e.restSecs}″
+              </span>
+              {e.description && <p>{e.description}</p>}
+            </div>
+          </li>
+        ))}
+      </ol>
+      {state === "saved" || state === "planned" ? (
+        <p className="artifact__hint">
+          {state === "planned" ? `Salvata e messa in calendario il ${day}.` : "Salvata."} La trovi in Palestra: premi Avvia per la sessione guidata.
+        </p>
+      ) : (
+        <div className="artifact__actions">
+          {artifact.date && (
+            <button type="button" className="btn btn--primary" disabled={state === "saving"} onClick={() => void save(true)}>
+              Salva e metti in calendario il {day}
+            </button>
+          )}
+          <button type="button" className={`btn ${artifact.date ? "btn--ghost" : "btn--primary"}`} disabled={state === "saving"} onClick={() => void save(false)}>
+            Salva in Palestra
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function CoachArtifactCanvas({
   artifacts,
   profileFtp,
@@ -285,6 +348,10 @@ export function CoachArtifactCanvas({
               onSave={() => onSavePlan(artifact.sessions, savedList)}
             />
           );
+        }
+
+        if (artifact.type === "gym") {
+          return <GymArtifact key={key} artifact={artifact} />;
         }
 
         if (artifact.type === "chart") {

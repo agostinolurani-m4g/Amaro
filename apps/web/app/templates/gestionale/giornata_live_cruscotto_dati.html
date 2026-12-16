@@ -1,0 +1,33 @@
+<div class="lv-stats">
+  <div class="lv-stat"><span>Iscritti</span><strong>{{ total }}</strong></div>
+  <div class="lv-stat"><span>Arrivati</span><strong>{{ arrived }}</strong></div>
+  <div class="lv-stat{% if unpaid %} bad{% endif %}"><span>Non in regola</span><strong>{{ unpaid }}</strong></div>
+  <div class="lv-stat"><span>Ordini cibo da consegnare</span><strong>{{ orders_open }}</strong></div>
+</div>
+<h2 class="lv-sub">Postazioni</h2>
+<div class="table-wrap"><table class="table lv-table">
+  <thead><tr><th>Postazione</th><th class="num">Unità</th><th class="num">Persone</th><th class="num">Mancano</th></tr></thead>
+  <tbody>
+  {% for row in counters %}
+  <tr><td>{{ row.station.label }}</td><td class="num">{{ row.done }} / {{ row.due }}</td><td class="num">{{ row.people_done }} / {{ row.people }}</td><td class="num">{{ row.due - row.done }}</td></tr>
+  {% else %}<tr><td colspan="4" class="muted">Nessuna postazione attiva.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+<h2 class="lv-sub">Cibo e bevande</h2>
+<div class="lv-stats">
+  <div class="lv-stat"><span>Ordini online pagati</span><strong>{{ orders_online }}</strong>{% if show_money %}<em>{{ (stats.online_cents)|euro }}</em>{% endif %}</div>
+  <div class="lv-stat"><span>Ordini in cassa</span><strong>{{ orders_cassa }}</strong>{% if show_money %}<em>{{ (stats.cassa_cents)|euro }}</em>{% endif %}</div>
+  {% if show_money %}<div class="lv-stat"><span>Incasso cibo</span><strong>{{ stats.paid_cents|euro }}</strong></div>{% endif %}
+</div>
+{% if show_money and stats.by_method %}
+<p class="muted">{% for key, cents in stats.by_method.items() %}{{ method_labels.get(key, key) }}: {{ cents|euro }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+{% endif %}
+<div class="table-wrap"><table class="table lv-table">
+  <thead><tr><th>Prodotto</th><th class="num">Venduti</th><th class="num">Consegnati</th><th class="num">Da consegnare</th><th class="num">Scorta</th>{% if show_money %}<th class="num">Importo</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for p in stats.by_product %}
+  <tr><td>{{ p.name }}</td><td class="num">{{ p.sold }}</td><td class="num">{{ p.delivered }}</td><td class="num">{{ p.sold - p.delivered }}</td><td class="num">{{ p.left if p.left is not none else "–" }}</td>{% if show_money %}<td class="num">{{ p.cents|euro }}</td>{% endif %}</tr>
+  {% else %}<tr><td colspan="6" class="muted">Ancora nessun ordine pagato.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+<p class="muted small">Aggiornato alle {{ now }}</p>

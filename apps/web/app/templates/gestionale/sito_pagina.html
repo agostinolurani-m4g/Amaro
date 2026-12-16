@@ -1,0 +1,149 @@
+{% extends "_layout.html" %}
+{% set page_title = form.title or "Nuova pagina" %}
+{% block head %}
+<link rel="stylesheet" href="/static/vendor/quill/quill.snow.css">
+<link rel="stylesheet" href="/static/gestionale/contenuti.css?v=1">
+{% endblock %}
+{% block content %}
+{% call ui.page_head(form.title or "Nuova pagina", "Pagina del sito", [("Sito", PREFIX ~ "/sito"), ("Pagine", PREFIX ~ "/sito/pagine")]) %}
+  {% if page %}<a class="btn" href="{{ PREFIX }}/sito/pagine/{{ page.id }}/anteprima" target="_blank" rel="noopener">{{ ui.icon("eye", "icon-sm") }}Anteprima</a>{% endif %}
+  {% if page_public_url and (system_slug or (page and page.is_published)) %}<a class="btn" href="{{ page_public_url }}" target="_blank" rel="noopener">{{ ui.icon("external", "icon-sm") }}Vedi sul sito</a>{% endif %}
+{% endcall %}
+{% if error %}<div class="alert alert-bad" role="alert">{{ ui.icon("alert") }}<div>{{ error }}</div></div>{% endif %}
+{% if system_slug and not page %}<div class="alert alert-info" role="status">{{ ui.icon("info") }}<div>Questa pagina mostra ancora il testo predefinito: modificalo e salva per farlo tuo.</div></div>{% endif %}
+
+<form method="post" data-page-form action="{{ action }}">
+  {{ csrf_input(csrf_token) }}
+  <section class="card"><div class="card-body">
+    <div class="form-grid cols-1">
+      {{ ui.input("title", "Titolo", form.title, required=True, attrs='maxlength="200"') }}
+      <div class="field">
+        <label>Testo</label>
+        <div id="editor">{{ form.body_html | safe }}</div>
+        <input type="hidden" name="body_html" data-body-input>
+        <span class="help" data-editor-status>Per le foto usa il pulsante immagine della barra (o trascinale nel testo).</span>
+      </div>
+    </div>
+  </div></section>
+
+  <section class="card"><div class="card-body">
+    <div class="form-grid">
+      {% if system_slug %}
+      <div class="field"><label>Indirizzo</label><p>{{ public_path }} <span class="help">(fisso)</span></p></div>
+      {% else %}
+      {{ ui.input("slug", "Indirizzo (dopo /pagine/)", form.slug, help="Vuoto = generato dal titolo.", attrs='maxlength="150"') }}
+      {% endif %}
+      {{ ui.textarea("meta_description", "Descrizione per Google (facoltativa)", form.meta_description, rows=2, full=False) }}
+      {% if not system_slug %}
+      {{ ui.checkbox("show_in_nav", "Mostra nel menu in alto", form.show_in_nav, full=False) }}
+      {{ ui.checkbox("show_in_footer", "Mostra nel piè di pagina", form.show_in_footer, full=False) }}
+      {{ ui.input("position", "Ordine", form.position, "number", help="Numero più basso = viene prima.", attrs='min="0" max="9999"') }}
+      {% endif %}
+    </div>
+  </div></section>
+
+  <div class="form-actions sticky-actions">
+    <label class="check-row"><input type="checkbox" name="is_published" value="1"{% if form.is_published %} checked{% endif %}> <span><strong>Pubblicata</strong> (spento = {{ "nascosta dal sito" if system_slug else "bozza, visibile solo qui" }})</span></label>
+    <span class="spacer"></span>
+    <button class="btn" type="submit" name="after" value="preview">Salva e vedi anteprima</button>
+    <button class="btn btn-primary" type="submit" name="after" value="edit">Salva</button>
+  </div>
+</form>
+
+{% if page %}
+<section class="card">
+  <div class="card-body">
+    {% if system_slug %}
+    {{ ui.post_button(PREFIX ~ "/sito/pagine/" ~ page.id ~ "/elimina", "Ripristina il testo predefinito", csrf_token, "Buttare le tue modifiche e tornare al testo predefinito?", "btn btn-danger btn-sm", "refresh") }}
+    {% else %}
+    {{ ui.post_button(PREFIX ~ "/sito/pagine/" ~ page.id ~ "/elimina", "Elimina pagina", csrf_token, "Eliminare questa pagina? Non si può annullare.", "btn btn-danger btn-sm", "trash") }}
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/vendor/quill/quill.js"></script>
+<script>
+  (function () {
+    var uploadUrl = "{{ PREFIX }}/sito/immagine";
+    var csrf = document.querySelector('meta[name="csrf-token"]').content;
+    var status = document.querySelector("[data-editor-status]");
+    var defaultStatus = status ? status.textContent : "";
+    function setStatus(text, isError) {
+      if (!status) return;
+      status.textContent = text || defaultStatus;
+      status.classList.toggle("text-bad", !!isError);
+    }
+    function uploadImage(file) {
+      var data = new FormData();
+      data.append("file", file);
+      setStatus("Caricamento foto in corso…");
+      return fetch(uploadUrl, { method: "POST", body: data, credentials: "same-origin", headers: { "X-CSRF-Token": csrf } })
+        .then(function (res) {
+          return res.json().catch(function () { return {}; }).then(function (body) {
+            if (!res.ok || !body.url) throw new Error(body.error || "Caricamento non riuscito.");
+            setStatus("");
+            return body.url;
+          });
+        })
+        .catch(function (err) { setStatus(err.message || "Caricamento non riuscito.", true); return null; });
+    }
+    var quill = new Quill("#editor", {
+      theme: "snow",
+      placeholder: "Scrivi qui il testo della pagina…",
+      modules: {
+        toolbar: {
+          container: [
+            [{ header: [2, 3, false] }],
+            ["bold", "italic", "underline", "strike"],
+            [{ list: "ordered" }, { list: "bullet" }],
+            ["blockquote", "link", "image"],
+            ["clean"]
+          ],
+          handlers: {
+            image: function () {
+              var input = document.createElement("input");
+              input.type = "file";
+              input.accept = "image/jpeg,image/png,image/webp";
+              input.onchange = function () {
+                if (!input.files || !input.files[0]) return;
+                var range = quill.getSelection(true);
+                uploadImage(input.files[0]).then(function (url) {
+                  if (!url) return;
+                  quill.insertEmbed(range.index, "image", url, "user");
+                  quill.setSelection(range.index + 1, 0, "silent");
+                });
+              };
+              input.click();
+            }
+          }
+        },
+        uploader: {
+          mimetypes: ["image/jpeg", "image/png", "image/webp"],
+          handler: function (range, files) {
+            var index = range.index;
+            files.reduce(function (chain, file) {
+              return chain.then(function () {
+                return uploadImage(file).then(function (url) {
+                  if (!url) return;
+                  quill.insertEmbed(index, "image", url, "user");
+                  index += 1;
+                  quill.setSelection(index, 0, "silent");
+                });
+              });
+            }, Promise.resolve());
+          }
+        }
+      }
+    });
+    var form = document.querySelector("[data-page-form]");
+    var bodyInput = document.querySelector("[data-body-input]");
+    form.addEventListener("submit", function () {
+      var empty = quill.getLength() <= 1 && !quill.root.querySelector("img");
+      bodyInput.value = empty ? "" : quill.getSemanticHTML().replace(/&nbsp;/g, " ");
+    });
+  })();
+</script>
+{% endblock %}

@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import "../styles/gym-calendar.css";
 import { CoachProposalCard } from "../components/CoachProposalCard";
-import { listCalendar, todayIso } from "../hooks/useStorage";
+import { deleteCalendarEntry, listCalendar, saveCalendarEntry, todayIso } from "../hooks/useStorage";
+import { exerciseDose, gymDurationSecs, isGymEntry, listGymWorkouts, planGymWorkout } from "../lib/gymStore";
+import { sportLabel } from "../lib/sportTypes";
 import { applyPlanPatch } from "../lib/coachBriefing";
 import { proposalFromDayComment } from "../lib/coachProposals";
 import { lifeBlocksForDate, listLifeBlocks, upsertLifeBlockFromMessage } from "../lib/lifeBlockStore";
 import { addDaysIso } from "../../shared/engine/dates.mjs";
-import type { CalendarEntry, CoachProposal, LifeBlock } from "../types";
+import type { CalendarEntry, CoachProposal, GymWorkout, LifeBlock } from "../types";
 import { SESSION_TYPE_META } from "../lib/sessionTypes";
 
 function dayParts(iso: string) {
@@ -17,7 +20,12 @@ function dayParts(iso: string) {
   };
 }
 
-export function MobileCalendarPage() {
+interface Props {
+  onStartGym?: (workout: GymWorkout, plannedEntry?: CalendarEntry) => void;
+  onOpenGym?: () => void;
+}
+
+export function MobileCalendarPage({ onStartGym, onOpenGym }: Props) {
   const today = todayIso();
   const [entries, setEntries] = useState<CalendarEntry[]>([]);
   const [lifeBlocks, setLifeBlocks] = useState<LifeBlock[]>([]);
@@ -25,6 +33,11 @@ export function MobileCalendarPage() {
   const [comment, setComment] = useState("");
   const [proposal, setProposal] = useState<CoachProposal | null>(null);
   const [busy, setBusy] = useState(false);
+  const [gymWorkouts, setGymWorkouts] = useState<GymWorkout[]>([]);
+  const [gymPlanId, setGymPlanId] = useState("");
+  const [roadTitle, setRoadTitle] = useState("Uscita su strada");
+  const [roadMin, setRoadMin] = useState("90");
+  const [roadNotes, setRoadNotes] = useState("");
   const stripRef = useRef<HTMLDivElement>(null);
 
   const days = useMemo(() => {
@@ -39,6 +52,9 @@ export function MobileCalendarPage() {
     const [cal, blocks] = await Promise.all([listCalendar().catch(() => []), listLifeBlocks()]);
     setEntries(cal);
     setLifeBlocks(blocks);
+    const gyms = await listGymWorkouts().catch(() => [] as GymWorkout[]);
+    setGymWorkouts(gyms);
+    setGymPlanId((prev) => (gyms.some((g) => g.id === prev) ? prev : (gyms[0]?.id ?? "")));
   }, []);
 
   useEffect(() => {
@@ -53,7 +69,8 @@ export function MobileCalendarPage() {
   }, [selected, days]);
 
   const dayEntries = entries.filter((e) => e.date === selected);
-  const planned = dayEntries.find((e) => e.entryType === "planned");
+  const gymById = useMemo(() => new Map(gymWorkouts.map((w) => [w.id, w])), [gymWorkouts]);
+  const plannedAll = dayEntries.filter((e) => e.entryType === "planned");
   const done = dayEntries.filter((e) => e.entryType !== "planned");
   const life = lifeBlocksForDate(lifeBlocks, selected);
 
@@ -72,6 +89,35 @@ export function MobileCalendarPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function planGym() {
+    const workout = gymById.get(gymPlanId);
+    if (!workout) return;
+    await planGymWorkout(workout, selected);
+    await refresh();
+  }
+
+  async function planRoad() {
+    const minutes = Math.max(10, Math.round(Number(roadMin) || 90));
+    const notes = roadNotes.trim();
+    await saveCalendarEntry({
+      id: "",
+      date: selected,
+      entryType: "planned",
+      title: roadTitle.trim() || "Uscita su strada",
+      sport: "ride",
+      durationSecs: minutes * 60,
+      plannedTss: Math.round((minutes / 60) * 50),
+      notes: notes || undefined,
+    });
+    setRoadNotes("");
+    await refresh();
+  }
+
+  async function removeEntry(entry: CalendarEntry) {
+    await deleteCalendarEntry(entry.id);
+    await refresh();
   }
 
   async function applyProposal() {
@@ -126,17 +172,43 @@ export function MobileCalendarPage() {
             ))}
           </div>
         )}
-        {planned && (
-          <div className="mobile-session-card">
-            <p className="eyebrow">Pianificato</p>
-            <strong>{planned.title}</strong>
-            {planned.sessionType && (
-              <p className="muted-copy">
-                {SESSION_TYPE_META[planned.sessionType as keyof typeof SESSION_TYPE_META]?.label ?? planned.sessionType}
-              </p>
-            )}
-          </div>
-        )}
+        {plannedAll.map((entry) => {
+          const gym = isGymEntry(entry) && entry.workoutId ? gymById.get(entry.workoutId) : undefined;
+          const notes = entry.notes?.replace(/^Coach WattLab · /, "");
+          return (
+            <div key={entry.id} className="mobile-session-card">
+              <p className="eyebrow">Pianificato{entry.sport ? ` · ${sportLabel(entry.sport)}` : ""}</p>
+              <strong>{entry.title}</strong>
+              {entry.sessionType && (
+                <p className="muted-copy">
+                  {SESSION_TYPE_META[entry.sessionType as keyof typeof SESSION_TYPE_META]?.label ?? entry.sessionType}
+                </p>
+              )}
+              {entry.durationSecs ? <p className="muted-copy">{Math.round(entry.durationSecs / 60)} min</p> : null}
+              {notes && !gym && <p className="muted-copy">{notes}</p>}
+              {gym && (
+                <ul className="gym-cal-exlist">
+                  {gym.exercises.map((e) => (
+                    <li key={e.id}>
+                      <span>{e.name}</span>
+                      <small>{exerciseDose(e)}</small>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="gym-session-actions">
+                {gym && onStartGym && (
+                  <button type="button" className="btn btn--primary btn--small" onClick={() => onStartGym(gym, entry)}>
+                    Avvia sessione guidata
+                  </button>
+                )}
+                <button type="button" className="btn btn--ghost btn--small" onClick={() => void removeEntry(entry)}>
+                  Elimina
+                </button>
+              </div>
+            </div>
+          );
+        })}
         {done.map((e) => (
           <div key={e.id} className="mobile-session-card mobile-session-card--done">
             <p className="eyebrow">{e.entryType === "completed" ? "Svolto" : "Importato"}</p>
@@ -144,7 +216,51 @@ export function MobileCalendarPage() {
             {e.tss != null && <p className="muted-copy">TSS {e.tss}</p>}
           </div>
         ))}
-        {!planned && done.length === 0 && <p className="muted-copy">Giornata libera.</p>}
+        {plannedAll.length === 0 && done.length === 0 && <p className="muted-copy">Giornata libera.</p>}
+
+        <details className="gym-newsession">
+          <summary>Aggiungi sessione</summary>
+          <p className="eyebrow">Palestra</p>
+          {gymWorkouts.length > 0 ? (
+            <div className="plan-row">
+              <select value={gymPlanId} onChange={(e) => setGymPlanId(e.target.value)}>
+                {gymWorkouts.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name} · {w.exercises.length} esercizi · ~{Math.round(gymDurationSecs(w) / 60)} min
+                  </option>
+                ))}
+              </select>
+              <button type="button" className="btn btn--primary btn--small" onClick={() => void planGym()}>
+                Programma
+              </button>
+            </div>
+          ) : (
+            <p className="muted-copy">Nessuna scheda disponibile.</p>
+          )}
+          {onOpenGym && (
+            <button type="button" className="btn btn--ghost btn--small" onClick={onOpenGym}>
+              Crea o modifica schede
+            </button>
+          )}
+          <p className="eyebrow">Strada</p>
+          <div className="gym-form">
+            <label className="gym-form__wide">
+              <span>Titolo</span>
+              <input type="text" value={roadTitle} onChange={(e) => setRoadTitle(e.target.value)} />
+            </label>
+            <label>
+              <span>Minuti</span>
+              <input type="number" min={10} step={5} value={roadMin} onChange={(e) => setRoadMin(e.target.value)} />
+            </label>
+            <label className="gym-form__wide">
+              <span>Note</span>
+              <input type="text" value={roadNotes} placeholder="Es. 3×10' in salita a soglia" onChange={(e) => setRoadNotes(e.target.value)} />
+            </label>
+            <button type="button" className="btn btn--primary btn--small" onClick={() => void planRoad()}>
+              Programma
+            </button>
+          </div>
+        </details>
 
         <label className="form-row">
           <span>Commento rapido</span>

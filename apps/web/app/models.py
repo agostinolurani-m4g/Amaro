@@ -69,6 +69,9 @@ class Event(TenantMixin, Base):
     route_gpx_urls: Mapped[str | None] = Column(Text)
     event_activities_config: Mapped[str | None] = Column(Text)
     registration_capacity: Mapped[int | None] = Column(Integer)
+    # Giornata evento (gestionale/models_giornata.py): cibo acquistabile online dal sito
+    food_online_open: Mapped[bool] = Column(Boolean, default=False)
+    food_note: Mapped[str | None] = Column(Text)
 
     registrations: Mapped[list["EventRegistration"]] = relationship(
         "EventRegistration", back_populates="event", cascade="all, delete-orphan"
@@ -137,6 +140,7 @@ class Member(TenantMixin, Base):
     card_number: Mapped[str | None] = Column(String(60))  # n. tessera ente (ACSI, FCI…)
     card_expiry: Mapped[Date | None] = Column(Date)
     internal_notes: Mapped[str | None] = Column(Text)
+    privacy_consent_at: Mapped[DateTime | None] = Column(DateTime)  # consenso informativa al tesseramento
     created_at: Mapped[DateTime] = Column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -217,6 +221,8 @@ class EventRegistration(TenantMixin, Base):
     bib_number: Mapped[str | None] = Column(String(20))  # pettorale
     checked_in_at: Mapped[DateTime | None] = Column(DateTime(timezone=True))
     admin_notes: Mapped[str | None] = Column(Text)
+    # Giornata evento: token del QR del "pass" del partecipante (random, non indovinabile)
+    pass_token: Mapped[str | None] = Column(String(40), index=True)
     created_at: Mapped[DateTime] = Column(
         DateTime(timezone=True), server_default=func.now()
     )

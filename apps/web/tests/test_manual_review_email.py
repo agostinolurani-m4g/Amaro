@@ -204,6 +204,7 @@ class ManualReviewEmailTests(unittest.TestCase):
                 "document_type": "CI", "document_number": "CA12345AA",
                 "medical_certificate_expiry": (date.today() + timedelta(days=300)).isoformat(),
                 "sport_type": main.SPORT_TYPES[0], "request_manual_review": "1",
+                "privacy_consent": "1",
             },
             files=[
                 ("identity_documents", ("ci.jpg", io.BytesIO(b"a"), "image/jpeg")),

@@ -1,0 +1,43 @@
+{% extends "_layout.html" %}
+{% set page_title = "Sito: tesseramento" %}
+{% block content %}
+{% call ui.page_head("Pagine e testi del sito", "Quello che salvi qui va subito online") %}
+  {% if public_url %}<a class="btn" href="{{ public_url }}/tesseramento" target="_blank" rel="noopener">{{ ui.icon("external", "icon-sm") }}Vedi la pagina</a>{% endif %}
+{% endcall %}
+{% include "_sito_tabs.html" %}
+
+<form method="post" action="{{ PREFIX }}/sito/tesseramento">
+  {{ csrf_input(csrf_token) }}
+
+  <section class="card">
+    <div class="card-head"><h2>Tesseramento online</h2></div>
+    <div class="card-body"><div class="form-grid cols-1">
+      {{ ui.checkbox("membership_open", "Tesseramento online aperto", v.membership_open, help="Spento: la pagina mostra il messaggio di chiusura e non si può pagare. Chi ha già pagato può comunque completare il modulo.") }}
+      {{ ui.textarea("membership_intro", "Testo introduttivo", v.membership_intro, rows=3) }}
+      {{ ui.textarea("membership_closed_text", "Messaggio quando è chiuso", v.membership_closed_text, rows=2) }}
+    </div></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Quote annuali</h2></div>
+    <div class="card-body">
+      {% if can_fees %}
+      <p class="help">Importi in euro interi. Valgono per i pagamenti avviati da ora in poi: chi ha già pagato non cambia.</p>
+      <div class="form-grid cols-3">
+        {% for sport, amount in fees.items() %}
+        {{ ui.input("fee_" ~ loop.index0, sport ~ " (€)", amount, "number", required=True, attrs='min="1" max="2000" step="1"') }}
+        {% endfor %}
+      </div>
+      {% else %}
+      <ul>{% for sport, amount in fees.items() %}<li>{{ sport }}: <strong>{{ amount }} €</strong></li>{% endfor %}</ul>
+      <p class="help">Le quote le può cambiare solo un amministratore.</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <div class="form-actions sticky-actions">
+    <span class="spacer"></span>
+    <button class="btn btn-primary" type="submit">Salva e pubblica</button>
+  </div>
+</form>
+{% endblock %}

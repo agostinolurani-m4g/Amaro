@@ -22,6 +22,7 @@ from ..models import (
     Member,
     MemberDocument,
 )
+from . import security
 from .core import form_text, parse_date, parse_int
 from .mailer import valid_email
 
@@ -31,7 +32,7 @@ from .mailer import valid_email
 
 
 def hash_member_password(raw: str) -> str:
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    return security.hash_password(raw)
 
 
 def generate_member_password() -> tuple[str, str]:

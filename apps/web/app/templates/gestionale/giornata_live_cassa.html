@@ -1,0 +1,49 @@
+{% extends "_layout.html" %}
+{% set page_title = "Cassa · " ~ event.title %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/live.css?v=1">{% endblock %}
+{% block content %}
+<div class="lv" id="lv" data-mode="cassa" data-api="{{ api }}" data-event="{{ event.id }}">
+  <div class="lv-top">
+    <a class="lv-back" href="{{ PREFIX }}/eventi/{{ event.id }}/live">&larr; Postazioni</a>
+    <h1 class="lv-title">Cassa</h1>
+  </div>
+  <div id="lv-net" class="lv-net" hidden></div>
+  <div id="cassa-main">
+    {% if not products %}<p class="muted">Nessun prodotto attivo: aggiungili nella configurazione dell'evento.</p>{% endif %}
+    {% set cats = products|map(attribute="category")|unique|list %}
+    {% for cat in cats %}
+    <h2 class="lv-sub">{{ cat }}</h2>
+    <div class="cassa-grid">
+      {% for p in products if p.category == cat %}
+      <button type="button" class="cassa-prod" data-id="{{ p.id }}" data-name="{{ p.name }}" data-price="{{ p.price }}"{% if p.left is not none %} data-left="{{ p.left }}"{% endif %}{% if p.left == 0 %} disabled{% endif %}>
+        <span class="cassa-name">{{ p.name }}</span>
+        <span class="cassa-price">{{ p.price|euro }}</span>
+        {% if p.left is not none %}<span class="cassa-left">{% if p.left == 0 %}esaurito{% else %}restano {{ p.left }}{% endif %}</span>{% endif %}
+        <span class="cassa-qty" hidden></span>
+      </button>
+      {% endfor %}
+    </div>
+    {% endfor %}
+    <div class="cassa-cart" id="cassa-cart">
+      <div id="cassa-lines" class="cassa-lines"><p class="muted">Tocca i prodotti per comporre l'ordine.</p></div>
+      <div class="cassa-total">Totale <strong id="cassa-total">0,00 €</strong></div>
+      <div class="cassa-methods" role="group" aria-label="Metodo di pagamento">
+        {% for key, label in methods.items() %}<button type="button" class="lv-btn cassa-method{% if loop.first %} on{% endif %}" data-method="{{ key }}">{{ label }}</button>{% endfor %}
+      </div>
+      <div class="cassa-cash" id="cassa-cash">
+        <label>Ricevuto <input id="cassa-received" inputmode="decimal" placeholder="0,00"></label>
+        <div class="cassa-change" id="cassa-change"></div>
+      </div>
+      <label class="lv-auto"><input type="checkbox" id="cassa-deliver" checked> Consegnato subito</label>
+      <input id="cassa-buyer" class="cassa-buyer" placeholder="Nome (facoltativo)" maxlength="80">
+      <div class="cassa-actions">
+        <button type="button" class="lv-btn lv-btn-ghost" id="cassa-clear">Svuota</button>
+        <button type="button" class="lv-btn lv-btn-go" id="cassa-pay" disabled>Incassa</button>
+      </div>
+    </div>
+  </div>
+  <div id="cassa-done" class="lv-result" hidden></div>
+</div>
+<div id="lv-flash" class="lv-flash" hidden></div>
+{% endblock %}
+{% block scripts %}<script src="/static/gestionale/live.js?v=1" defer></script>{% endblock %}

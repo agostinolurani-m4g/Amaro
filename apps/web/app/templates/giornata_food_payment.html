@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+
+{% block title %}Pagamento ordine · {{ event.title }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex, nofollow" />{% endblock %}
+
+{% block content %}
+  <section class="section">
+    <article class="card card--spacious">
+      <h1>Pagamento ordine</h1>
+      <p>Evento: <strong>{{ event.title }}</strong></p>
+      <ul class="gi-list">
+        {% for item in order.items %}
+          <li>{{ item.quantity }} &times; {{ item.name }} <span class="muted">{{ euro(item.unit_price_cents * item.quantity) }}</span></li>
+        {% endfor %}
+      </ul>
+      <p>Importo totale: <strong>{{ euro(order.total_cents) }}</strong></p>
+      <div class="hero__actions">
+        <form method="post" action="{{ payment.redirect_url }}">
+          {% for name, value in payment.payload.items() %}
+            <input type="hidden" name="{{ name }}" value="{{ value }}">
+          {% endfor %}
+          <button class="btn btn-primary btn-lg" type="submit">Vai al pagamento sicuro</button>
+        </form>
+        <a class="btn btn-secondary btn-sm" href="{{ order_url }}">Vedi l'ordine</a>
+      </div>
+      <p class="muted">Verrai reindirizzato su Nexi/XPay. Al ritorno trovi il QR da mostrare allo stand.</p>
+    </article>
+  </section>
+{% endblock %}

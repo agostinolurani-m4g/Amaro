@@ -1,0 +1,37 @@
+{% extends "_layout.html" %}
+{% set page_title = "Sito: pagine" %}
+{% block content %}
+{% call ui.page_head("Pagine e testi del sito", "Pagine fisse e pagine libere (regolamento, privacy, contatti, sponsor…)") %}
+  <a class="btn btn-primary" href="{{ PREFIX }}/sito/pagine/nuova">{{ ui.icon("plus", "icon-sm") }}Nuova pagina</a>
+{% endcall %}
+{% include "_sito_tabs.html" %}
+
+<section class="card">
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Pagina</th><th>Stato</th><th>Dove compare</th><th></th></tr></thead>
+      <tbody>
+      {% for item in system %}
+        <tr>
+          <td><a class="cell-main" href="{{ PREFIX }}/sito/pagine/sistema/{{ item.slug }}">{{ item.title }}</a><div class="cell-sub">{{ item.path }} · pagina fissa</div></td>
+          <td>{% if item.page and not item.page.is_published %}{{ ui.badge("Nascosta", "warn") }}{% elif item.page %}{{ ui.badge("Pubblicata", "ok") }}{% else %}{{ ui.badge("Testo predefinito", "info") }}{% endif %}</td>
+          <td class="cell-sub">Menu (vedi «Menu, contatti e social»)</td>
+          <td class="text-right"><a class="btn btn-sm" href="{{ PREFIX }}/sito/pagine/sistema/{{ item.slug }}">Modifica</a></td>
+        </tr>
+      {% endfor %}
+      {% for page in pages %}
+        <tr>
+          <td><a class="cell-main" href="{{ PREFIX }}/sito/pagine/{{ page.id }}">{{ page.title }}</a><div class="cell-sub">/pagine/{{ page.slug }}</div></td>
+          <td>{% if page.is_published %}{{ ui.badge("Pubblicata", "ok") }}{% else %}{{ ui.badge("Bozza", "warn") }}{% endif %}</td>
+          <td class="cell-sub">{% if page.show_in_nav %}Menu{% endif %}{% if page.show_in_nav and page.show_in_footer %} · {% endif %}{% if page.show_in_footer %}Piè di pagina{% endif %}{% if not page.show_in_nav and not page.show_in_footer %}Solo con il link{% endif %}</td>
+          <td class="text-right"><a class="btn btn-sm" href="{{ PREFIX }}/sito/pagine/{{ page.id }}">Modifica</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if not pages %}
+  <div class="card-body">{{ ui.empty("Nessuna pagina libera", "Con «Nuova pagina» aggiungi regolamento, informativa privacy, contatti, sponsor…", "file") }}</div>
+  {% endif %}
+</section>
+{% endblock %}

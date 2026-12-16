@@ -93,6 +93,7 @@ def get_member_sync(member_id: int, root: Path | None = None) -> dict:
         "athleteSettings": _read_json(folder / "athlete_settings.json", None),
         "profile": _read_json(folder / "profile.json", None),
         "workouts": _read_json(folder / "workouts.json", []),
+        "gymWorkouts": _read_json(folder / "gym_workouts.json", []),
         "serverTime": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -108,6 +109,8 @@ def merge_member_sync(member_id: int, incoming: dict, root: Path | None = None) 
         "athleteSettings": pick_newer_doc(current["athleteSettings"], body.get("athleteSettings")),
         "profile": pick_newer_doc(current["profile"], body.get("profile")),
         "workouts": merge_by_id(current["workouts"], body.get("workouts") or []),
+        # client vecchi non mandano la chiave: si conserva quanto salvato
+        "gymWorkouts": merge_by_id(current["gymWorkouts"], body.get("gymWorkouts") or []),
     }
     folder = _member_dir(member_id, root)
     _write_json(folder / "calendar.json", nxt["calendar"])
@@ -119,6 +122,7 @@ def merge_member_sync(member_id: int, incoming: dict, root: Path | None = None) 
     if nxt["profile"]:
         _write_json(folder / "profile.json", nxt["profile"])
     _write_json(folder / "workouts.json", nxt["workouts"])
+    _write_json(folder / "gym_workouts.json", nxt["gymWorkouts"])
     return {**nxt, "serverTime": datetime.now(timezone.utc).isoformat()}
 
 
