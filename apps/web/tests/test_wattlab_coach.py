@@ -16,7 +16,7 @@ os.environ.setdefault("NEXI_FAILURE_URL", "https://example.test/failure")
 os.environ.setdefault("SESSION_SECRET", "test-wattlab-secret")
 
 from app import wattlab_coach  # noqa: E402
-from app.wattlab_coach import build_request, consume_call, used_today  # noqa: E402
+from app.wattlab_coach import build_request, consume_call, record_usage, tokens_today, used_today  # noqa: E402
 
 
 def _body(**extra):
@@ -36,6 +36,15 @@ class CoachRequestTests(unittest.TestCase):
         self.assertTrue(stream)
         self.assertTrue(params["system"].startswith(wattlab_coach.SERVER_RULES))
         self.assertTrue(params["system"].endswith("Istantanea atleta"))
+
+    def test_context_goes_in_a_second_block_after_the_cached_rules(self) -> None:
+        params, _ = build_request(_body(system="Regole coach", context="Oggi: 2026-12-21. CTL 60."))
+        blocks = params["system"]
+        self.assertEqual(len(blocks), 2)
+        self.assertTrue(blocks[0]["text"].startswith(wattlab_coach.SERVER_RULES))
+        self.assertTrue(blocks[0]["text"].endswith("Regole coach"))
+        self.assertEqual(blocks[0]["cache_control"], {"type": "ephemeral"})
+        self.assertEqual(blocks[1], {"type": "text", "text": "Oggi: 2026-12-21. CTL 60."})
 
     def test_json_mode_uses_low_effort(self) -> None:
         params, stream = build_request(_body(mode="json"))
@@ -86,6 +95,20 @@ class CoachQuotaTests(unittest.TestCase):
                 self.assertEqual(ctx.exception.status_code, 429)
                 self.assertEqual(used_today(5), 2)
                 self.assertEqual(used_today(6), 0)
+
+    def test_token_usage_is_summed_per_member(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            with mock.patch.object(wattlab_coach, "sync_root", lambda: Path(raw)):
+                consume_call(5)
+                record_usage(5, {"input_tokens": 100, "output_tokens": 20, "cache_read_input_tokens": 900})
+                record_usage(5, {"input_tokens": 50, "output_tokens": 10, "altro": "x"})
+                record_usage(5, None)
+                self.assertEqual(
+                    tokens_today(5),
+                    {"input_tokens": 150, "output_tokens": 30, "cache_read_input_tokens": 900},
+                )
+                self.assertEqual(tokens_today(6), {})
+                self.assertEqual(used_today(5), 1)
 
 
 if __name__ == "__main__":

@@ -92,6 +92,7 @@ from .wattlab_auth import router as wattlab_router
 from .wattlab_coach import router as wattlab_coach_router
 from .wattlab_companion import companion_login_url, router as wattlab_companion_router
 from .wattlab_strava import router as wattlab_strava_router
+from .wattlab_strava_read import router as wattlab_strava_read_router
 from .wattlab_sync import router as wattlab_sync_router
 from .wattlab_download import resolve_wattlab_installer, wattlab_installer_info
 from . import content
@@ -425,6 +426,7 @@ app.add_middleware(
 )
 app.include_router(wattlab_router)
 app.include_router(wattlab_strava_router)
+app.include_router(wattlab_strava_read_router)
 app.include_router(wattlab_coach_router)
 app.include_router(wattlab_companion_router)
 app.include_router(wattlab_sync_router)
@@ -1144,6 +1146,7 @@ def ensure_member_schema() -> None:
         "strava_refresh_token": "TEXT",
         "strava_expires_at": "INTEGER",
         "strava_athlete_id": "INTEGER",
+        "strava_scope": "TEXT",
     }
     added_membership_status = False
     with engine.begin() as conn:

@@ -48,6 +48,36 @@ function mergeById(local, remote) {
   return [...map.values()];
 }
 
+function newerStamp(a, b) {
+  return String(b ?? "") >= String(a ?? "");
+}
+
+// Memoria coach: pains/notes per id (updatedAt), analyses per entryId, campi singoli dal lato più recente.
+export function mergeCoachMemory(a, b) {
+  if (!a || typeof a !== "object") return b && typeof b === "object" ? b : null;
+  if (!b || typeof b !== "object") return a;
+  const newer = newerStamp(a.updatedAt, b.updatedAt) ? b : a;
+  const analyses = {};
+  for (const rec of [...Object.values(a.analyses ?? {}), ...Object.values(b.analyses ?? {})]) {
+    if (!rec?.entryId) continue;
+    const prev = analyses[rec.entryId];
+    if (!prev || newerStamp(prev.analyzedAt, rec.analyzedAt)) analyses[rec.entryId] = rec;
+  }
+  const keep = Object.values(analyses)
+    .sort((x, y) => String(y.analyzedAt ?? "").localeCompare(String(x.analyzedAt ?? "")))
+    .slice(0, 60);
+  return {
+    pains: mergeById(a.pains, b.pains),
+    notes: mergeById(a.notes, b.notes),
+    athleteProfile: newer.athleteProfile ?? null,
+    briefing: newer.briefing ?? null,
+    constraints: newer.constraints,
+    analyses: Object.fromEntries(keep.map((r) => [r.entryId, r])),
+    morning: newer.morning ?? null,
+    updatedAt: newer.updatedAt ?? "",
+  };
+}
+
 export function getMemberSync(memberId) {
   const dir = memberDir(memberId);
   return {
@@ -59,6 +89,7 @@ export function getMemberSync(memberId) {
     profile: readJson(path.join(dir, "profile.json"), null),
     workouts: readJson(path.join(dir, "workouts.json"), []),
     gymWorkouts: readJson(path.join(dir, "gym_workouts.json"), []),
+    coachMemory: readJson(path.join(dir, "coach_memory.json"), null),
     serverTime: new Date().toISOString(),
   };
 }
@@ -75,6 +106,7 @@ export function mergeMemberSync(memberId, incoming) {
     workouts: mergeById(current.workouts, incoming.workouts ?? []),
     // client vecchi non mandano la chiave: si conserva quanto salvato
     gymWorkouts: mergeById(current.gymWorkouts, incoming.gymWorkouts ?? []),
+    coachMemory: mergeCoachMemory(current.coachMemory, incoming.coachMemory),
   };
 
   const dir = memberDir(memberId);
@@ -86,6 +118,7 @@ export function mergeMemberSync(memberId, incoming) {
   if (next.profile) writeJson(path.join(dir, "profile.json"), next.profile);
   writeJson(path.join(dir, "workouts.json"), next.workouts);
   writeJson(path.join(dir, "gym_workouts.json"), next.gymWorkouts);
+  if (next.coachMemory) writeJson(path.join(dir, "coach_memory.json"), next.coachMemory);
 
   return { ...next, serverTime: new Date().toISOString() };
 }

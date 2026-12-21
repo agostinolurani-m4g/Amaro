@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ZwiftButton } from "../components/ZwiftButton";
 import {
   createRampBlock,
   createRepeatBlock,
@@ -402,7 +403,7 @@ function BlockEditor({
 export function WorkoutBuilderPage({
   onStartWorkout,
 }: {
-  onStartWorkout: (workout: Workout) => void;
+  onStartWorkout?: (workout: Workout) => void;
 }) {
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [profile, setProfile] = useState<UserProfile>({
@@ -727,23 +728,31 @@ export function WorkoutBuilderPage({
                       >
                         Aggiungi ai miei
                       </button>
-                      <button
-                        type="button"
-                        className="btn btn--ghost"
-                        onClick={() => onStartWorkout(draft)}
-                      >
-                        Usa in sessione
-                      </button>
+                      {onStartWorkout && (
+                        <button
+                          type="button"
+                          className="btn btn--ghost"
+                          onClick={() => onStartWorkout(draft)}
+                        >
+                          Usa in sessione
+                        </button>
+                      )}
+                      <ZwiftButton workout={draft} />
                     </>
                   ) : draft.id ? (
-                    <button
-                      type="button"
-                      className="btn btn--ghost"
-                      onClick={() => onStartWorkout(draft)}
-                    >
-                      Usa in sessione
-                    </button>
-                  ) : (
+                    <>
+                      {onStartWorkout && (
+                        <button
+                          type="button"
+                          className="btn btn--ghost"
+                          onClick={() => onStartWorkout(draft)}
+                        >
+                          Usa in sessione
+                        </button>
+                      )}
+                      <ZwiftButton workout={draft} />
+                    </>
+                  ) : onStartWorkout ? (
                     <button
                       type="button"
                       className="btn btn--ghost"
@@ -755,7 +764,7 @@ export function WorkoutBuilderPage({
                     >
                       Salva e usa
                     </button>
-                  )}
+                  ) : null}
                 </div>
               </div>
             </>

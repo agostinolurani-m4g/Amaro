@@ -132,6 +132,7 @@ class Member(TenantMixin, Base):
     strava_refresh_token: Mapped[str | None] = Column(Text)
     strava_expires_at: Mapped[int | None] = Column(Integer)
     strava_athlete_id: Mapped[int | None] = Column(Integer)
+    strava_scope: Mapped[str | None] = Column(Text)  # scope concesso (vuoto = collegato prima della lettura)
     # Gestionale: libro soci e tesseramento
     member_number: Mapped[int | None] = Column(Integer)  # n. progressivo libro soci
     admitted_at: Mapped[Date | None] = Column(Date)  # data ammissione

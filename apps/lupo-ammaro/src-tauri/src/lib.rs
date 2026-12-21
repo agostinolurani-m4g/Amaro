@@ -42,6 +42,7 @@ pub fn run() {
             commands::get_session_status,
             commands::get_last_session_samples,
             commands::export_fit,
+            commands::save_zwo,
             storage_commands::get_profile,
             storage_commands::save_profile_cmd,
             storage_commands::get_auth,

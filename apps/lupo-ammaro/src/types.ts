@@ -271,6 +271,10 @@ export interface CoachContext {
   checkins?: DailyCheckin[];
   lifeBlocks?: LifeBlock[];
   today?: string;
+  /** Dolori e note ricordate dal coach (da coach_memory). */
+  memory?: { pains: PainEntry[]; notes: CoachNote[] };
+  /** Blocchi del workout pianificato per le sessioni con serie (id sessione → blocchi). */
+  sessionBlocks?: Record<string, unknown[]>;
 }
 
 export interface CoachPlanSession {
@@ -328,6 +332,9 @@ export interface CoachWorkoutDraft {
   blocks: (CoachWorkoutDraftBlock | CoachWorkoutDraftLegacyBlock)[];
   sessionType?: SessionType;
   prediction?: WorkoutPrediction;
+  /** Uscita su strada: scheda da seguire (blocchi in watt, alimentazione). */
+  outdoor?: boolean;
+  roadSheet?: string;
 }
 
 export type CoachProposalKind = "move" | "lighten" | "insert";
@@ -467,7 +474,22 @@ export interface CoachChatResponse {
   workouts?: CoachWorkoutDraft[];
   persistentConstraint?: string;
   lifeBlocks?: LifeBlock[];
+  /** Dolori e note decisi nel turno: il client li salva nella memoria del coach. */
+  memoryUpdates?: CoachMemoryUpdates;
+  analyses?: CoachSessionAnalysisDraft[];
   toolsUsed: string[];
+}
+
+export interface CoachMemoryUpdates {
+  pains: PainEntry[];
+  painUpdates: { id: string; patch: Partial<Omit<PainEntry, "id">> }[];
+  notes: string[];
+}
+
+export interface CoachSessionAnalysisDraft {
+  entryId: string;
+  findings: { code: string; severity: "good" | "info" | "warn"; text: string }[];
+  summary?: Record<string, unknown>;
 }
 
 export interface CoachHealth {
@@ -759,4 +781,46 @@ export interface GymWorkoutDraft {
   name: string;
   description?: string;
   exercises: Omit<GymExercise, "id">[];
+}
+
+// --- Memoria del coach (documento "coach_memory", sincronizzato come coachMemory) ---
+
+export interface PainEntry {
+  id: string;
+  zone: string;
+  severity: 1 | 2 | 3 | 4 | 5;
+  /** YYYY-MM-DD */
+  since: string;
+  when?: string;
+  status: "active" | "improving" | "resolved";
+  note?: string;
+  updatedAt: string;
+}
+
+export interface CoachNote {
+  id: string;
+  text: string;
+  date: string;
+  source: "coach" | "athlete";
+  updatedAt: string;
+  deleted?: boolean;
+}
+
+export interface SessionAnalysisRecord {
+  entryId: string;
+  analyzedAt: string;
+  findings: { code: string; severity: "good" | "info" | "warn"; text: string }[];
+  summary?: Record<string, unknown>;
+  comment?: string;
+}
+
+export interface CoachMemory {
+  pains: PainEntry[];
+  notes: CoachNote[];
+  athleteProfile?: CoachAthleteProfile | null;
+  briefing?: CoachBriefing | null;
+  constraints?: string[];
+  analyses?: Record<string, SessionAnalysisRecord>;
+  morning?: { date: string; text: string } | null;
+  updatedAt: string;
 }

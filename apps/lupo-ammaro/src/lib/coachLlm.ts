@@ -7,6 +7,7 @@ type Block = { type: string; [key: string]: unknown };
 
 export interface CoachLlmRequest {
   system: string;
+  context?: string;
   messages: { role: "user" | "assistant"; content: string | Block[] }[];
   tools?: { name: string; description: string; input_schema: unknown }[];
   mode?: "chat" | "json";
@@ -57,7 +58,7 @@ async function post(body: unknown, signal?: AbortSignal): Promise<Response> {
 
 export async function callCoachLlm(req: CoachLlmRequest): Promise<CoachLlmResult> {
   const stream = Boolean(req.onText);
-  const body = { system: req.system, messages: req.messages, tools: req.tools, mode: req.mode ?? "chat", stream };
+  const body = { system: req.system, context: req.context, messages: req.messages, tools: req.tools, mode: req.mode ?? "chat", stream };
   const res = await post(body, req.signal);
 
   if (!stream || !res.body) {

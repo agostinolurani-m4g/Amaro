@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "../styles/gym-calendar.css";
 import { CoachProposalCard } from "../components/CoachProposalCard";
-import { deleteCalendarEntry, listCalendar, saveCalendarEntry, todayIso } from "../hooks/useStorage";
+import { RoadSheet, ZwiftButton, isRoadSheetNote } from "../components/ZwiftButton";
+import { deleteCalendarEntry, listCalendar, listWorkouts, saveCalendarEntry, todayIso } from "../hooks/useStorage";
 import { exerciseDose, gymDurationSecs, isGymEntry, listGymWorkouts, planGymWorkout } from "../lib/gymStore";
 import { sportLabel } from "../lib/sportTypes";
 import { applyPlanPatch } from "../lib/coachBriefing";
 import { proposalFromDayComment } from "../lib/coachProposals";
 import { lifeBlocksForDate, listLifeBlocks, upsertLifeBlockFromMessage } from "../lib/lifeBlockStore";
 import { addDaysIso } from "../../shared/engine/dates.mjs";
-import type { CalendarEntry, CoachProposal, GymWorkout, LifeBlock } from "../types";
+import type { CalendarEntry, CoachProposal, GymWorkout, LifeBlock, Workout } from "../types";
 import { SESSION_TYPE_META } from "../lib/sessionTypes";
 
 function dayParts(iso: string) {
@@ -34,6 +35,7 @@ export function MobileCalendarPage({ onStartGym, onOpenGym }: Props) {
   const [proposal, setProposal] = useState<CoachProposal | null>(null);
   const [busy, setBusy] = useState(false);
   const [gymWorkouts, setGymWorkouts] = useState<GymWorkout[]>([]);
+  const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [gymPlanId, setGymPlanId] = useState("");
   const [roadTitle, setRoadTitle] = useState("Uscita su strada");
   const [roadMin, setRoadMin] = useState("90");
@@ -54,6 +56,7 @@ export function MobileCalendarPage({ onStartGym, onOpenGym }: Props) {
     setLifeBlocks(blocks);
     const gyms = await listGymWorkouts().catch(() => [] as GymWorkout[]);
     setGymWorkouts(gyms);
+    setWorkouts(await listWorkouts().catch(() => [] as Workout[]));
     setGymPlanId((prev) => (gyms.some((g) => g.id === prev) ? prev : (gyms[0]?.id ?? "")));
   }, []);
 
@@ -185,7 +188,7 @@ export function MobileCalendarPage({ onStartGym, onOpenGym }: Props) {
                 </p>
               )}
               {entry.durationSecs ? <p className="muted-copy">{Math.round(entry.durationSecs / 60)} min</p> : null}
-              {notes && !gym && <p className="muted-copy">{notes}</p>}
+              {notes && !gym && (isRoadSheetNote(notes) ? <RoadSheet text={notes} /> : <p className="muted-copy">{notes}</p>)}
               {gym && (
                 <ul className="gym-cal-exlist">
                   {gym.exercises.map((e) => (
@@ -197,6 +200,9 @@ export function MobileCalendarPage({ onStartGym, onOpenGym }: Props) {
                 </ul>
               )}
               <div className="gym-session-actions">
+                {!gym && entry.sport !== "strength" && entry.workoutId && (
+                  <ZwiftButton workout={workouts.find((w) => w.id === entry.workoutId)} />
+                )}
                 {gym && onStartGym && (
                   <button type="button" className="btn btn--primary btn--small" onClick={() => onStartGym(gym, entry)}>
                     Avvia sessione guidata

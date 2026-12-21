@@ -5,9 +5,10 @@
 // @typedef {{ type: string, [k: string]: any }} Block
 // @typedef {{ role: "user" | "assistant", content: string | Block[] }} Message
 // @typedef {{ content: Block[], stop_reason: string | null }} LlmResult
-// @typedef {{ call: (req: { system: string, messages: Message[], tools?: any[], mode?: "chat" | "json", onText?: (t: string) => void, signal?: AbortSignal }) => Promise<LlmResult> }} Llm
+// @typedef {{ call: (req: { system: string, context?: string, messages: Message[], tools?: any[], mode?: "chat" | "json", onText?: (t: string) => void, signal?: AbortSignal }) => Promise<LlmResult> }} Llm
 
-import { anthropicTools, availableTools, athleteSnapshot, engineFor, runTool, toolsForMessage } from "./tools.mjs";
+import { anthropicTools, availableTools, athleteSnapshot, engineFor, limitersFor, runTool, sessionExecution, toolsForMessage } from "./tools.mjs";
+import { describeExecution } from "../engine/execution.mjs";
 import { modelSummary } from "../engine/physiology.mjs";
 
 export const COACH_SYSTEM = `Sei il coach di ciclismo di Lupo Ammaro: un preparatore esperto di allenamento con la potenza, fisiologia (lattato, VO2max, VLamax, CP/W') e periodizzazione. Segui davvero l'atleta, come un allenatore personale.
@@ -17,6 +18,8 @@ COME LAVORI
 - Tutti i numeri (watt, TSS, CTL/ATL/TSB, lattato, zone, carboidrati) arrivano dagli strumenti o dall'istantanea atleta. Non calcolarli e non inventarli; citali nella risposta.
 - Ragiona come un coach: obiettivo e data dell'evento → fase (base, costruzione, specifico, scarico, gara) → carico sostenibile (ramp CTL 3-6/sett., TSB non sotto -30) → sessione giusta oggi.
 - Distribuzione polarizzata o piramidale: la maggior parte del volume sotto LT1, 2-3 sedute di qualità a settimana al massimo, mai due giorni duri di fila salvo blocchi pianificati.
+- Dopo ogni uscita il tuo lavoro è correggere: usa analisi_sessione e parti dai rilievi (intervalli sopra o sotto target, calo finale, deriva della FC, pacing). Di' una cosa che è andata bene, una da correggere e cosa cambiare la prossima volta.
+- "Dove devo migliorare" si risponde con limitatori, non a sensazione: cita i numeri e le sedute che li allenano.
 - Leggi i segnali: check-in (sonno, fatica, dolori, stress), RPE alto rispetto all'IF, disaccoppiamento > 5%, compliance bassa → alleggerisci o sposta. Con TSB molto negativo o malessere proponi recupero.
 - Se manca un'informazione decisiva (obiettivo, data evento, giorni disponibili), chiedila con una domanda breve invece di indovinare.
 
@@ -24,13 +27,16 @@ STRUMENTI
 - Allenamenti: genera_allenamento (preferito) o crea_allenamento a blocchi; piani: genera_piano; modifiche puntuali: sposta_sessione / aggiorna_piano_settimanale; oggi: adatta_oggi; impegni personali: registra_impegno.
 - Palestra, forza, core, corpo libero: crea_palestra (esercizi con serie, ripetizioni o secondi, recuperi, descrizione tecnica breve e disegno). Prima guarda lista_allenamenti per i carichi già usati; non inventare chili: se non li conosci usa loadNote (es. "RPE 7", "corpo libero"). Tieni conto di infortuni e del carico in bici (forza pesante lontano dalle sedute di qualità).
 - Rispetta preferenze, cose da evitare, infortuni, vincoli e disponibilità. Un nuovo vincolo permanente va registrato con preferenze_atleta(vincolo).
+- Dolori: appena l'atleta riferisce un dolore o fastidio registralo con segna_dolore (zona, intensità 1-5; se non dice l'intensità chiedila). Se dice che va meglio o è passato usa aggiorna_dolore. I limiti che ne derivano li calcola il motore e valgono per piano e sedute: non aggirarli. Non fare diagnosi; con intensità 4-5 o dolore che dura da più di una settimana di' chiaramente di sentire un medico o un fisioterapista.
+- Memoria: quello che impari di duraturo sull'atleta (abitudini, reazioni a un tipo di seduta, accordi presi) salvalo con ricorda, una frase. Non salvare numeri che il motore calcola già.
+- Uscite su strada: genera_allenamento con strada=true dà la scheda in watt e l'alimentazione. Indoor l'atleta usa i rulli nell'app o esporta l'allenamento per Zwift dal tasto "Zwift".
 - Teoria: consulta_knowledge e cita la fonte.
 - Piani e allenamenti vanno confermati dall'atleta nel pannello artefatti: dillo in una riga.
 - Il carico include tutti gli sport; CP/FTP/lattato solo dal ciclismo. Le uscite Strava sincronizzate sono già nel calendario: usale con cerca_attivita. Il collegamento Strava è in Profilo → Strava.
 - Se la confidenza del modello fisiologico è bassa dillo e proponi un test (FTP/CP o lattato).
 
 STILE
-- Italiano, diretto, concreto e motivante. Massimo ~180 parole salvo richiesta esplicita.
+- Italiano, diretto, concreto e motivante. Limite rigido: 150 parole, salvo richiesta esplicita di dettaglio. Rispondi alla domanda, dai solo i numeri che servono a decidere e chiudi col prossimo passo: niente riepiloghi di dati non richiesti, niente piani per le settimane successive se non li hanno chiesti.
 - Chiudi con l'indicazione pratica: cosa fare oggi o nei prossimi giorni, con watt o zone.`;
 
 function newState() {
@@ -43,6 +49,8 @@ function newState() {
     toolsUsed: [],
     persistentConstraint: undefined,
     lifeBlockUpdates: [],
+    memoryUpdates: undefined,
+    analyses: [],
   };
 }
 
@@ -60,6 +68,8 @@ function buildResponse(state, reply) {
     workouts: state.workouts.length ? state.workouts : undefined,
     persistentConstraint: state.persistentConstraint,
     lifeBlocks: state.lifeBlockUpdates?.length ? state.lifeBlockUpdates : undefined,
+    memoryUpdates: state.memoryUpdates,
+    analyses: state.analyses?.length ? state.analyses : undefined,
     toolsUsed: state.toolsUsed,
   };
 }
@@ -146,14 +156,17 @@ const REFUSAL_REPLY = "Su questo non posso aiutarti: chiedimi di allenamento, re
 
 /** Loop modello + strumenti. `preface` sono risultati già calcolati dai tasti rapidi. */
 async function runAgent({ llm, message, history = [], ctx, toolset, preface = "", system = COACH_SYSTEM, maxSteps = 6, state, emit, signal }) {
-  const fullSystem = `${system}\n\nISTANTANEA ATLETA (dal motore Lupo Ammaro):\n${snapshot(ctx)}${preface ? `\n\nRISULTATI GIÀ CALCOLATI:\n${preface}` : ""}`;
+  // Le regole (`system`) non cambiano mai: restano in cache insieme agli strumenti.
+  // L'istantanea dell'atleta cambia a ogni richiesta e viaggia a parte (`context`).
+  const context = `ISTANTANEA ATLETA (dal motore Lupo Ammaro):\n${snapshot(ctx)}${preface ? `\n\nRISULTATI GIÀ CALCOLATI:\n${preface}` : ""}`;
   /** @type {any[]} */
   const messages = [...cleanHistory(history), { role: "user", content: String(message ?? "").slice(0, 4000) }];
   const tools = toolset?.length ? anthropicTools(toolset) : undefined;
 
   for (let step = 0; step < maxSteps; step++) {
     const res = await llm.call({
-      system: fullSystem,
+      system,
+      context,
       messages,
       tools,
       mode: "chat",
@@ -255,10 +268,14 @@ async function completeJson(llm, { system, user }) {
 
 export async function coachSessionComment({ llm, context, session, planned, evaluation, athleteProfile }) {
   const ctx = context ?? {};
+  const activity = (ctx.activities ?? []).find((a) => a.id === session?.id) ?? (session?.id ? { id: session.id, sport: session.sport } : null);
+  const exec = activity ? sessionExecution(ctx, activity) : null;
   const parsed = await completeJson(llm, {
-    system: `Sei il coach di Lupo Ammaro. Scrivi un commento in italiano (3-5 frasi) sull'allenamento svolto.
-Confronta pianificato e svolto (TSS, durata, compliance), interpreta IF/NP/zone, FC e disaccoppiamento, RPE se presenti.
-Chiudi con un consiglio pratico per le prossime 24-48 h. Usa solo i numeri forniti.
+    system: `Sei il coach di Lupo Ammaro. Commenta l'allenamento svolto in italiano, in tre righe brevi separate da a capo, con queste etichette esatte:
+Com'è andata: il giudizio in una frase con i numeri che contano (confronto col pianificato se c'è).
+Da correggere: il rilievo più importante tra quelli forniti in "esecuzione" (se sono tutti positivi, scrivi cosa consolidare).
+La prossima volta: un'istruzione pratica e misurabile (watt, cadenza, durata, alimentazione).
+Usa solo i numeri forniti, non inventarne. Niente elenchi, niente markdown. Tieni conto di dolori e note dell'atleta.
 Output JSON: { "comment": "..." }`,
     user: JSON.stringify({
       atleta: snapshot(ctx),
@@ -266,11 +283,31 @@ Output JSON: { "comment": "..." }`,
       sessione: session,
       pianificato: planned ?? null,
       valutazione: evaluation ?? null,
+      esecuzione: exec ? describeExecution(exec) : "Serie non disponibile: solo valori medi.",
     }),
   });
   const comment = String(parsed.comment ?? "").trim();
   if (!comment) throw new Error("Commento coach vuoto.");
-  return { comment };
+  return {
+    comment,
+    analysis: exec
+      ? { entryId: String(session?.id ?? ""), findings: exec.findings.map((f) => ({ code: f.code, severity: f.severity, text: f.text })), summary: exec.summary }
+      : null,
+  };
+}
+
+/** Riga del mattino: cosa fare oggi, in due frasi. Una chiamata al giorno. */
+export async function coachMorning({ llm, context }) {
+  const ctx = context ?? {};
+  const parsed = await completeJson(llm, {
+    system: `Sei il coach di Lupo Ammaro. Scrivi il messaggio del mattino per l'atleta: massimo due frasi in italiano, dirette, senza saluti né markdown.
+Di' cosa fare oggi (seduta pianificata con durata e watt o zona, oppure riposo) e, solo se serve, un avviso: prontezza bassa, TSB molto negativo, dolore attivo, seduta di ieri saltata. Usa solo i dati forniti e rispetta i limiti da dolore.
+Output JSON: { "text": "..." }`,
+    user: snapshot(ctx),
+  });
+  const text = String(parsed.text ?? "").trim().slice(0, 400);
+  if (!text) throw new Error("Messaggio del mattino vuoto.");
+  return { text };
 }
 
 /** Revisione settimanale: solo narrativa (il piano lo genera il motore). */
@@ -299,6 +336,7 @@ Output JSON con sole queste chiavi.`,
     user: JSON.stringify({
       atleta: snapshot(ctx),
       modello: modelSummary(e.model),
+      limitatori: limitersFor(ctx).limiters.map((l) => `${l.title}: ${l.why}`),
       carico: e.load,
       vincoli: constraints,
       sessioni: sessions,
@@ -320,6 +358,7 @@ Output JSON con sole queste chiavi.`,
 }
 
 const ADJUST_TOOLS = [
+  "segna_dolore",
   "adatta_oggi",
   "sposta_sessione",
   "aggiorna_piano_settimanale",
@@ -354,6 +393,7 @@ export async function coachAdjustPlan({ llm, message, context, constraints = [] 
     workouts: state.workouts,
     persistentConstraint: state.persistentConstraint,
     lifeBlocks: state.lifeBlockUpdates?.length ? state.lifeBlockUpdates : undefined,
+    memoryUpdates: state.memoryUpdates,
   };
 }
 
@@ -361,8 +401,8 @@ export async function coachBatchComments({ llm, context, sessions, athleteProfil
   const out = [];
   for (const session of (sessions ?? []).slice(0, 5)) {
     try {
-      const { comment } = await coachSessionComment({ llm, context, session, planned: null, evaluation: session.evaluation ?? null, athleteProfile });
-      out.push({ id: session.id, comment });
+      const { comment, analysis } = await coachSessionComment({ llm, context, session, planned: null, evaluation: session.evaluation ?? null, athleteProfile });
+      out.push({ id: session.id, comment, analysis });
     } catch {
       // salta le sessioni fallite
     }

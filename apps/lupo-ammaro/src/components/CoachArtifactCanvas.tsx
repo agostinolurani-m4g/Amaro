@@ -6,6 +6,7 @@ import { workoutFromCoachDraft } from "../lib/coachWorkouts";
 import { feasibilityLabel } from "../lib/coachLabels";
 import { ExerciseFigure } from "./ExerciseFigure";
 import { exerciseDose, hasLoad, gymDurationSecs, gymWorkoutFromDraft, planGymWorkout, saveGymDraft } from "../lib/gymStore";
+import { RoadSheet, ZwiftButton } from "./ZwiftButton";
 import "../styles/gym.css";
 import type {
   CoachArtifact,
@@ -218,6 +219,7 @@ function WorkoutArtifact({
           {feasibilityLabel(artifact.draft.prediction.feasibility)}
         </p>
       )}
+      {artifact.draft.roadSheet && <RoadSheet text={artifact.draft.roadSheet} />}
       <div className="artifact__actions">
         <button
           type="button"
@@ -232,6 +234,7 @@ function WorkoutArtifact({
             Avvia
           </button>
         )}
+        <ZwiftButton workout={active ?? artifact.draft} />
       </div>
     </div>
   );

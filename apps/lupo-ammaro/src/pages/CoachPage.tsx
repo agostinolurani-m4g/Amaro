@@ -29,6 +29,9 @@ import { SESSION_TYPE_META } from "../lib/sessionTypes";
 import { CoachArtifactCanvas, GymArtifact } from "../components/CoachArtifactCanvas";
 import { AthleteSettingsForm } from "../components/AthleteSettingsForm";
 import { DailyCheckinCard } from "../components/DailyCheckinCard";
+import { LimitersCard } from "../components/LimitersCard";
+import { CoachMemoryCard } from "../components/CoachMemoryCard";
+import { ZwiftButton } from "../components/ZwiftButton";
 import { ZoneBars } from "../components/ZoneBars";
 import { RichText } from "../components/RichText";
 import { coachHealthLabel, toolsUsedLabel } from "../lib/coachLabels";
@@ -39,6 +42,7 @@ import type {
   AthletePlanSettings,
   CoachArtifact,
   CoachBriefing,
+  CoachContext,
   CoachHealth,
   CoachPlanSession,
   CoachWorkoutDraft,
@@ -94,6 +98,7 @@ export function CoachPage({ onStartWorkout, onOpenProfile, compact }: CoachPageP
   const [checkin, setCheckin] = useState<DailyCheckin | null>(null);
   const [load, setLoad] = useState<LoadSnapshot | null>(null);
   const [model, setModel] = useState<AthleteModel | null>(null);
+  const [coachCtx, setCoachCtx] = useState<CoachContext | null>(null);
   const [todaySession, setTodaySession] = useState<CoachPlanSession | null>(null);
   const [adaptation, setAdaptation] = useState<Adaptation | null>(null);
   const [health, setHealth] = useState<CoachHealth | null>(null);
@@ -136,6 +141,7 @@ export function CoachPage({ onStartWorkout, onOpenProfile, compact }: CoachPageP
     const m = modelFromContext(context);
     const l = loadSnapshotFromContext(context);
     setModel(m);
+    setCoachCtx(context);
     setLoad(l);
     const planned = calendar.find((e) => e.entryType === "planned" && e.date === today);
     const session: CoachPlanSession | null = planned
@@ -423,6 +429,8 @@ export function CoachPage({ onStartWorkout, onOpenProfile, compact }: CoachPageP
             Obiettivi
           </button>
         </header>
+        <LimitersCard context={coachCtx} disabled={chatBusy} onAsk={(t) => void send(t)} />
+        <CoachMemoryCard />
         <div className="panel coach-chat-panel">
           <div className="quick-row">
             {QUICK_ADJUST.map((q) => (
@@ -591,6 +599,9 @@ export function CoachPage({ onStartWorkout, onOpenProfile, compact }: CoachPageP
                       Avvia
                     </button>
                   )}
+                  {todaySession.workoutId && (
+                    <ZwiftButton workout={[...savedWorkouts.values()].find((x) => x.id === todaySession.workoutId)} />
+                  )}
                 </div>
               </>
             ) : (
@@ -600,6 +611,8 @@ export function CoachPage({ onStartWorkout, onOpenProfile, compact }: CoachPageP
         </div>
 
         <div>
+          <LimitersCard context={coachCtx} disabled={chatBusy} onAsk={(t) => void send(t)} />
+          <CoachMemoryCard />
           <div className="panel">
             <h3>Macrociclo</h3>
             {phases.length ? (

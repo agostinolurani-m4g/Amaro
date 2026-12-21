@@ -1,18 +1,61 @@
 import { useCallback, useEffect, useState } from "react";
 import { DailyCheckinCard } from "../components/DailyCheckinCard";
 import { CoachProposalCard } from "../components/CoachProposalCard";
-import { listCalendar, todayIso } from "../hooks/useStorage";
+import { PainDialog } from "../components/PainDialog";
+import { RoadSheet, ZwiftButton, isRoadSheetNote } from "../components/ZwiftButton";
+import { listCalendar, listWorkouts, todayIso } from "../hooks/useStorage";
+import { COACH_CYCLE_EVENT } from "../lib/coachCycle";
+import { getMorning, getSessionAnalysis, listActivePains, updatePain } from "../lib/coachMemory";
+import { PAIN_ZONES, painRestrictions } from "../../shared/engine/painRules.mjs";
 import { saveCheckin, todayCheckin } from "../lib/athleteStore";
 import { applyPlanPatch } from "../lib/coachBriefing";
 import { computeCoachProposals } from "../lib/coachProposals";
 import { loadSnapshotFromContext } from "../lib/sessionEvaluation";
 import { buildCoachContext } from "../hooks/useCoach";
 import { lifeBlocksForDate, listLifeBlocks } from "../lib/lifeBlockStore";
-import type { CalendarEntry, CoachProposal, DailyCheckin, GymWorkout, LifeBlock } from "../types";
+import type {
+  CalendarEntry,
+  CoachProposal,
+  DailyCheckin,
+  GymWorkout,
+  LifeBlock,
+  PainEntry,
+  SessionAnalysisRecord,
+  Workout,
+} from "../types";
 import "../styles/gym-calendar.css";
+import "../styles/coach-today.css";
 import { gymDurationSecs, isGymEntry, listGymWorkouts } from "../lib/gymStore";
 import { SESSION_TYPE_META } from "../lib/sessionTypes";
 import { readinessScore } from "../../shared/engine/planner.mjs";
+
+const DISMISS_PREFIX = "lupo:coach-dismissed:";
+
+function loadDismissed(day: string): string[] {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(DISMISS_PREFIX + day) ?? "[]");
+    return Array.isArray(raw) ? raw.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveDismissed(day: string, ids: string[]): void {
+  try {
+    window.localStorage.setItem(DISMISS_PREFIX + day, JSON.stringify(ids.slice(-20)));
+  } catch {
+    // niente storage
+  }
+}
+
+function shortDate(iso: string): string {
+  const [, m, d] = iso.split("-");
+  return `${d}/${m}`;
+}
+
+function zoneLabel(zone: string): string {
+  return (PAIN_ZONES as { id: string; label: string }[]).find((z) => z.id === zone)?.label ?? zone;
+}
 
 interface Props {
   onStartGym?: (workout: GymWorkout, plannedEntry?: CalendarEntry) => void;
@@ -28,6 +71,12 @@ export function TodayPage({ onStartGym, onOpenGym }: Props) {
   const [gymWorkouts, setGymWorkouts] = useState<GymWorkout[]>([]);
   const [busy, setBusy] = useState(false);
   const [readiness, setReadiness] = useState<number | null>(null);
+  const [morning, setMorning] = useState<string | null>(null);
+  const [pains, setPains] = useState<PainEntry[]>([]);
+  const [workouts, setWorkouts] = useState<Workout[]>([]);
+  const [analysis, setAnalysis] = useState<SessionAnalysisRecord | null>(null);
+  const [cycleRunning, setCycleRunning] = useState(false);
+  const [painOpen, setPainOpen] = useState(false);
 
   const refresh = useCallback(async () => {
     const [cal, blocks, cin] = await Promise.all([
@@ -36,24 +85,46 @@ export function TodayPage({ onStartGym, onOpenGym }: Props) {
       todayCheckin(),
     ]);
     setEntries(cal);
+    setWorkouts(await listWorkouts().catch(() => [] as Workout[]));
+    setMorning(await getMorning(today).catch(() => null));
+    const activePains = await listActivePains().catch(() => [] as PainEntry[]);
+    setPains(activePains);
+    const lastOuting = cal
+      .filter((e) => e.entryType !== "planned" && e.sport !== "strength" && e.date <= today)
+      .sort((a, b) => b.date.localeCompare(a.date))[0];
+    setAnalysis(lastOuting ? await getSessionAnalysis(lastOuting.id).catch(() => null) : null);
     setGymWorkouts(await listGymWorkouts().catch(() => [] as GymWorkout[]));
     setLifeBlocks(blocks);
     setCheckin(cin);
     const ctx = await buildCoachContext().catch(() => null);
     const load = ctx ? loadSnapshotFromContext(ctx) : null;
     setReadiness(load ? readinessScore(cin, load.tsb) : null);
-    const props = computeCoachProposals({
+    const props = await computeCoachProposals({
       calendar: cal,
       lifeBlocks: blocks,
       checkin: cin,
       load,
       today,
-    });
+      pains: activePains,
+      context: ctx,
+      dismissed: loadDismissed(today),
+    }).catch(() => [] as CoachProposal[]);
     setProposal(props[0] ?? null);
   }, [today]);
 
   useEffect(() => {
     void refresh();
+  }, [refresh]);
+
+  // Il ciclo del coach (commenti, riga del mattino) ricarica la pagina.
+  useEffect(() => {
+    const onCycle = (ev: Event) => {
+      const phase = (ev as CustomEvent<{ phase?: string }>).detail?.phase;
+      setCycleRunning(phase === "start");
+      void refresh();
+    };
+    window.addEventListener(COACH_CYCLE_EVENT, onCycle);
+    return () => window.removeEventListener(COACH_CYCLE_EVENT, onCycle);
   }, [refresh]);
 
   const plannedToday = entries.filter((e) => e.entryType === "planned" && e.date === today);
@@ -80,6 +151,24 @@ export function TodayPage({ onStartGym, onOpenGym }: Props) {
     }
   }
 
+  function dismissProposal() {
+    if (!proposal) return;
+    saveDismissed(today, [...loadDismissed(today), proposal.id]);
+    setProposal(null);
+    void refresh();
+  }
+
+  async function setPainStatus(id: string, status: PainEntry["status"]) {
+    await updatePain(id, { status }).catch(() => undefined);
+    await refresh();
+  }
+
+  const lastOuting = entries
+    .filter((e) => e.entryType !== "planned" && e.sport !== "strength" && e.date <= today)
+    .sort((a, b) => b.date.localeCompare(a.date))[0];
+  const plannedWorkout = planned?.workoutId ? workouts.find((w) => w.id === planned.workoutId) : undefined;
+  const seeDoctor = !!(painRestrictions(pains, today) as { seeDoctor: boolean }).seeDoctor;
+
   return (
     <section className="page mobile-page">
       <header className="mobile-page__header">
@@ -93,13 +182,10 @@ export function TodayPage({ onStartGym, onOpenGym }: Props) {
         </p>
       </header>
 
-      {proposal && (
-        <CoachProposalCard
-          proposal={proposal}
-          busy={busy}
-          onApply={() => void applyProposal()}
-          onDismiss={() => setProposal(null)}
-        />
+      {morning && (
+        <p className="coach-morning" aria-label="Il coach dice">
+          {morning}
+        </p>
       )}
 
       <div className="panel">
@@ -139,6 +225,8 @@ export function TodayPage({ onStartGym, onOpenGym }: Props) {
                 : ""}
             </p>
             {planned.plannedTss != null && <p className="muted-copy">TSS previsto {planned.plannedTss}</p>}
+            {plannedWorkout && <ZwiftButton workout={plannedWorkout} />}
+            {isRoadSheetNote(planned.notes) && <RoadSheet text={planned.notes ?? ""} />}
           </>
         ) : gymToday.length === 0 ? (
           <p className="muted-copy">Nessuna sessione pianificata. Chiedi al coach o controlla il calendario.</p>
@@ -162,6 +250,93 @@ export function TodayPage({ onStartGym, onOpenGym }: Props) {
             ))}
           </ul>
         </div>
+      )}
+
+      {lastOuting && (
+        <div className="panel coach-last">
+          <h3>Ultima uscita</h3>
+          <p>
+            <strong>{lastOuting.title}</strong> · {shortDate(lastOuting.date)}
+          </p>
+          {lastOuting.coachComment ? (
+            <p className="coach-last__comment">{lastOuting.coachComment}</p>
+          ) : cycleRunning ? (
+            <p className="muted-copy" role="status">
+              Il coach sta guardando l'uscita…
+            </p>
+          ) : null}
+          {analysis && analysis.findings.length > 0 && (
+            <ul className="coach-findings" aria-label="Rilievi del coach">
+              {analysis.findings.map((f) => (
+                <li key={f.code} className={`coach-finding coach-finding--${f.severity}`}>
+                  {f.text}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {proposal && (
+        <CoachProposalCard
+          proposal={proposal}
+          busy={busy}
+          onApply={() => void applyProposal()}
+          onDismiss={dismissProposal}
+        />
+      )}
+
+      <div className="panel coach-pain">
+        <button type="button" className="btn btn--ghost btn--small" onClick={() => setPainOpen(true)}>
+          Ho male
+        </button>
+        {pains.length > 0 && (
+          <ul className="coach-pain__list">
+            {pains.map((p) => (
+              <li key={p.id}>
+                <span className="coach-pain__text">
+                  {zoneLabel(p.zone)} · {p.severity}/5 · dal {shortDate(p.since)}
+                  {p.status === "improving" ? " · va meglio" : ""}
+                </span>
+                <span className="coach-pain__actions">
+                  {p.status !== "improving" && (
+                    <button
+                      type="button"
+                      className="btn btn--ghost btn--small"
+                      aria-label={`${zoneLabel(p.zone)}: va meglio`}
+                      onClick={() => void setPainStatus(p.id, "improving")}
+                    >
+                      Va meglio
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn--ghost btn--small"
+                    aria-label={`${zoneLabel(p.zone)}: passato`}
+                    onClick={() => void setPainStatus(p.id, "resolved")}
+                  >
+                    Passato
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {seeDoctor && (
+          <p className="coach-pain__doctor" role="note">
+            Parlane con un medico o un fisioterapista.
+          </p>
+        )}
+      </div>
+
+      {painOpen && (
+        <PainDialog
+          onClose={() => setPainOpen(false)}
+          onSaved={() => {
+            setPainOpen(false);
+            void refresh();
+          }}
+        />
       )}
 
       <DailyCheckinCard

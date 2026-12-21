@@ -16,6 +16,8 @@
     "tauri:build:clean": "cd src-tauri && cargo clean && cd .. && npm run tauri:build",
     "server:dev": "node server/index.mjs",
     "check:text": "node scripts/check-text.mjs",
+    "test:engine": "node --test shared/engine/*.test.mjs",
+    "coach:scenarios": "node scripts/coach-scenarios.mjs",
     "dev:all": "node scripts/dev-all.mjs",
     "release:copy": "node scripts/copy-release.mjs",
     "release:build": "npm run tauri:build && npm run release:copy"

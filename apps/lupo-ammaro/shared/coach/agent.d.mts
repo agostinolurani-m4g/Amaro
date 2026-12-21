@@ -5,6 +5,8 @@ type Block = { type: string; [key: string]: unknown };
 export interface CoachLlm {
   call(req: {
     system: string;
+    /** Parte variabile (istantanea atleta): il server la mette dopo le regole in cache. */
+    context?: string;
     messages: { role: "user" | "assistant"; content: string | Block[] }[];
     tools?: { name: string; description: string; input_schema: unknown }[];
     mode?: "chat" | "json";
@@ -36,6 +38,8 @@ export interface CoachAgentResponse {
   workouts?: any[];
   persistentConstraint?: string;
   lifeBlocks?: any[];
+  memoryUpdates?: { pains: any[]; painUpdates: { id: string; patch: any }[]; notes: string[] };
+  analyses?: { entryId: string; findings: any[]; summary?: any }[];
   toolsUsed: string[];
 }
 
@@ -59,7 +63,9 @@ export function coachSessionComment(input: {
   planned?: unknown;
   evaluation?: unknown;
   athleteProfile?: unknown;
-}): Promise<{ comment: string }>;
+}): Promise<{ comment: string; analysis: { entryId: string; findings: any[]; summary?: any } | null }>;
+
+export function coachMorning(input: { llm: CoachLlm; context: unknown }): Promise<{ text: string }>;
 
 export function coachWeeklyReview(input: {
   llm: CoachLlm;
@@ -79,6 +85,7 @@ export function coachAdjustPlan(input: {
   workouts: any[];
   persistentConstraint?: string;
   lifeBlocks?: any[];
+  memoryUpdates?: any;
 }>;
 
 export function coachBatchComments(input: {

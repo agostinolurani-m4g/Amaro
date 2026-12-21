@@ -20,8 +20,11 @@ import {
   substrateAt,
   wPrimeBalance,
 } from "../engine/physiology.mjs";
-import { predictWorkout } from "../engine/predictor.mjs";
-import { SESSION_TYPES, describeSteps, generateWorkout } from "../engine/workoutGen.mjs";
+import { expandBlocks, predictWorkout } from "../engine/predictor.mjs";
+import { SESSION_TYPES, describeSteps, generateWorkout, substituteType } from "../engine/workoutGen.mjs";
+import { analyzeExecution, describeExecution } from "../engine/execution.mjs";
+import { findLimiters } from "../engine/limiters.mjs";
+import { PAIN_ZONES, describeRestrictions, painRestrictions } from "../engine/painRules.mjs";
 import { adaptSession, generatePlan, readinessScore } from "../engine/planner.mjs";
 import { addDaysIso, todayLocal, WEEKDAYS } from "../engine/dates.mjs";
 import { searchCards } from "../knowledge/index.mjs";
@@ -50,6 +53,8 @@ function newId() {
 const STEP_KINDS = ["warmup", "steady", "interval", "recovery", "cooldown"];
 const TYPE_KEYS = Object.keys(SESSION_TYPES);
 const GYM_FIGURES = ["squat", "deadlift", "lunge", "stepup", "bridge", "calf", "legpress", "plank", "sideplank", "pushup", "row", "press", "pullup", "crunch", "superman", "stretch"];
+
+const PAIN_ZONE_IDS = PAIN_ZONES.map((z) => z.id);
 
 const MMP_LABELS = MMP_WINDOWS.map((s) => (s < 60 ? `${s}s` : `${Math.round(s / 60)}m`));
 
@@ -141,6 +146,7 @@ export const TOOLS = [
     tipo: { type: "string", enum: TYPE_KEYS },
     durataMin: { type: "number" },
     livello: { type: "integer", description: "1 facile … 5 molto duro (default 2)" },
+    strada: { type: "boolean", description: "true = uscita su strada: aggiunge la scheda da seguire (blocchi in watt, alimentazione)" },
   }, ["tipo", "durataMin"]),
   fn("crea_allenamento", "Crea un workout ERG personalizzato a blocchi (%FTP). Viene validato con il predittore.", {
     name: { type: "string" },
@@ -196,6 +202,22 @@ export const TOOLS = [
     fascia: { type: "string", enum: ["morning", "afternoon", "evening", "all"] },
     tipo: { type: "string", enum: ["busy", "window"], description: "busy = occupato; window = solo in questa fascia" },
   }, ["etichetta"]),
+  fn("limitatori", "Punti forti e limitatori dell'atleta calcolati dal profilo di potenza, dal carico e dalla costanza, con le sedute che li allenano. Usalo per dire dove potenziare.", {}),
+  fn("segna_dolore", "Registra un dolore o fastidio riferito dall'atleta. Da quel momento piano e sedute rispettano i limiti che ne derivano. Non fare diagnosi.", {
+    zona: { type: "string", enum: PAIN_ZONE_IDS },
+    intensita: { type: "integer", description: "1 lieve … 5 forte" },
+    quando: { type: "string", description: "Quando compare (es. in salita, dopo 2 ore, a riposo)" },
+    da: { type: "string", description: "Da quando, YYYY-MM-DD (default oggi)" },
+    nota: { type: "string" },
+  }, ["zona", "intensita"]),
+  fn("aggiorna_dolore", "Aggiorna un dolore già registrato: sta migliorando, è risolto o è cambiata l'intensità.", {
+    zona: { type: "string", enum: PAIN_ZONE_IDS },
+    stato: { type: "string", enum: ["active", "improving", "resolved"] },
+    intensita: { type: "integer" },
+  }, ["zona"]),
+  fn("ricorda", "Salva una nota duratura sull'atleta (abitudini, cose scoperte, accordi presi) che servirà nelle prossime conversazioni. Non per numeri che il motore calcola già.", {
+    nota: { type: "string" },
+  }, ["nota"]),
   fn("carburante", "Piano alimentazione: carboidrati g/h, liquidi, sodio per durata e potenza.", {
     durataMin: { type: "number" },
     wattMedi: { type: "number" },
@@ -239,7 +261,7 @@ export function anthropicTools(tools) {
   }));
 }
 
-const CORE = ["cerca_attivita", "carico_allenamento", "profilo_fisiologico", "consulta_knowledge"];
+const CORE = ["cerca_attivita", "carico_allenamento", "profilo_fisiologico", "consulta_knowledge", "limitatori", "segna_dolore", "aggiorna_dolore", "ricorda"];
 const GROUPS = [
   { re: /session|uscit|ieri|analizz|com'?\s?è andat|com'?e andat|ultima/, tools: ["analisi_sessione", "crea_grafico"] },
   { re: /lattat|soglia|vo2|vlamax|fatmax|zon[ae]|lt1|lt2|mlss|\bcp\b|w'|w prime|profilo|fisiolog/, tools: ["stima_lattato", "curva_lattato", "curva_potenza", "record_personali"] },
@@ -308,6 +330,131 @@ export function engineFor(ctx) {
   const engine = { today, profile, activities, planned, model, ftp, lthr, pmc, load };
   Object.defineProperty(ctx, "__engine", { value: engine, enumerable: false });
   return engine;
+}
+
+/** Limiti derivati dai dolori attivi (ricalcolati a ogni chiamata: possono cambiare nel turno). */
+export function painFor(ctx) {
+  return painRestrictions(ctx.memory?.pains ?? [], ctx.today || todayLocal());
+}
+
+/** Limitatori dell'atleta, calcolati una volta per richiesta. */
+export function limitersFor(ctx) {
+  const e = engineFor(ctx);
+  if (e.limiters) return e.limiters;
+  const recent = e.activities.filter((a) => isoDay(a.date) >= addDaysIso(e.today, -28) && a.compliance != null).map((a) => a.compliance);
+  const compliance = recent.length ? recent.reduce((a, b) => a + b, 0) / recent.length : undefined;
+  let result;
+  try {
+    result = findLimiters({
+      model: e.model,
+      activities: e.activities,
+      load: { ...e.load, compliance },
+      settings: { ...(ctx.settings ?? {}), goal: ctx.goal ?? ctx.settings?.goal },
+      sex: e.profile.sex === "f" ? "F" : "M",
+      today: e.today,
+    });
+  } catch {
+    result = { profile: [], phenotype: "", strengths: [], limiters: [], confidence: "bassa", notes: [] };
+  }
+  e.limiters = result;
+  return result;
+}
+
+/** Preferenze dell'atleta più quello che impongono dolori e limitatori. */
+function effectiveSettings(ctx) {
+  const settings = ctx.settings ?? {};
+  const pain = painFor(ctx);
+  const lim = limitersFor(ctx);
+  const avoid = [...new Set([...(settings.avoid ?? []), ...pain.avoidTypes, ...(pain.maxIntensity === "lt1" ? ["tempo", "openers"] : [])])];
+  const fromLimiters = lim.confidence === "bassa" ? [] : lim.limiters.flatMap((l) => l.sessionTypes ?? []);
+  const likes = [...new Set([...fromLimiters, ...(settings.likes ?? [])])].filter((t) => !avoid.includes(t));
+  return { ...settings, goal: ctx.goal ?? settings.goal, avoid, likes };
+}
+
+function zoneOfPct(pct) {
+  if (pct < 56) return "Z1";
+  if (pct < 76) return "Z2";
+  if (pct < 91) return "Z3";
+  if (pct < 106) return "Z4";
+  if (pct < 121) return "Z5";
+  return "Z6";
+}
+
+function fmtDur(secs) {
+  const m = Math.round(secs / 60);
+  if (secs < 60) return `${Math.round(secs)}″`;
+  return m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}` : `${m}′`;
+}
+
+/** Scheda leggibile per fare l'allenamento su strada: blocchi in watt e zone, alimentazione. */
+export function roadSheet(draft, e) {
+  const ftp = e.ftp || e.model.ftp || 200;
+  const watts = (pct) => Math.round((ftp * pct) / 100 / 5) * 5;
+  const lines = [];
+  for (const b of draft.blocks ?? []) {
+    if (b.type === "repeat") {
+      const inner = (b.steps ?? []).map((s) => `${fmtDur(s.durationSecs)} a ${watts(s.targetPctFtp)} W (${zoneOfPct(s.targetPctFtp)})`).join(" / ");
+      lines.push(`${b.count}×(${inner})`);
+    } else if (b.type === "ramp") {
+      lines.push(`${fmtDur(b.durationSecs)} in progressione ${watts(b.targetPctFtp)}→${watts(b.targetEndPctFtp)} W`);
+    } else if (b.durationSecs > 0) {
+      const label = b.label || { warmup: "riscaldamento", cooldown: "defaticamento", recovery: "recupero", steady: "regolare", interval: "lavoro" }[b.kind] || "";
+      const w = watts(b.targetPctFtp);
+      lines.push(`${fmtDur(b.durationSecs)} ${label} ${Math.max(0, w - 10)}–${w + 10} W (${zoneOfPct(b.targetPctFtp)})`.replace(/\s+/g, " "));
+    }
+  }
+  const segs = expandBlocks(draft.blocks);
+  const total = segs.reduce((a, x) => a + x.secs, 0) || 1;
+  const avgPct = segs.reduce((a, x) => a + ((x.pct + (x.endPct ?? x.pct)) / 2) * x.secs, 0) / total;
+  const fuel = fuelingPlan(e.model, { durationMin: total / 60, avgWatts: (ftp * avgPct) / 100 });
+  const eat = fuel.intakeGh
+    ? `Mangia ~${fuel.intakeGh} g/h di carboidrati${fuel.fluidsMlH ? `, bevi ~${fuel.fluidsMlH} ml/h` : ""}.`
+    : fuel.fluidsMlH
+      ? `Basta acqua, ~${fuel.fluidsMlH} ml/h.`
+      : "";
+  const hard = segs.some((x) => x.pct >= 88);
+  const tip = hard
+    ? "Fai i blocchi di lavoro su un tratto regolare o in salita, guardando la media a 30 secondi."
+    : "Tieni i watt nella fascia anche in salita: se sali sopra, alleggerisci.";
+  return [`SCHEDA STRADA · ${fmtDur(total)}${draft.prediction?.tss ? ` · TSS ~${draft.prediction.tss}` : ""}`, ...lines.map((l, i) => `${i + 1}. ${l}`), eat, tip]
+    .filter(Boolean)
+    .join("\n")
+    .slice(0, 900);
+}
+
+/** Analisi dell'esecuzione di una sessione (intervalli, sforzi, rilievi). Null senza serie. */
+export function sessionExecution(ctx, activity) {
+  const series = activity ? ctx.sessionSeries?.[activity.id] : null;
+  if (!series?.length) return null;
+  const e = engineFor(ctx);
+  try {
+    return analyzeExecution({
+      points: series,
+      blocks: ctx.sessionBlocks?.[activity.id] ?? null,
+      ftp: e.ftp,
+      model: e.model,
+      lthr: e.lthr,
+      outdoor: activity.sport ? !/indoor|virtual|rulli/i.test(String(activity.sport)) : false,
+    });
+  } catch {
+    return null;
+  }
+}
+
+function memoryOf(ctx) {
+  if (!ctx.memory) ctx.memory = { pains: [], notes: [] };
+  ctx.memory.pains ??= [];
+  ctx.memory.notes ??= [];
+  return ctx.memory;
+}
+
+function memoryUpdates(state) {
+  state.memoryUpdates ??= { pains: [], painUpdates: [], notes: [] };
+  return state.memoryUpdates;
+}
+
+function zoneLabel(id) {
+  return PAIN_ZONES.find((z) => z.id === id)?.label ?? id;
 }
 
 function findActivity(ctx, { id, data }) {
@@ -639,6 +786,15 @@ export function runTool(name, args, ctx, state) {
       } else if (activity.np) {
         out.lattatoStimatoNp = round1(lactateAfter(activity.np, 600, m.params));
       }
+      const exec = sessionExecution(ctx, activity);
+      if (exec) {
+        out.esecuzione = describeExecution(exec);
+        out.rilievi = exec.findings.map((f) => ({ codice: f.code, gravita: f.severity, testo: f.text }));
+        state.analyses ??= [];
+        state.analyses.push({ entryId: activity.id, findings: exec.findings.map((f) => ({ code: f.code, severity: f.severity, text: f.text })), summary: exec.summary });
+      } else {
+        out.esecuzione = "Serie non disponibile: analisi solo sui valori medi.";
+      }
       if (activity.coachComment) out.commentoPrecedente = activity.coachComment;
       return JSON.stringify(out);
     }
@@ -760,14 +916,22 @@ export function runTool(name, args, ctx, state) {
     }
 
     case "genera_allenamento": {
-      const type = TYPE_KEYS.includes(args.tipo) ? args.tipo : "z2";
+      const asked = TYPE_KEYS.includes(args.tipo) ? args.tipo : "z2";
+      const pain = painFor(ctx);
+      let type = pain.avoidTypes.includes(asked) ? substituteType(asked, pain.avoidTypes) : asked;
+      if (pain.maxIntensity === "lt1" && !["recovery", "z2"].includes(type)) type = "z2";
       const avoid = ctx.settings?.avoid ?? [];
-      const warn = avoid.includes(type) ? ` Nota: l'atleta preferisce evitare ${SESSION_TYPES[type].label}.` : "";
+      let warn = avoid.includes(type) ? ` Nota: l'atleta preferisce evitare ${SESSION_TYPES[type].label}.` : "";
+      if (type !== asked) warn += ` ${SESSION_TYPES[asked].label} sostituito con ${SESSION_TYPES[type].label} per il dolore segnalato (${pain.active.map((x) => zoneLabel(x.zone)).join(", ")}).`;
       const durationMin = Math.min(360, Math.max(20, num(args.durataMin, 60)));
       const level = Math.min(5, Math.max(1, Math.round(num(args.livello, 2))));
       const draft = generateWorkout({ type, durationMin, level, model: m });
+      if (args.strada === true || args.strada === "true") {
+        draft.outdoor = true;
+        draft.roadSheet = roadSheet(draft, e);
+      }
       addWorkout(state, draft);
-      return `Creato "${draft.name}": ${draft.description}. Previsione: ${predictionText(draft.prediction)}.${warn}`;
+      return `Creato "${draft.name}": ${draft.description}. Previsione: ${predictionText(draft.prediction)}.${warn}${draft.roadSheet ? `\n${draft.roadSheet}` : ""}`;
     }
 
     case "crea_allenamento": {
@@ -837,23 +1001,36 @@ export function runTool(name, args, ctx, state) {
 
     case "genera_piano": {
       const weeks = Math.min(8, Math.max(1, Math.round(num(args.settimane, 4))));
-      const settings = ctx.settings ?? {};
+      const settings = effectiveSettings(ctx);
+      const pain = painFor(ctx);
+      const lim = limitersFor(ctx);
       const compl = e.activities
         .filter((a) => isoDay(a.date) >= addDaysIso(e.today, -14) && a.compliance != null)
         .map((a) => a.compliance);
       const plan = generatePlan({
-        settings: { ...settings, goal: ctx.goal ?? settings.goal },
+        settings,
         model: m,
         load: e.load,
         startDate: e.today,
         weeks,
+        lifeBlocks: ctx.lifeBlocks ?? [],
         compliance: compl.length ? compl.reduce((a, b) => a + b, 0) / compl.length : null,
       });
+      // Le uscite su strada portano la scheda da seguire al posto della descrizione ERG.
+      const byName = new Map(plan.workouts.map((w) => [w.name, w]));
+      for (const sess of plan.sessions) {
+        const draft = sess.outdoor ? byName.get(sess.workoutName) : null;
+        if (draft) sess.description = roadSheet(draft, e);
+      }
       setPlan(state, plan.sessions, "replace", weeks);
       for (const w of plan.workouts) state.workouts.push(w);
       state.phases = plan.phases;
       const perWeek = plan.phases.map((p) => `${p.weekStart} ${p.label}: ${p.plannedTss} TSS`).join("; ");
-      return `${plan.summary} Settimane: ${perWeek}. ${plan.sessions.length} sessioni, ${plan.workouts.length} workout. L'atleta deve confermare dall'artefatto Piano.`;
+      const extra = [
+        pain.active.length ? `Piano adattato ai dolori: ${describeRestrictions(pain)}` : "",
+        lim.limiters.length && lim.confidence !== "bassa" ? `Qualità orientata sui limitatori: ${lim.limiters.map((l) => l.title).join(", ")}.` : "",
+      ].filter(Boolean).join(" ");
+      return `${plan.summary} Settimane: ${perWeek}. ${plan.sessions.length} sessioni, ${plan.workouts.length} workout.${extra ? ` ${extra}` : ""} L'atleta deve confermare dall'artefatto Piano.`;
     }
 
     case "adatta_oggi": {
@@ -864,6 +1041,18 @@ export function runTool(name, args, ctx, state) {
         return `Prontezza ${readiness}/100${checkin ? "" : " (nessun check-in oggi, stima dal solo TSB)"}. Nessuna sessione pianificata oggi.`;
       }
       const session = plannedToSession(todayPlanned);
+      const pain = painFor(ctx);
+      const plannedType = session.sessionType ?? "z2";
+      if (pain.active.length && (pain.avoidTypes.includes(plannedType) || pain.stopQuality)) {
+        const nextType = pain.maxIntensity === "lt1" || pain.stopQuality ? (readiness < 35 ? "recovery" : "z2") : substituteType(plannedType, pain.avoidTypes);
+        if (nextType !== plannedType) {
+          const draft = generateWorkout({ type: nextType, durationMin: Math.min(session.durationMin, pain.stopQuality ? 75 : session.durationMin), level: 1, model: m });
+          const reason = `Dolore segnalato (${pain.active.map((x) => `${zoneLabel(x.zone)} ${x.severity}/5`).join(", ")}): ${SESSION_TYPES[plannedType]?.label ?? plannedType} sostituito con ${SESSION_TYPES[nextType].label}.`;
+          addWorkout(state, draft);
+          setPlan(state, [{ ...session, name: `${SESSION_TYPES[nextType].label} (adattato)`, durationMin: Math.round(draft.prediction.durationSecs / 60), description: `${reason} ${draft.description}`.slice(0, 400), workoutName: draft.name, plannedTss: draft.prediction.tss, sessionType: nextType, workoutId: undefined, fromDate: session.date }], "merge");
+          return `${reason} Prontezza ${readiness}/100. ${pain.notes.slice(0, 2).join(" ")} Conferma dall'artefatto.`;
+        }
+      }
       const res = adaptSession(session, { readiness, model: m });
       if (!res.changed) return `${res.reason} Oggi: ${session.name} (${session.durationMin} min).`;
       addWorkout(state, res.draft);
@@ -945,6 +1134,61 @@ export function runTool(name, args, ctx, state) {
         eventi: (s.events ?? []).map((ev) => `${ev.date} ${ev.name} (${ev.type}, priorità ${ev.priority})`),
         nuovoVincoloRegistrato: state.persistentConstraint ?? null,
       });
+    }
+
+    case "limitatori": {
+      const lim = limitersFor(ctx);
+      return JSON.stringify({
+        confidenza: lim.confidence,
+        fenotipo: lim.phenotype || null,
+        profilo: lim.profile.map((x) => `${x.label}: ${x.watts} W = ${x.wkg} W/kg (${x.level})`),
+        puntiForti: lim.strengths.map((x) => x.title),
+        limitatori: lim.limiters.map((l) => ({ titolo: l.title, perche: l.why, sedute: (l.sessionTypes ?? []).map((t) => SESSION_TYPES[t]?.label ?? t) })),
+        note: lim.notes,
+      });
+    }
+
+    case "segna_dolore": {
+      const mem = memoryOf(ctx);
+      const zone = PAIN_ZONE_IDS.includes(args.zona) ? args.zona : "altro";
+      const severity = Math.min(5, Math.max(1, Math.round(num(args.intensita, 2))));
+      const since = /^\d{4}-\d{2}-\d{2}$/.test(String(args.da ?? "")) && String(args.da) <= e.today ? String(args.da) : e.today;
+      const now = new Date().toISOString();
+      const open = mem.pains.find((x) => x.zone === zone && x.status !== "resolved");
+      if (open) {
+        const patch = { severity, status: "active", when: args.quando ? String(args.quando).slice(0, 120) : open.when, note: args.nota ? String(args.nota).slice(0, 240) : open.note, updatedAt: now };
+        Object.assign(open, patch);
+        memoryUpdates(state).painUpdates.push({ id: open.id, patch });
+      } else {
+        const entry = { id: newId(), zone, severity, since, when: args.quando ? String(args.quando).slice(0, 120) : undefined, status: "active", note: args.nota ? String(args.nota).slice(0, 240) : undefined, updatedAt: now };
+        mem.pains.push(entry);
+        memoryUpdates(state).pains.push(entry);
+      }
+      const r = painFor(ctx);
+      return `Registrato: ${zoneLabel(zone)} ${severity}/5. ${describeRestrictions(r)} Indicazioni: ${r.notes.slice(0, 3).join(" ")} Se oggi o nei prossimi giorni ci sono sedute da cambiare usa adatta_oggi o aggiorna_piano_settimanale. Non fare diagnosi.`;
+    }
+
+    case "aggiorna_dolore": {
+      const mem = memoryOf(ctx);
+      const zone = String(args.zona ?? "");
+      const open = [...mem.pains].reverse().find((x) => x.zone === zone && x.status !== "resolved");
+      if (!open) return `Nessun dolore aperto registrato per ${zoneLabel(zone)}.`;
+      const patch = { updatedAt: new Date().toISOString() };
+      if (["active", "improving", "resolved"].includes(args.stato)) patch.status = args.stato;
+      if (args.intensita != null) patch.severity = Math.min(5, Math.max(1, Math.round(num(args.intensita, open.severity))));
+      Object.assign(open, patch);
+      memoryUpdates(state).painUpdates.push({ id: open.id, patch });
+      return `Aggiornato: ${zoneLabel(zone)} ${open.severity}/5, stato ${open.status}. ${describeRestrictions(painFor(ctx))}`;
+    }
+
+    case "ricorda": {
+      const text = String(args.nota ?? "").trim().slice(0, 240);
+      if (!text) return "Nota vuota.";
+      const mem = memoryOf(ctx);
+      if (mem.notes.some((n) => !n.deleted && n.text.toLowerCase() === text.toLowerCase())) return "Nota già presente.";
+      mem.notes.push({ id: newId(), text, date: e.today, source: "coach", updatedAt: new Date().toISOString() });
+      memoryUpdates(state).notes.push(text);
+      return "Nota salvata.";
     }
 
     case "carburante": {
@@ -1058,6 +1302,22 @@ async function runStravaTool(name, args, ctx) {
   }
 }
 
+function painLine(ctx) {
+  const r = painFor(ctx);
+  return r.active.length ? describeRestrictions(r) : "";
+}
+
+function limiterLine(ctx) {
+  const lim = limitersFor(ctx);
+  if (!lim.limiters.length) return lim.confidence === "bassa" ? "Limitatori: dati insufficienti (serve un test)." : "";
+  return `Limitatori (confidenza ${lim.confidence}): ${lim.limiters.map((l) => `${l.title} — ${l.why}`).join(" | ")}`.slice(0, 500);
+}
+
+function notesLine(ctx) {
+  const notes = (ctx.memory?.notes ?? []).filter((n) => !n.deleted).slice(-10);
+  return notes.length ? `Note ricordate: ${notes.map((n) => `${n.text} (${n.date})`).join("; ")}`.slice(0, 900) : "";
+}
+
 /** Istantanea compatta dell'atleta per il prompt di sistema. */
 export function athleteSnapshot(ctx) {
   const e = engineFor(ctx);
@@ -1070,6 +1330,13 @@ export function athleteSnapshot(ctx) {
     .sort((a, b) => isoDay(a.date).localeCompare(isoDay(b.date)))
     .slice(0, 5)
     .map((p) => `${isoDay(p.date)} ${p.title}`);
+  const yesterday = addDaysIso(e.today, -1);
+  const doneYesterday = e.activities.some((a) => isoDay(a.date) === yesterday);
+  const missed = doneYesterday
+    ? []
+    : (ctx.planned ?? [])
+        .filter((p) => isoDay(p.date) === yesterday && p.sport !== "strength")
+        .map((p) => `${p.title} (${minutes(p.durationSecs)} min)`);
   const recent = [...e.activities]
     .sort((a, b) => isoDay(b.date).localeCompare(isoDay(a.date)))
     .slice(0, 12);
@@ -1084,12 +1351,16 @@ export function athleteSnapshot(ctx) {
     s.experience ? `Esperienza: ${s.experience}. Ore max/sett: ${s.maxHoursWeek ?? "?"}.` : "",
     s.likes?.length ? `Preferisce: ${s.likes.join(", ")}.` : "",
     s.avoid?.length ? `Evita: ${s.avoid.join(", ")}.` : "",
-    s.injuries ? `Infortuni/limiti: ${s.injuries}.` : "",
+    s.injuries ? `Infortuni/limiti dichiarati: ${s.injuries}.` : "",
+    painLine(ctx),
+    limiterLine(ctx),
+    notesLine(ctx),
     s.constraints?.length ? `Vincoli: ${s.constraints.slice(0, 6).join("; ")}.` : "",
     checkin
       ? `Check-in oggi: sonno ${checkin.sleep}/5, fatica ${checkin.fatigue}/5, dolori ${checkin.soreness}/5, stress ${checkin.stress}/5, prontezza ${readinessScore(checkin, e.load.tsb)}/100.${checkin.note ? ` Nota: ${checkin.note}` : ""}`
       : "Nessun check-in oggi.",
     todayPlanned.length ? `Pianificato oggi: ${todayPlanned.join(", ")}.` : "Niente pianificato oggi.",
+    missed.length ? `Seduta di ieri saltata (pianificata e non svolta): ${missed.join(", ")}.` : "",
     next.length ? `Prossime: ${next.join("; ")}.` : "",
     last ? `Ultima sessione: ${isoDay(last.date)} ${last.title}${last.sport ? ` (${last.sport})` : ""}, ${minutes(last.durationSecs)} min, TSS ${last.tss != null ? Math.round(last.tss) : "?"}, IF ${last.ifactor ?? "?"}${last.rpe ? `, RPE ${last.rpe}` : ""}.` : "",
     recent.length

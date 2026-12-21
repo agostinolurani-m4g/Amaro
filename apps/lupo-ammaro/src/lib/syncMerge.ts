@@ -1,4 +1,4 @@
-import type { CalendarEntry, GymWorkout, LifeBlock, Workout } from "../types";
+import type { CalendarEntry, CoachMemory, CoachNote, GymWorkout, LifeBlock, PainEntry, SessionAnalysisRecord, Workout } from "../types";
 
 function stamp(entry: { updatedAt?: string; createdAt?: string; date?: string }): string {
   return entry.updatedAt ?? entry.createdAt ?? (entry.date ? `${entry.date}T00:00:00.000Z` : "");
@@ -44,6 +44,42 @@ export function mergeGymWorkouts(a: GymWorkout[], b: GymWorkout[]): GymWorkout[]
   return [...map.values()];
 }
 
+function mergeByUpdatedAt<T extends { id: string; updatedAt: string }>(a: T[], b: T[]): T[] {
+  const map = new Map<string, T>();
+  for (const e of [...a, ...b]) {
+    if (!e?.id) continue;
+    const prev = map.get(e.id);
+    if (!prev || (e.updatedAt ?? "") >= (prev.updatedAt ?? "")) map.set(e.id, e);
+  }
+  return [...map.values()];
+}
+
+/** Memoria coach: pains/notes per id, analyses per entryId, campi singoli dal lato più recente. */
+export function mergeCoachMemory(a?: CoachMemory | null, b?: CoachMemory | null): CoachMemory | null {
+  if (!a) return b ?? null;
+  if (!b) return a;
+  const newer = (b.updatedAt ?? "") >= (a.updatedAt ?? "") ? b : a;
+  const analyses: Record<string, SessionAnalysisRecord> = {};
+  for (const rec of [...Object.values(a.analyses ?? {}), ...Object.values(b.analyses ?? {})]) {
+    if (!rec?.entryId) continue;
+    const prev = analyses[rec.entryId];
+    if (!prev || rec.analyzedAt >= prev.analyzedAt) analyses[rec.entryId] = rec;
+  }
+  const keep = Object.values(analyses)
+    .sort((x, y) => y.analyzedAt.localeCompare(x.analyzedAt))
+    .slice(0, 60);
+  return {
+    pains: mergeByUpdatedAt<PainEntry>(a.pains ?? [], b.pains ?? []),
+    notes: mergeByUpdatedAt<CoachNote>(a.notes ?? [], b.notes ?? []),
+    athleteProfile: newer.athleteProfile ?? null,
+    briefing: newer.briefing ?? null,
+    constraints: newer.constraints,
+    analyses: Object.fromEntries(keep.map((r) => [r.entryId, r])),
+    morning: newer.morning ?? null,
+    updatedAt: newer.updatedAt,
+  };
+}
+
 export function mergeCheckins<T extends { date: string }>(a: T[], b: T[]): T[] {
   const map = new Map<string, T>();
   for (const e of [...a, ...b]) {
@@ -66,6 +102,7 @@ export interface SyncBundle {
   profile: unknown | null;
   workouts: Workout[];
   gymWorkouts?: GymWorkout[];
+  coachMemory?: CoachMemory | null;
   serverTime?: string;
 }
 
@@ -82,6 +119,7 @@ export function mergeSyncBundles(local: SyncBundle, remote: SyncBundle): SyncBun
     profile: pickNewer(local.profile, remote.profile),
     workouts: mergeWorkouts(local.workouts ?? [], remote.workouts ?? []),
     gymWorkouts: mergeGymWorkouts(local.gymWorkouts ?? [], remote.gymWorkouts ?? []),
+    coachMemory: mergeCoachMemory(local.coachMemory, remote.coachMemory),
     serverTime: remote.serverTime ?? local.serverTime,
   };
 }

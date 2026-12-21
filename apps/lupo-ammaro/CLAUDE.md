@@ -30,6 +30,16 @@ Schede di forza/core con sessione guidata a tempo (screen `gym`, `pages/GymPage.
 - Sul calendario una seduta è una `CalendarEntry` con `sport: "strength"` e `workoutId` = id della scheda: **niente campi nuovi** su `CalendarEntry`/`Workout`, il backend Rust scarta quelli che non conosce.
 - Il coach le crea con lo strumento `crea_palestra` (artefatto `type: "gym"`).
 
+## Coach
+
+L'agente gira **nell'app** (`shared/coach/agent.mjs` + `tools.mjs`); il server fa solo da proxy verso Claude Haiku (`apps/web/app/wattlab_coach.py` in produzione, `server/coachProxy.mjs` in dev). Regola: numeri e limiti li calcola il motore, il modello spiega.
+- Motore: `shared/engine/execution.mjs` (pianificato contro fatto, rilievi codificati), `limiters.mjs` (profilo di potenza e "dove lavorare"), `painRules.mjs` (dolore → sedute vietate, tetto d'intensità, invito al medico).
+- Memoria: documento `coach_memory` (`lib/coachMemory.ts`: dolori, note, analisi delle uscite, riga del mattino), nel sync come `coachMemory`.
+- `lib/coachCycle.ts`: all'apertura e dopo un sync Strava con uscite nuove commenta le uscite e scrive la riga del mattino (evento finestra `lupo:coach-cycle`). `lib/coachProposals.ts`: proposte con modifica pronta (dolore, prontezza, carico, seduta saltata, impegni).
+- Zwift: `lib/zwoExport.ts` + comando Rust `save_zwo`; le uscite su strada hanno la "SCHEDA STRADA" nelle note della voce.
+- Schede `shared/knowledge/*.md`: ogni scheda chiude con `Fonti:`; non aggiungere citazioni non verificate.
+- Prove: `npm run test:engine` (motore) e `npm run coach:scenarios` (21 atleti finti, senza modello). `node scripts/coach-scenarios.mjs --live` chiama il modello vero e costa: chiedere prima.
+
 ## Comandi
 
 ```powershell
@@ -41,11 +51,10 @@ npm run build:web    # tsc --noEmit + build in apps/web/app/static/lupo  → COM
 npm run tauri:build  # installer Windows
 npm run check:text   # controlla testi/encoding
 ```
-Nessun test automatico: verificare con `npx tsc --noEmit` e prova manuale.
+Nessun test dell'interfaccia: verificare con `npx tsc --noEmit`, `npm run test:engine`, `npm run coach:scenarios` e prova manuale.
 
 ## Note / gotcha
 
-- Il coach AI (`/api/wattlab/coach/*`) esiste solo nel server Node; il backend Python di produzione ha login, sync e Strava ma **non** il coach.
 - LLM configurato da `server/.env` (`LLM_PROVIDER`, `LLM_MODEL`, `ANTHROPIC_API_KEY`…); default Ollama locale.
 - Env frontend: `VITE_AMARO_API_URL`, `VITE_AMARO_DOWNLOAD_URL` (`.env.example`).
 - Testi UI in italiano; attenzione a mojibake (UTF-8) — usare `lib/textFix.ts` / `check:text`.

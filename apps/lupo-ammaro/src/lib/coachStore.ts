@@ -1,5 +1,7 @@
+import { mirrorCoachField } from "./coachMemory";
 import type {
   CoachAthleteProfile,
+  CoachMemory,
   CoachBriefing,
   CoachPlanSession,
   SessionEvaluation,
@@ -37,6 +39,7 @@ export function loadBriefing(): CoachBriefing | null {
 
 export function saveBriefing(briefing: CoachBriefing): void {
   localStorage.setItem(BRIEFING_KEY, JSON.stringify(briefing));
+  mirrorCoachField({ briefing });
 }
 
 export function loadLastEval(): SessionEvaluation | null {
@@ -97,6 +100,7 @@ export function loadAthleteProfile(): CoachAthleteProfile | null {
 
 export function saveAthleteProfile(profile: CoachAthleteProfile): void {
   localStorage.setItem(ATHLETE_KEY, JSON.stringify(profile));
+  mirrorCoachField({ athleteProfile: profile });
 }
 
 export function loadConstraints(): string[] {
@@ -111,7 +115,20 @@ export function loadConstraints(): string[] {
 }
 
 export function saveConstraints(constraints: string[]): void {
-  localStorage.setItem(CONSTRAINTS_KEY, JSON.stringify(constraints.slice(0, 12)));
+  const kept = constraints.slice(0, 12);
+  localStorage.setItem(CONSTRAINTS_KEY, JSON.stringify(kept));
+  mirrorCoachField({ constraints: kept });
+}
+
+/** Riporta in localStorage i valori della memoria sincronizzata (senza riscriverli nel documento). */
+export function hydrateCoachStoreFromMemory(mem: CoachMemory): void {
+  try {
+    if (mem.briefing) localStorage.setItem(BRIEFING_KEY, JSON.stringify(mem.briefing));
+    if (mem.athleteProfile) localStorage.setItem(ATHLETE_KEY, JSON.stringify(mem.athleteProfile));
+    if (mem.constraints) localStorage.setItem(CONSTRAINTS_KEY, JSON.stringify(mem.constraints.slice(0, 12)));
+  } catch {
+    /* storage non disponibile */
+  }
 }
 
 export function addConstraint(constraint: string): string[] {

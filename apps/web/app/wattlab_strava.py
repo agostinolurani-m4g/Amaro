@@ -5,6 +5,7 @@ import hmac
 import json
 import secrets
 import time
+from datetime import datetime, timezone
 from urllib.parse import urlencode
 
 import requests
@@ -15,6 +16,7 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .database import get_session
 from .models import Member
+from . import wattlab_strava_cache
 from .wattlab_auth import (
     _b64url_decode,
     _b64url_encode,
@@ -27,7 +29,9 @@ STRAVA_AUTH_URL = "https://www.strava.com/oauth/authorize"
 STRAVA_TOKEN_URL = "https://www.strava.com/oauth/token"
 STRAVA_DEAUTHORIZE_URL = "https://www.strava.com/oauth/deauthorize"
 STRAVA_UPLOAD_URL = "https://www.strava.com/api/v3/uploads"
-OAUTH_SCOPE = "activity:write"
+# Lettura attività (sync verso Lupo Ammaro) + scrittura (upload FIT). Strava lascia
+# all'utente la possibilità di togliere i permessi: lo scope concesso torna nel callback.
+OAUTH_SCOPE = "read,activity:read_all,profile:read_all,activity:write"
 OAUTH_TTL_SECS = 600
 
 
@@ -104,12 +108,29 @@ def parse_strava_oauth_state(state: str) -> int | None:
     return member_id
 
 
+def strava_can_read(scope: str | None) -> bool:
+    """True se lo scope concesso permette di leggere le attività."""
+    return "activity:read" in (scope or "")
+
+
 def _strava_status_payload(member: Member) -> dict[str, object]:
     connected = bool(member.strava_access_token and member.strava_refresh_token)
+    scope = member.strava_scope if connected else None
+    last_sync_at = None
+    imported = None
+    if connected:
+        meta = wattlab_strava_cache.sync_meta(member.id)
+        if meta.get("lastSyncAt"):
+            last_sync_at = datetime.fromtimestamp(meta["lastSyncAt"], timezone.utc).isoformat()
+            imported = meta.get("imported")
     return {
         "configured": strava_is_configured(),
         "connected": connected,
         "athleteId": member.strava_athlete_id if connected else None,
+        "canRead": strava_can_read(scope),
+        "scope": scope,
+        "lastSyncAt": last_sync_at,
+        "imported": imported,
     }
 
 
@@ -118,6 +139,7 @@ def _clear_strava(member: Member) -> None:
     member.strava_refresh_token = None
     member.strava_expires_at = None
     member.strava_athlete_id = None
+    member.strava_scope = None
 
 
 def _exchange_token(form: dict[str, str]) -> dict[str, object]:
@@ -228,6 +250,7 @@ def strava_callback(
     code: str | None = None,
     state: str | None = None,
     error: str | None = None,
+    scope: str | None = None,
 ) -> HTMLResponse:
     if error:
         return HTMLResponse(
@@ -277,6 +300,8 @@ def strava_callback(
         }
     )
     _apply_token_response(member, payload)
+    # Strava manda lo scope realmente concesso nella query del callback, non nel token.
+    member.strava_scope = (scope or "").strip() or None
     session.commit()
 
     return HTMLResponse(

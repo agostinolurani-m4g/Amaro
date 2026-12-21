@@ -282,6 +282,8 @@ export function substituteType(type, avoid = []) {
     seen.add(t);
     t = SESSION_TYPES[t]?.fallback ?? "z2";
   }
+  // Catena chiusa su sé stessa (es. vo2 ↔ vo2_30_30) o finita su un tipo vietato: si scende al facile.
+  if (avoid.includes(t)) return avoid.includes("z2") ? "recovery" : "z2";
   return t;
 }
 

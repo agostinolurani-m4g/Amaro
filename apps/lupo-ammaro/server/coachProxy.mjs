@@ -36,10 +36,18 @@ function buildParams(body) {
     if (Array.isArray(m.content) && m.content.some((b) => !ALLOWED_BLOCKS.has(b?.type))) throw badRequest("Blocco non valido.");
   }
   if (messages[messages.length - 1].role !== "user") throw badRequest("L'ultimo messaggio deve essere dell'atleta.");
+  const system = `${SERVER_RULES}\n\n${String(body.system ?? "").slice(0, 40000)}`.trim();
+  // `context` (istantanea atleta) in un blocco a sé dopo le regole fisse, che restano in cache.
+  const context = String(body.context ?? "").slice(0, 20000).trim();
   const params = {
     model: MODEL,
     max_tokens: mode.maxTokens,
-    system: `${SERVER_RULES}\n\n${String(body.system ?? "").slice(0, 40000)}`.trim(),
+    system: context
+      ? [
+          { type: "text", text: system, cache_control: { type: "ephemeral" } },
+          { type: "text", text: context },
+        ]
+      : system,
     messages,
     output_config: { effort: mode.effort },
     cache_control: { type: "ephemeral" },

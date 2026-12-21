@@ -106,11 +106,11 @@ export function cardsById(cards, ids) {
 
 /** Schede rilevanti per focus di allenamento. */
 export const FOCUS_CARDS = {
-  ftp: ["sweet-spot", "soglia-mlss-cp", "test-ftp", "pmc"],
+  ftp: ["sweet-spot", "soglia-mlss-cp", "test-ftp", "pmc", "allenamento-poco-tempo"],
   vo2: ["vo2max-intervalli", "distribuzione-intensita", "cp-wprime-wbal", "recupero-sonno-hrv"],
   endurance: ["zona2", "distribuzione-intensita", "disaccoppiamento", "fatmax-substrati"],
-  granfondo: ["durabilita", "pacing-granfondo", "alimentazione-carboidrati", "zona2"],
-  climb: ["cadenza-forza", "composizione-wkg", "sweet-spot", "vo2max-intervalli"],
-  recovery: ["recupero-sonno-hrv", "overreaching", "pmc", "zona2"],
-  mixed: ["coggan-zones", "distribuzione-intensita", "periodizzazione", "pmc"],
+  granfondo: ["durabilita", "pacing-granfondo", "alimentazione-carboidrati", "carburante-gara-gut-training", "zona2"],
+  climb: ["pacing-salita-crono", "cadenza-forza", "composizione-wkg", "sweet-spot", "vo2max-intervalli"],
+  recovery: ["recupero-sonno-hrv", "sonno-recupero", "hrv-fc-riposo", "overreaching", "pmc", "zona2"],
+  mixed: ["coggan-zones", "distribuzione-intensita", "periodizzazione", "blocchi-periodizzazione", "pmc"],
 };

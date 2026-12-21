@@ -141,7 +141,14 @@ function levelFor(phaseInfo, experience) {
  * Piano concreto (sessioni datate + workout) per le prossime settimane.
  * @param {{settings:any, model:any, load:{ctl:number, atl:number, tsb:number}, startDate?:string, weeks?:number, compliance?:number|null, readiness?:number|null}} opts
  */
-export function generatePlan({ settings, model, load, startDate = todayLocal(), weeks = 4, compliance = null }) {
+function fullyBusy(lifeBlocks, iso, weekday) {
+  return (lifeBlocks ?? []).some(
+    (b) => b.kind === "busy" && (b.slot ?? "all") === "all" && (b.date === iso || (!b.date && b.weekday === weekday)),
+  );
+}
+
+/** @param {{ settings?: any, model: any, load?: any, startDate?: string, weeks?: number, compliance?: number | null, lifeBlocks?: any[] }} opts */
+export function generatePlan({ settings, model, load, startDate = todayLocal(), weeks = 4, compliance = null, lifeBlocks = [] }) {
   const experience = settings?.experience ?? "intermedio";
   const focus = settings?.focus ?? "mixed";
   const macro = buildMacrocycle({ settings, startDate, tsb: load?.tsb ?? 0 });
@@ -163,6 +170,9 @@ export function generatePlan({ settings, model, load, startDate = todayLocal(), 
   const drafts = new Map();
   const phaseWeeks = [];
   let prevTarget = Math.max(150, ctl * 7);
+  // Rientro dopo uno stop: carico recente molto sotto quello cronico → prima settimana prudente.
+  const comeback = ctl >= 10 && load?.atl != null && load.atl < ctl * 0.5;
+  let weekNo = 0;
 
   for (const info of horizon) {
     const availThisWeek = availMin.reduce((a, b) => a + b, 0);
@@ -176,6 +186,8 @@ export function generatePlan({ settings, model, load, startDate = todayLocal(), 
     else if (info.phase === "peak") target = Math.max(prevTarget * 0.92, ctl * 7);
     else target = 7 * (ctl + ramp / CTL_WEEK_GAIN) * 0.97;
     target = Math.min(capTss, Math.max(120, target)) * compScale;
+    if (comeback && weekNo === 0) target = Math.min(target, Math.max(120, ctl * 7 * 1.3));
+    weekNo++;
 
     const phaseKey = info.basePhase === "race" || info.basePhase === "taper" ? "peak" : info.basePhase === "peak" ? "peak" : info.basePhase === "base" ? "base" : "build";
     let qualityTypes = [...(qualityTable[phaseKey] ?? qualityTable.build)];
@@ -199,6 +211,7 @@ export function generatePlan({ settings, model, load, startDate = todayLocal(), 
       const date = addDaysIso(info.weekStart, d);
       if (date < startDate) continue;
       if (info.event && date === info.event.date) continue;
+      if (fullyBusy(lifeBlocks, date, WEEKDAYS[d])) continue;
       const avail = availMin[d];
       let type;
       let minutes;
@@ -228,7 +241,7 @@ export function generatePlan({ settings, model, load, startDate = todayLocal(), 
       const dayBefore = addDaysIso(info.event.date, -1);
       for (const s of weekSessions) {
         if (s.date === dayBefore) {
-          s.type = "openers";
+          s.type = substituteType("openers", avoid);
           s.minutes = Math.min(s.avail, 45);
         }
         if (s.d > di) s.type = "recovery";
@@ -305,6 +318,7 @@ export function generatePlan({ settings, model, load, startDate = todayLocal(), 
       : `Blocco rolling di ${horizon.length} settimane (nessun evento A in calendario).`,
     `CTL attuale ${Math.round(load?.ctl ?? 0)} → previsto ${Math.round(ctl)} a fine blocco.`,
     compScale < 1 ? "Compliance recente bassa: carico ridotto del 10%." : "",
+    comeback ? "Rientro dopo uno stop: prima settimana a carico ridotto." : "",
   ]
     .filter(Boolean)
     .join(" ");

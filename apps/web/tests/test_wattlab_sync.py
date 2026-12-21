@@ -38,6 +38,42 @@ class WattlabSyncTests(unittest.TestCase):
             again = get_member_sync(7, root)
             self.assertEqual(len(again["calendar"]), 2)
 
+    def test_coach_memory_roundtrip_and_absent_key_keeps(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            mem = {
+                "pains": [{"id": "p1", "zone": "ginocchio", "severity": 2, "updatedAt": "2026-03-01T00:00:00Z"}],
+                "notes": [{"id": "n1", "text": "ok", "updatedAt": "2026-03-01T00:00:00Z"}],
+                "analyses": {"e1": {"entryId": "e1", "analyzedAt": "2026-03-01T00:00:00Z", "findings": []}},
+                "updatedAt": "2026-03-01T00:00:00Z",
+            }
+            merged = merge_member_sync(9, {"coachMemory": mem}, root)
+            self.assertEqual(merged["coachMemory"]["pains"], mem["pains"])
+            self.assertEqual(get_member_sync(9, root)["coachMemory"]["analyses"], mem["analyses"])
+            merged = merge_member_sync(9, {"calendar": []}, root)
+            self.assertEqual(len(merged["coachMemory"]["notes"]), 1)
+            self.assertEqual(len(get_member_sync(9, root)["coachMemory"]["pains"]), 1)
+
+    def test_coach_memory_merge_newer_wins(self):
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            merge_member_sync(
+                9,
+                {"coachMemory": {"pains": [{"id": "p1", "status": "active", "updatedAt": "2026-03-01T00:00:00Z"}],
+                                 "notes": [], "constraints": ["a"], "updatedAt": "2026-03-01T00:00:00Z"}},
+                root,
+            )
+            merged = merge_member_sync(
+                9,
+                {"coachMemory": {"pains": [{"id": "p1", "status": "resolved", "updatedAt": "2026-03-05T00:00:00Z"},
+                                           {"id": "p2", "status": "active", "updatedAt": "2026-03-02T00:00:00Z"}],
+                                 "notes": [], "constraints": ["b"], "updatedAt": "2026-03-05T00:00:00Z"}},
+                root,
+            )
+            by_id = {p["id"]: p["status"] for p in merged["coachMemory"]["pains"]}
+            self.assertEqual(by_id, {"p1": "resolved", "p2": "active"})
+            self.assertEqual(merged["coachMemory"]["constraints"], ["b"])
+
     def test_gym_workouts_roundtrip(self):
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)

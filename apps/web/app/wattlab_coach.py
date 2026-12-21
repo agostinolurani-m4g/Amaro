@@ -26,6 +26,7 @@ router = APIRouter(prefix="/api/wattlab/coach", tags=["wattlab-coach"])
 
 MAX_BODY_CHARS = 600_000
 MAX_SYSTEM_CHARS = 40_000
+MAX_CONTEXT_CHARS = 20_000
 MAX_MESSAGES = 60
 MAX_TOOLS = 40
 ALLOWED_BLOCKS = {"text", "tool_use", "tool_result", "thinking", "redacted_thinking"}
@@ -65,7 +66,9 @@ def _read_usage() -> dict:
     except (OSError, json.JSONDecodeError):
         data = {}
     if not isinstance(data, dict) or data.get("day") != _today():
-        data = {"day": _today(), "calls": {}}
+        data = {"day": _today(), "calls": {}, "tokens": {}}
+    data.setdefault("calls", {})
+    data.setdefault("tokens", {})
     return data
 
 
@@ -88,6 +91,31 @@ def consume_call(member_id: int) -> int:
         data["calls"][str(member_id)] = used + 1
         _usage_path().write_text(json.dumps(data), encoding="utf-8")
         return used + 1
+
+
+TOKEN_FIELDS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+
+
+def record_usage(member_id: int, usage: Any) -> None:
+    """Somma i token della risposta al registro del giorno (serve a misurare il costo)."""
+    if not isinstance(usage, dict):
+        return
+    try:
+        with _usage_lock:
+            data = _read_usage()
+            row = data["tokens"].setdefault(str(member_id), {})
+            for field in TOKEN_FIELDS:
+                value = usage.get(field)
+                if isinstance(value, int) and value > 0:
+                    row[field] = int(row.get(field, 0)) + value
+            _usage_path().write_text(json.dumps(data), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def tokens_today(member_id: int) -> dict:
+    with _usage_lock:
+        return dict(_read_usage()["tokens"].get(str(member_id), {}))
 
 
 def _client():
@@ -153,11 +181,20 @@ def build_request(body: dict) -> tuple[dict, bool]:
     if len(json.dumps(body, ensure_ascii=False)) > MAX_BODY_CHARS:
         raise _bad("Richiesta troppo grande.")
     mode = MODES.get(str(body.get("mode") or "chat"), MODES["chat"])
-    system = str(body.get("system") or "")[:MAX_SYSTEM_CHARS]
+    system = f"{SERVER_RULES}\n\n{str(body.get('system') or '')[:MAX_SYSTEM_CHARS]}".strip()
+    # `context` è la parte che cambia (istantanea atleta): sta in un blocco a sé, dopo le
+    # regole fisse, così strumenti e regole restano in cache tra una richiesta e l'altra.
+    context = str(body.get("context") or "")[:MAX_CONTEXT_CHARS].strip()
+    system_param: Any = system
+    if context:
+        system_param = [
+            {"type": "text", "text": system, "cache_control": {"type": "ephemeral"}},
+            {"type": "text", "text": context},
+        ]
     params: dict[str, Any] = {
         "model": settings.coach_model,
         "max_tokens": mode["max_tokens"],
-        "system": f"{SERVER_RULES}\n\n{system}".strip(),
+        "system": system_param,
         "messages": _clean_messages(body.get("messages")),
         "output_config": {"effort": mode["effort"]},
         "cache_control": {"type": "ephemeral"},
@@ -180,16 +217,28 @@ def _api_error(exc: Exception) -> HTTPException:
     return HTTPException(status_code=500, detail="Coach non disponibile.")
 
 
-def _sse(stream) -> Iterator[str]:
+def _sse(stream, member_id: int | None = None) -> Iterator[str]:
     import anthropic
 
+    usage: dict[str, int] = {}
     try:
         for event in stream:
-            yield f"data: {json.dumps(event.to_dict(), ensure_ascii=False)}\n\n"
+            payload = event.to_dict()
+            # I token arrivano in due eventi: ingresso all'inizio, uscita alla fine.
+            found = (payload.get("message") or {}).get("usage") if payload.get("type") == "message_start" else None
+            if payload.get("type") == "message_delta":
+                found = payload.get("usage")
+            if isinstance(found, dict):
+                for field in TOKEN_FIELDS:
+                    if isinstance(found.get(field), int):
+                        usage[field] = found[field]
+            yield f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
     except anthropic.APIError as exc:
         detail = _api_error(exc).detail
         yield f"data: {json.dumps({'type': 'error', 'error': {'message': detail}})}\n\n"
     finally:
+        if member_id is not None and usage:
+            record_usage(member_id, usage)
         close = getattr(stream, "close", None)
         if close:
             close()
@@ -212,6 +261,7 @@ def coach_health(
         "error": None if has_key else "Chiave API del coach non configurata.",
         "usedToday": used_today(member.id),
         "dailyLimit": settings.coach_daily_calls,
+        "tokensToday": tokens_today(member.id),
     }
 
 
@@ -236,8 +286,10 @@ def coach_llm(
         raise _api_error(exc) from exc
     if stream:
         return StreamingResponse(
-            _sse(events),
+            _sse(events, member.id),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
-    return message.to_dict()
+    payload = message.to_dict()
+    record_usage(member.id, payload.get("usage"))
+    return payload

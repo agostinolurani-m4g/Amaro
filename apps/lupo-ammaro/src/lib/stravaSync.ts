@@ -263,6 +263,10 @@ export async function syncStrava(opts?: {
     method: "POST",
     body: JSON.stringify({ imported: saved.imported }),
   }).catch(() => undefined);
+  // Uscite nuove: il coach le guarda subito (import dinamico per non creare cicli tra moduli).
+  if (imported > 0) {
+    void import("./coachCycle").then((m) => m.runCoachCycle({ force: true })).catch(() => undefined);
+  }
   return { imported, note };
 }
 

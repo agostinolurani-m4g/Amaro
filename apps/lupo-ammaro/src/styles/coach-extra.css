@@ -1,0 +1,28 @@
+/* Zwift, scheda strada, "Dove lavorare", "Cosa sa di te il coach" */
+.zwift-btn { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 100%; }
+.zwift-btn__msg { color: var(--ok); font-size: 0.75rem; line-height: 1.3; max-width: 28ch; overflow-wrap: anywhere; }
+.zwift-btn__msg--error { color: var(--danger); }
+
+.road-sheet { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-raised); }
+.road-sheet__body p { margin: 2px 0; line-height: 1.4; overflow-wrap: anywhere; }
+
+.limiters-card, .memory-card { margin-bottom: 12px; }
+.limiters-card__warn { padding: 8px 10px; border: 1px solid var(--accent-2); border-radius: var(--radius-sm); margin: 0 0 10px; }
+.limiters-profile { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.limiters-profile li { display: grid; grid-template-columns: 52px 1fr; gap: 2px 8px; align-items: center; }
+.limiters-profile__win { font-weight: 600; }
+.limiters-profile__bar { height: 8px; border-radius: 4px; background: var(--surface-raised); overflow: hidden; }
+.limiters-profile__bar i { display: block; height: 100%; background: var(--accent); }
+.limiters-profile__val { grid-column: 1 / -1; font-size: 0.85rem; color: var(--text-2); }
+.limiters-list { margin: 8px 0; }
+.limiters-item { margin: 6px 0; }
+.limiters-item p { margin: 2px 0; }
+.limiters-strengths { margin: 8px 0; }
+@media (min-width: 640px) {
+  .limiters-profile li { grid-template-columns: 52px 1fr 220px; }
+  .limiters-profile__val { grid-column: auto; }
+}
+
+.memory-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.memory-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.memory-list__actions { display: inline-flex; gap: 6px; }

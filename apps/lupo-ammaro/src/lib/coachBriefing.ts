@@ -260,6 +260,7 @@ async function runWeeklyReview(opts?: { force?: boolean; goal?: string }): Promi
     model,
     load,
     weeks: 4,
+    lifeBlocks: context.lifeBlocks ?? [],
     compliance: recentCompliance(context),
   });
 

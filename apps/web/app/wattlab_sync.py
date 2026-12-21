@@ -83,6 +83,33 @@ def pick_newer_doc(current, incoming):
     return incoming if incoming_stamp >= current_stamp else current
 
 
+def merge_coach_memory(current, incoming):
+    """Memoria coach: pains/notes per id, analyses per entryId, campi singoli dal lato più recente."""
+    if not isinstance(current, dict):
+        return incoming if isinstance(incoming, dict) else None
+    if not isinstance(incoming, dict):
+        return current
+    newer = incoming if str(incoming.get("updatedAt") or "") >= str(current.get("updatedAt") or "") else current
+    analyses: dict[str, dict] = {}
+    for rec in [*(current.get("analyses") or {}).values(), *(incoming.get("analyses") or {}).values()]:
+        if not isinstance(rec, dict) or not rec.get("entryId"):
+            continue
+        prev = analyses.get(rec["entryId"])
+        if prev is None or str(rec.get("analyzedAt") or "") >= str(prev.get("analyzedAt") or ""):
+            analyses[rec["entryId"]] = rec
+    keep = sorted(analyses.values(), key=lambda r: str(r.get("analyzedAt") or ""), reverse=True)[:60]
+    return {
+        "pains": merge_by_id(current.get("pains"), incoming.get("pains")),
+        "notes": merge_by_id(current.get("notes"), incoming.get("notes")),
+        "athleteProfile": newer.get("athleteProfile"),
+        "briefing": newer.get("briefing"),
+        "constraints": newer.get("constraints"),
+        "analyses": {r["entryId"]: r for r in keep},
+        "morning": newer.get("morning"),
+        "updatedAt": newer.get("updatedAt") or "",
+    }
+
+
 def get_member_sync(member_id: int, root: Path | None = None) -> dict:
     folder = _member_dir(member_id, root)
     return {
@@ -94,6 +121,7 @@ def get_member_sync(member_id: int, root: Path | None = None) -> dict:
         "profile": _read_json(folder / "profile.json", None),
         "workouts": _read_json(folder / "workouts.json", []),
         "gymWorkouts": _read_json(folder / "gym_workouts.json", []),
+        "coachMemory": _read_json(folder / "coach_memory.json", None),
         "serverTime": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -111,6 +139,7 @@ def merge_member_sync(member_id: int, incoming: dict, root: Path | None = None) 
         "workouts": merge_by_id(current["workouts"], body.get("workouts") or []),
         # client vecchi non mandano la chiave: si conserva quanto salvato
         "gymWorkouts": merge_by_id(current["gymWorkouts"], body.get("gymWorkouts") or []),
+        "coachMemory": merge_coach_memory(current["coachMemory"], body.get("coachMemory")),
     }
     folder = _member_dir(member_id, root)
     _write_json(folder / "calendar.json", nxt["calendar"])
@@ -123,6 +152,8 @@ def merge_member_sync(member_id: int, incoming: dict, root: Path | None = None) 
         _write_json(folder / "profile.json", nxt["profile"])
     _write_json(folder / "workouts.json", nxt["workouts"])
     _write_json(folder / "gym_workouts.json", nxt["gymWorkouts"])
+    if nxt["coachMemory"]:
+        _write_json(folder / "coach_memory.json", nxt["coachMemory"])
     return {**nxt, "serverTime": datetime.now(timezone.utc).isoformat()}
 
 

@@ -102,16 +102,23 @@ function App() {
 
   useEffect(() => {
     if (!auth) return;
-    void pullMemberSync().catch(() => undefined);
+    const cycle = () => void import("./lib/coachCycle").then((m) => m.runCoachCycle()).catch(() => undefined);
+    const synced = pullMemberSync().catch(() => undefined);
     if (!mobileShell || isTauri()) {
       void ensureWeeklyReview().catch(() => undefined);
-      void import("./lib/stravaSync").then((m) => m.maybeAutoSync()).catch(() => undefined);
+      // il coach commenta le uscite nuove dopo il sync Strava
+      void synced
+        .then(() => import("./lib/stravaSync"))
+        .then((m) => m.maybeAutoSync())
+        .then(cycle, cycle);
+    } else {
+      void synced.then(cycle);
     }
   }, [auth, mobileShell]);
 
   useEffect(() => {
     if (!auth || !mobileShell || isTauri()) return;
-    if (screen === "connect" || screen === "workouts" || screen === "history") {
+    if (screen === "connect" || screen === "history") {
       setScreen("today");
     }
   }, [auth, mobileShell, screen]);
@@ -394,10 +401,15 @@ function App() {
 
         {screen === "workouts" && (
           <WorkoutBuilderPage
-            onStartWorkout={(workout) => {
-              setActiveWorkout(workout);
-              setScreen(connection.status === "connected" ? "live" : "connect");
-            }}
+            onStartWorkout={
+              // sul telefono (web) non c'è il rullo: si consultano, si creano e si esportano
+              mobileShell && !isTauri()
+                ? undefined
+                : (workout) => {
+                    setActiveWorkout(workout);
+                    setScreen(connection.status === "connected" ? "live" : "connect");
+                  }
+            }
           />
         )}
 

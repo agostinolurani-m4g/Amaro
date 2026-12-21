@@ -6,6 +6,7 @@ import {
   chatWithCoach as runCoachChat,
   coachAdjustPlan,
   coachBatchComments,
+  coachMorning,
   coachSessionComment,
   coachWeeklyReview,
 } from "../../shared/coach/agent.mjs";
@@ -20,6 +21,7 @@ import {
 import { listCheckins, loadPlanSettings } from "../lib/athleteStore";
 import { listLifeBlocks } from "../lib/lifeBlockStore";
 import { exerciseDose, listGymWorkouts } from "../lib/gymStore";
+import { addNote, addPain, loadCoachMemory, saveSessionAnalysis, updatePain } from "../lib/coachMemory";
 import { emptyPersonalRecords } from "../lib/sessionStats";
 import type {
   CoachActivity,
@@ -27,6 +29,8 @@ import type {
   CoachChatResponse,
   CoachContext,
   CoachHealth,
+  CoachMemoryUpdates,
+  CoachSessionAnalysisDraft,
   CoachPlanSession,
   CoachWorkoutDraft,
   CalendarEntry,
@@ -42,7 +46,7 @@ configureCoachServices({ cards: KNOWLEDGE_CARDS });
 
 function downsampleSeriesPoints(
   points: SessionSeriesPoint[],
-  maxPoints = 200,
+  maxPoints = 4000,
 ): SessionSeriesPoint[] {
   if (points.length <= maxPoints) return points;
   const step = Math.ceil(points.length / maxPoints);
@@ -93,7 +97,7 @@ function toActivity(entry: CalendarEntry): CoachActivity {
 }
 
 export async function buildCoachContext(goal?: string): Promise<CoachContext> {
-  const [profile, calendar, workouts, records, settings, checkins, lifeBlocks, gym] = await Promise.all([
+  const [profile, calendar, workouts, records, settings, checkins, lifeBlocks, gym, memory] = await Promise.all([
     getProfile(),
     listCalendar().catch(() => []),
     listWorkouts().catch(() => []),
@@ -102,6 +106,7 @@ export async function buildCoachContext(goal?: string): Promise<CoachContext> {
     listCheckins(),
     listLifeBlocks(),
     listGymWorkouts().catch(() => []),
+    loadCoachMemory().catch(() => null),
   ]);
 
   const activities = calendar
@@ -116,6 +121,16 @@ export async function buildCoachContext(goal?: string): Promise<CoachContext> {
     .forEach((entry) => {
       sessionSeries[entry.id] = downsampleSeriesPoints(entry.series!);
     });
+
+  // Blocchi del workout eseguito: servono al confronto intervallo per intervallo.
+  const blocksById = new Map(workouts.map((w) => [w.id, w.blocks as unknown[]]));
+  const sessionBlocks: Record<string, unknown[]> = {};
+  for (const entry of calendar) {
+    if (!sessionSeries[entry.id]) continue;
+    const planned = entry.plannedEntryId ? calendar.find((p) => p.id === entry.plannedEntryId) : undefined;
+    const blocks = blocksById.get(entry.workoutId ?? "") ?? blocksById.get(planned?.workoutId ?? "");
+    if (blocks?.length) sessionBlocks[entry.id] = blocks;
+  }
 
   return {
     profile,
@@ -139,7 +154,32 @@ export async function buildCoachContext(goal?: string): Promise<CoachContext> {
     records,
     sessionSeries:
       Object.keys(sessionSeries).length > 0 ? sessionSeries : undefined,
+    sessionBlocks,
+    memory: {
+      pains: (memory?.pains ?? []).filter((p) => p.status !== "resolved"),
+      notes: (memory?.notes ?? []).filter((n) => !n.deleted),
+    },
   };
+}
+
+/** Salva nella memoria del coach quello che è stato deciso nel turno (dolori, note, analisi). */
+export async function persistCoachSideEffects(res: {
+  memoryUpdates?: CoachMemoryUpdates;
+  analyses?: CoachSessionAnalysisDraft[];
+}): Promise<void> {
+  try {
+    const up = res.memoryUpdates;
+    for (const pain of up?.pains ?? []) {
+      await addPain({ zone: pain.zone, severity: pain.severity, since: pain.since, when: pain.when, status: pain.status, note: pain.note });
+    }
+    for (const u of up?.painUpdates ?? []) await updatePain(u.id, u.patch);
+    for (const note of up?.notes ?? []) await addNote(note, "coach");
+    for (const a of res.analyses ?? []) {
+      if (a.entryId) await saveSessionAnalysis({ ...a, analyzedAt: new Date().toISOString() });
+    }
+  } catch {
+    // la memoria non deve bloccare la risposta del coach
+  }
 }
 
 type ChatHistory = { role: "user" | "assistant"; content: string }[];
@@ -150,7 +190,9 @@ export async function chatWithCoach(
   context: CoachContext,
   directIntent?: CoachDirectIntent,
 ): Promise<CoachChatResponse> {
-  return (await runCoachChat({ llm: coachLlm, message, history, context, directIntent })) as CoachChatResponse;
+  const res = (await runCoachChat({ llm: coachLlm, message, history, context, directIntent })) as CoachChatResponse;
+  await persistCoachSideEffects(res);
+  return res;
 }
 
 export async function streamCoachChat(
@@ -178,6 +220,7 @@ export async function streamCoachChat(
       if (ev.type === "tool_end") handlers.onTool(null);
     },
   });
+  await persistCoachSideEffects(res as CoachChatResponse);
   handlers.onDone(res as CoachChatResponse);
 }
 
@@ -188,7 +231,11 @@ export async function fetchCoachComment(input: {
   evaluation?: SessionEvaluation | null;
   athleteProfile?: CoachAthleteProfile | null;
 }): Promise<{ comment: string }> {
-  return coachSessionComment({ llm: coachLlm, ...input });
+  const { comment, analysis } = await coachSessionComment({ llm: coachLlm, ...input });
+  if (analysis?.entryId) {
+    await saveSessionAnalysis({ ...analysis, comment, analyzedAt: new Date().toISOString() }).catch(() => undefined);
+  }
+  return { comment };
 }
 
 export async function fetchCoachBatchComments(input: {
@@ -196,7 +243,13 @@ export async function fetchCoachBatchComments(input: {
   athleteProfile?: CoachAthleteProfile | null;
   sessions: Record<string, unknown>[];
 }): Promise<{ comments: { id: string; comment: string }[] }> {
-  return coachBatchComments({ llm: coachLlm, ...input });
+  const res = await coachBatchComments({ llm: coachLlm, ...input });
+  for (const c of res.comments as { id: string; comment: string; analysis?: CoachSessionAnalysisDraft | null }[]) {
+    if (c.analysis?.entryId) {
+      await saveSessionAnalysis({ ...c.analysis, comment: c.comment, analyzedAt: new Date().toISOString() }).catch(() => undefined);
+    }
+  }
+  return res;
 }
 
 export async function fetchCoachWeekly(input: {
@@ -224,7 +277,9 @@ export async function fetchCoachAdjust(input: {
   persistentConstraint?: string;
   lifeBlocks?: { id: string; label: string; date?: string; weekday?: string; slot: string; kind: string }[];
 }> {
-  return coachAdjustPlan({ llm: coachLlm, ...input });
+  const res = await coachAdjustPlan({ llm: coachLlm, ...input });
+  await persistCoachSideEffects({ memoryUpdates: res.memoryUpdates });
+  return res;
 }
 
 export async function fetchCoachHealth(): Promise<CoachHealth | null> {
@@ -233,4 +288,8 @@ export async function fetchCoachHealth(): Promise<CoachHealth | null> {
   } catch {
     return null;
   }
+}
+
+export async function fetchCoachMorning(context: CoachContext): Promise<{ text: string }> {
+  return coachMorning({ llm: coachLlm, context });
 }

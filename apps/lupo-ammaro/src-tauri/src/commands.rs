@@ -156,3 +156,52 @@ pub async fn export_fit(state: State<'_, AppState>, app: AppHandle) -> Result<Op
 
     Ok(Some(path_str))
 }
+
+/// Cartella degli allenamenti personalizzati di Zwift, se esiste: Documenti/Zwift/Workouts/<id utente>.
+fn zwift_workouts_dir() -> Option<std::path::PathBuf> {
+    let base = dirs::document_dir()?.join("Zwift").join("Workouts");
+    if !base.is_dir() {
+        return None;
+    }
+    let mut subdirs: Vec<std::path::PathBuf> = std::fs::read_dir(&base)
+        .ok()?
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .collect();
+    subdirs.sort();
+    Some(subdirs.into_iter().next().unwrap_or(base))
+}
+
+/// Salva un allenamento .zwo con "Salva con nome", partendo dalla cartella di Zwift se c'è.
+#[tauri::command]
+pub async fn save_zwo(app: AppHandle, file_name: String, content: String) -> Result<Option<String>, String> {
+    if content.len() > 512 * 1024 {
+        return Err("Allenamento troppo grande.".into());
+    }
+    let clean: String = file_name
+        .chars()
+        .filter(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | ' ' | '.'))
+        .collect();
+    let stem = clean.trim().trim_end_matches(".zwo").trim();
+    let default_name = format!("{}.zwo", if stem.is_empty() { "allenamento" } else { stem });
+
+    let mut dialog = app
+        .dialog()
+        .file()
+        .set_title("Salva allenamento per Zwift")
+        .set_file_name(&default_name)
+        .add_filter("Allenamento Zwift", &["zwo"]);
+    if let Some(dir) = zwift_workouts_dir() {
+        dialog = dialog.set_directory(dir);
+    }
+    let Some(file_path) = dialog.blocking_save_file() else {
+        return Ok(None);
+    };
+    let mut path = file_path.into_path().map_err(|e| format!("Percorso non valido: {e}"))?;
+    if path.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("zwo")) != Some(true) {
+        path.set_extension("zwo");
+    }
+    std::fs::write(&path, content.as_bytes()).map_err(|e| format!("Salvataggio non riuscito: {e}"))?;
+    Ok(Some(path.to_string_lossy().to_string()))
+}

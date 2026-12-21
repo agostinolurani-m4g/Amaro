@@ -28,6 +28,7 @@ import { computePmc, weeklySummary } from "../../shared/engine/load.mjs";
 import { addDaysIso, diffDays, mondayOfIso, WEEKDAY_LABELS } from "../../shared/engine/dates.mjs";
 import type { CalendarEntry, GymWorkout, ImportedActivity, LifeBlock, UserProfile, Workout } from "../types";
 import { lifeBlocksForDate, listLifeBlocks } from "../lib/lifeBlockStore";
+import { RoadSheet, ZwiftButton, isRoadSheetNote } from "../components/ZwiftButton";
 import { isTauri } from "../lib/runtime";
 import { openExternalUrl } from "../lib/amaroAuth";
 
@@ -582,6 +583,9 @@ export function CalendarPage({ onStartWorkout, onStartGym, onOpenGym }: Props) {
                     Avvia
                   </button>
                 )}
+                {entry.entryType === "planned" && entry.workoutId && entry.sport !== "strength" && !isGymEntry(entry) && (
+                  <ZwiftButton workout={workoutById.get(entry.workoutId)} />
+                )}
                 <button type="button" className="btn btn--ghost btn--small" onClick={() => void handleDelete(entry)}>
                   Elimina
                 </button>
@@ -614,7 +618,12 @@ export function CalendarPage({ onStartWorkout, onStartGym, onOpenGym }: Props) {
                 ))}
               </ul>
             )}
-            {selectedEntry.notes && <p className="muted-copy">{selectedEntry.notes.replace(/^Coach WattLab · /, "")}</p>}
+            {selectedEntry.notes &&
+              (isRoadSheetNote(selectedEntry.notes) ? (
+                <RoadSheet text={selectedEntry.notes} />
+              ) : (
+                <p className="muted-copy">{selectedEntry.notes.replace(/^Coach WattLab · /, "")}</p>
+              ))}
             {selectedEntry.feel && <p className="muted-copy">Sensazioni: {selectedEntry.feel}</p>}
             {selectedEntry.coachComment && (
               <div className="eval-card eval-card--compact">
