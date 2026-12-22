@@ -56,6 +56,8 @@ Nessun test dell'interfaccia: verificare con `npx tsc --noEmit`, `npm run test:e
 ## Note / gotcha
 
 - LLM configurato da `server/.env` (`LLM_PROVIDER`, `LLM_MODEL`, `ANTHROPIC_API_KEY`…); default Ollama locale.
-- Env frontend: `VITE_AMARO_API_URL`, `VITE_AMARO_DOWNLOAD_URL` (`.env.example`).
+- Env frontend: `VITE_AMARO_API_URL`, `VITE_AMARO_DOWNLOAD_URL`. `.env` vale solo in sviluppo; ogni build prende gli indirizzi da `.env.production` (committato, `https://www.amarobici.it`), così un IP locale non finisce nell'installer.
+- L'app desktop può chiamare solo gli indirizzi in `src-tauri/capabilities/default.json` (`http:default`): `amarobici.it` reindirizza a `www`, servono entrambi.
+- Nuovo installer: alzare la versione in `package.json`, `src-tauri/tauri.conf.json` e `src-tauri/Cargo.toml` (il sito serve il file con la versione più alta).
 - Testi UI in italiano; attenzione a mojibake (UTF-8) — usare `lib/textFix.ts` / `check:text`.
 - Nuovo comando Rust: implementarlo e aggiungerlo a `generate_handler!` in `src-tauri/src/lib.rs`, più permessi in `src-tauri/capabilities/default.json` se serve.

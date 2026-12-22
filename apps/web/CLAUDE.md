@@ -28,6 +28,7 @@ Config: `app/config.py` (pydantic settings, tutte da env). DB: `app/database.py`
 | `wattlab_strava.py` | OAuth Strava + upload FIT (`/api/wattlab/strava/*`) |
 | `wattlab_strava_read.py` + `wattlab_strava_cache.py` | Lettura attività Strava per Lupo Ammaro (`activities`, `activities/{id}` con serie, `athlete`, `changes`, `synced`, `invalidate`), cache su disco in `wattlab-sync/<id>/strava-cache/`; serve lo scope di lettura (`members.strava_scope`), i soci collegati prima devono ricollegare |
 | `wattlab_coach.py` | Proxy del coach verso Claude Haiku (`/api/wattlab/coach/*`): limite di chiamate al giorno per socio, `system` fisso in cache + `context` atleta, registro dei token |
+| `wattlab_leaderboard.py` | Classifica: `POST /api/wattlab/sessions` (sessione al rullo inviata dall'app) e `GET /api/wattlab/leaderboard`, file `wattlab-sync/_club_sessions.json`, solo soci in regola della stessa società |
 | `wattlab_download.py` | Risolve installer (`WATTLAB_RELEASES_DIR`, fallback `releases/wattlab/`) |
 
 ## Gestionale (`app/gestionale/`)
