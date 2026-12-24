@@ -2,16 +2,27 @@
 
 {% block title %}{{ event.title }} · {{ site.name }}{% endblock %}
 
+{% block head %}
+    <meta name="description" content="{{ (event.teaser or event.description or event.title)|striptags|truncate(160) }}" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="{{ event.title }}" />
+    <meta property="og:description" content="{{ when }} · {{ where }}" />
+    {% if share_image %}<meta property="og:image" content="{{ share_image }}" />{% endif %}
+{% endblock %}
+
 {% block content %}
   {% set event_route_gpx = event_route_gpx|default([]) %}
   <section class="section">
     <article class="card card--spacious">
       <p class="card__date">
-        {{ event.date.strftime("%d %B %Y") if event.date else "Data da definire" }}
+        {{ day }}
       </p>
       <h1>{{ event.title }}</h1>
       {% if registration_notice %}
         <p class="alert alert--success">{{ registration_notice }}</p>
+      {% endif %}
+      {% if my_page_url and not pass_url %}
+        <p class="alert alert--info">Sei già nella lista: <a class="link" href="{{ my_page_url }}">apri la tua pagina</a> con pagamento, info e QR.</p>
       {% endif %}
       {% if pass_url %}
         <p class="alert alert--info">
@@ -40,10 +51,24 @@
             {% endif %}
           </span>
         </div>
+        {% if event.activity and event.activity != "Evento" %}
         <div>
           <span class="event-meta__label">Attività</span>
-          <span>{{ event.activity or "In aggiornamento" }}</span>
+          <span>{{ event.activity }}</span>
         </div>
+        {% endif %}
+        {% if event.meeting_time %}
+        <div>
+          <span class="event-meta__label">Ritrovo</span>
+          <span>ore {{ event.meeting_time }}</span>
+        </div>
+        {% endif %}
+        {% if event.is_amaro_event and event.event_price_cents %}
+        <div>
+          <span class="event-meta__label">Quota</span>
+          <span>{{ format_cents(event.event_price_cents) }}{% if pays_later %} (si paga più avanti){% endif %}</span>
+        </div>
+        {% endif %}
       </div>
       {% if event.cover_image_url %}
         <figure class="event-hero">
@@ -93,6 +118,38 @@
       {% endif %}
     </article>
   </section>
+
+  {% if has_logistics %}
+  <section class="section">
+    <article class="card card--spacious">
+      <h2>Info pratiche</h2>
+      {% include "evento_info.html" %}
+      {% if event.whatsapp_url %}<p class="muted">C'è anche un gruppo WhatsApp: il link lo trovi nella tua pagina dopo l'iscrizione.</p>{% endif %}
+    </article>
+  </section>
+  {% endif %}
+
+  {% if event.results_public %}
+  <section class="section">
+    <article class="card card--spacious gi-callout">
+      <h2>I tempi</h2>
+      <a class="btn btn-primary" href="/eventi/{{ event.slug }}/tempi">Guarda i tempi</a>
+    </article>
+  </section>
+  {% endif %}
+
+  {% if event_photos %}
+  <section class="section">
+    <article class="card card--spacious">
+      <h2>Foto</h2>
+      <div class="gi-photos">
+        {% for p in event_photos %}
+        <a href="{{ p.photo.url }}" target="_blank" rel="noopener"><img src="{{ p.photo.thumb_url }}" alt="Foto di {{ event.title }}{% if p.author %} di {{ p.author }}{% endif %}" loading="lazy" /></a>
+        {% endfor %}
+      </div>
+    </article>
+  </section>
+  {% endif %}
 
   {% if event.food_online_open %}
   <section class="section">
@@ -583,7 +640,10 @@
         <button class="btn btn-primary" type="submit">Iscriviti alla lista d'attesa</button>
       </form>
       {% else %}
-      <h2>Iscriviti all'evento</h2>
+      <h2>{{ "Segnati all'evento" if pays_later else "Iscriviti all'evento" }}</h2>
+      {% if pays_later %}
+      <p class="alert alert--info"><strong>Adesso non paghi niente.</strong> Ti segni, noi prenotiamo in base a quanti siamo e poi ti mandiamo il link per pagare.</p>
+      {% endif %}
       <p class="muted">Compila i dati richiesti. I campi con * sono obbligatori.</p>
       {% if registration_capacity and registration_capacity > 0 %}
         <p class="muted">
@@ -649,16 +709,14 @@
           </div>
         </div>
 
-        <div>
-          <label for="team_name">Nome squadra / team (opzionale)</label>
-          <input
-            id="team_name"
-            name="team_name"
-            type="text"
-            placeholder="es. Team Amaro, ASD Runners..."
-            value="{{ form_values.team_name }}"
-          />
-        </div>
+        <label for="team_name">Nome squadra / team (opzionale)</label>
+        <input
+          id="team_name"
+          name="team_name"
+          type="text"
+          placeholder="es. Team Amaro, ASD Runners..."
+          value="{{ form_values.team_name }}"
+        />
 
         <label for="reg_intolerances">Intolleranze/Allergie{% if event.require_intolerances %} *{% endif %}</label>
         <textarea
@@ -1121,9 +1179,20 @@
           </p>
         </fieldset>
 
-        <button class="btn btn-primary" type="submit">Invia iscrizione</button>
+        <button class="btn btn-primary" type="submit">{{ "Segnami!" if pays_later else "Invia iscrizione" }}</button>
       </form>
       {% endif %}
+      <details class="gi-find" id="la-tua-pagina"{% if find_notice %} open{% endif %}>
+        <summary>Hai già fatto l'iscrizione? Ritrova la tua pagina</summary>
+        {% if find_notice %}
+        <p class="alert alert--success">Se quell'email è nella lista, tra poco ti arriva il link. Controlla anche lo spam.</p>
+        {% endif %}
+        <form method="post" action="/eventi/{{ event.slug }}/ritrova" class="form stacked">
+          <label for="find_email">Email usata per iscriverti</label>
+          <input id="find_email" type="email" name="email" autocomplete="email" required />
+          <button class="btn btn-secondary" type="submit">Mandami il link</button>
+        </form>
+      </details>
     </article>
   </section>
   {% endif %}

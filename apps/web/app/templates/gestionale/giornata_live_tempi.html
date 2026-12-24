@@ -1,6 +1,6 @@
 {% extends "_layout.html" %}
 {% set page_title = "Tempi · " ~ event.title %}
-{% block head %}<link rel="stylesheet" href="/static/gestionale/live.css?v=1">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/live.css?v=2">{% endblock %}
 {% block content %}
 <div class="lv" id="lv" data-mode="tempi">
   <div class="lv-top">
@@ -18,10 +18,10 @@
     <a class="lv-btn lv-btn-ghost" href="?formato=csv{% if selected %}&amp;scelta={{ selected|urlencode }}{% endif %}">Scarica CSV</a>
   </form>
   <div class="table-wrap"><table class="table lv-table">
-    <thead><tr><th class="num">Pos.</th><th>Pett.</th><th>Nome</th><th>Scelte</th><th>Partenza</th><th>Arrivo</th><th class="num">Tempo</th></tr></thead>
+    <thead><tr><th class="num">Pos.</th><th>Pett.</th><th>Nome</th><th>Scelte</th><th>Partenza</th><th>Traguardo</th><th class="num">Tempo</th></tr></thead>
     <tbody>
     {% for r in rows %}
-    <tr><td class="num">{{ r.pos }}</td><td>{{ r.reg.bib_number or "–" }}</td><td>{{ r.reg.last_name }} {{ r.reg.first_name }}</td><td>{{ r.scelte }}</td><td>{{ r.start_text }}</td><td>{{ r.finish_text }}</td><td class="num"><strong>{{ r.elapsed_text }}</strong></td></tr>
+    <tr><td class="num">{{ r.pos }}</td><td>{{ r.reg.bib_number or "–" }}</td><td>{{ r.reg.last_name }} {{ r.reg.first_name }}</td><td>{{ r.scelte }}</td><td>{{ r.start_text }}{% if r.far_m %} <span class="muted">a {{ "%.1f"|format(r.far_m / 1000) }} km dal ritrovo</span>{% endif %}</td><td>{{ r.finish_text }}{% if r.self %} <span class="muted">dal suo telefono</span>{% endif %}</td><td class="num"><strong>{{ r.elapsed_text }}</strong></td></tr>
     {% else %}<tr><td colspan="7" class="muted">Nessun tempo ancora: servono una postazione di partenza e una di arrivo con almeno un passaggio ciascuna.</td></tr>{% endfor %}
     </tbody>
   </table></div>

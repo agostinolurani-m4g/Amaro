@@ -18,3 +18,18 @@
 .gara-row .btn { min-width: 110px; padding: .8rem 1rem; font-size: 1rem; }
 .gara-search input { font-size: 1.1rem; padding: .7rem .9rem; }
 .waiver-note { font-size: .8rem; }
+/* Evento rapido, info e foto, pagamenti */
+.ev-text { width: 100%; font: inherit; font-size: .92rem; padding: .6rem .7rem; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: #fbfafc; }
+.btn-row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+.photo-tile .btn-row { margin-top: 0; }
+.ev-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: .6rem; margin-bottom: 1rem; }
+.ev-choice { display: flex; gap: .6rem; align-items: flex-start; padding: .8rem; border: 1px solid var(--line-strong); border-radius: var(--radius); cursor: pointer; }
+.ev-choice:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.ev-choice small { display: block; color: var(--ink-soft); }
+.ev-inline { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.ev-inline input[type=text] { width: 6rem; text-align: right; }
+.ev-upload { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-bottom: 1rem; }
+.list-plain > li.ev-row { flex-wrap: wrap; }
+.list-plain > li.ev-row .grow { min-width: 12rem; }
+.ev-methods { max-width: 22rem; }
+.ev-text + .btn-row, form .field + .btn { margin-top: .75rem; }

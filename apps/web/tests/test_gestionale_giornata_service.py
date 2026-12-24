@@ -239,7 +239,7 @@ class StationTests(GiornataServiceBase):
             reg = self.new_reg(db, ev)
             via = self.new_reg(db, ev, first_name="Anna")
             start = self.station(db, ev, "Partenza")
-            finish = self.station(db, ev, "Arrivo")
+            finish = self.station(db, ev, "Traguardo")
             gs.mark_station(db, ev, start, reg)
             gs.mark_station(db, ev, finish, reg)
             gs.mark_station(db, ev, start, via)  # parte ma non arriva

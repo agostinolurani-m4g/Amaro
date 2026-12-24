@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from ..models import Event, EventRegistration
 from . import eventi_service as ev
+from .models_eventi import EventPhoto, RegistrationPayment
 from .models_giornata import (
     EventOptionChoice,
     EventOptionGroup,
@@ -412,14 +413,118 @@ def mark_station(
     return StationStatus(station, status.due, mark.quantity, mark)
 
 
-def unmark_station(db: Session, station: EventStation, reg: EventRegistration) -> bool:
-    deleted = (
-        db.query(StationMark)
-        .filter(StationMark.station_id == station.id, StationMark.registration_id == reg.id)
-        .delete(synchronize_session=False)
-    )
+# --- passaggi segnati dal partecipante, dalla sua pagina ---------------------
+
+SELF_SOURCE = "pass"
+SELF_UNDO = timedelta(minutes=15)
+SELF_FAR_M = 700  # oltre questa distanza dal ritrovo lo staff vede un avviso
+
+
+class SelfMarkError(GiornataError):
+    """`code`: chiuso | gia | prima (vedi eventi_public.ERRORS)."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+def self_open(event: Event) -> bool:
+    """I pulsanti valgono il giorno dell'evento (fino alle 6 del giorno dopo, per chi arriva tardi)."""
+    now = to_rome(utcnow())
+    if not event.self_checkin or event.date is None or now is None:
+        return False
+    return (now - timedelta(hours=6)).date() == event.date or now.date() == event.date
+
+
+def _timing_status(db: Session, event: Event, reg: EventRegistration, role: str) -> StationStatus | None:
+    st_list = [s for s in stations(db, event.id) if s.timing_role == role]
+    return next((s for s in station_statuses(db, event, reg, st_list) if s.applies), None) if st_list else None
+
+
+def self_mark(db: Session, event: Event, reg: EventRegistration, role: str, distance: int | None = None) -> StationMark:
+    if not self_open(event):
+        raise SelfMarkError("chiuso")
+    status = _timing_status(db, event, reg, role)
+    if status is None:
+        raise SelfMarkError("chiuso")
+    if status.complete:
+        raise SelfMarkError("gia")
+    if role == "arrivo":
+        start = _timing_status(db, event, reg, "partenza")
+        if start is None or not start.complete:
+            raise SelfMarkError("prima")
+    try:
+        # force: chi non ha ancora pagato parte lo stesso, lo staff lo vede in lista
+        result = mark_station(db, event, status.station, reg, by_label="Dal suo telefono", force=True)
+    except GiornataError as exc:
+        raise SelfMarkError("gia") from exc
+    assert result.mark is not None
+    result.mark.source = SELF_SOURCE
+    result.mark.distance_m = distance
     db.flush()
-    return bool(deleted)
+    return result.mark
+
+
+def self_undo_role(statuses: Iterable[StationStatus]) -> str:
+    """Quale passaggio il partecipante può ancora annullare da solo ("" = nessuno)."""
+    marks = {s.station.timing_role: s.mark for s in statuses if s.station.timing_role and s.mark}
+    last = "arrivo" if "arrivo" in marks else "partenza"
+    mark = marks.get(last)
+    at = _aware(mark.at) if mark else None
+    if mark is None or at is None or mark.source != SELF_SOURCE or utcnow() - at > SELF_UNDO:
+        return ""
+    return last
+
+
+def self_undo(db: Session, event: Event, reg: EventRegistration) -> bool:
+    statuses = station_statuses(db, event, reg)
+    role = self_undo_role(statuses)
+    if not role:
+        return False
+    target = next(s for s in statuses if s.station.timing_role == role and s.mark)
+    return unmark_station(db, target.station, reg)
+
+
+def ensure_timing_stations(db: Session, event: Event) -> bool:
+    """Crea Partenza e Arrivo se mancano (servono ai pulsanti del partecipante)."""
+    have = {s.timing_role for s in stations(db, event.id)}
+    position = max([s.position or 0 for s in stations(db, event.id, active_only=False)] or [-1]) + 1
+    created = False
+    for role, label in (("partenza", "Partenza"), ("arrivo", "Traguardo")):
+        if role not in have:
+            db.add(EventStation(event_id=event.id, label=label, kind="tempo", timing_role=role,
+                                require_paid=False, position=position))
+            position += 1
+            created = True
+    db.flush()
+    return created
+
+
+def route_name(event: Event, reg: EventRegistration, badges: Iterable[Mapping[str, Any]]) -> str:
+    """Percorso dell'iscritto: la scelta "Percorso…" o il vecchio campo route_length."""
+    for b in badges:
+        if b["group_kind"] == "single" and "percors" in b["group"].lower():
+            return b["label"]
+    if reg.route_length:
+        return ev.activity_labels(event)[1].get(reg.route_length.lower(), reg.route_length)
+    return ""
+
+
+def unmark_station(db: Session, station: EventStation, reg: EventRegistration) -> bool:
+    """Annulla un passaggio. Se era l'unico, l'iscritto torna "non arrivato"."""
+    marks = db.query(StationMark).filter(StationMark.registration_id == reg.id).all()
+    mine = [m for m in marks if m.station_id == station.id]
+    for mark in mine:
+        db.delete(mark)
+    db.flush()
+    checked = _aware(reg.checked_in_at)
+    # il check-in fatto a mano prima del passaggio resta; quello messo da mark_station se ne va
+    if mine and len(mine) == len(marks) and checked is not None:
+        first = _aware(mine[0].at)
+        if first is None or checked >= first - timedelta(seconds=5):
+            reg.checked_in_at = None
+            db.flush()
+    return bool(mine)
 
 
 _PASS_URL_RE = re.compile(r"/pass/([A-Za-z0-9_-]{16,})")
@@ -478,6 +583,7 @@ def registration_card(db: Session, event: Event, reg: EventRegistration, station
         "bib": reg.bib_number,
         "team": reg.team_name,
         "phone": reg.phone,
+        "missing": ev.missing_cents(reg),
         "intolerances": reg.intolerances,
         "notes": reg.admin_notes,
         "pay": {"key": pay_key, "label": pay_label, "tone": pay_tone, "ok": not ev.is_due(reg)},
@@ -560,6 +666,10 @@ def results(db: Session, event: Event) -> list[dict[str, Any]]:
     marks = db.query(StationMark).filter(StationMark.station_id.in_(start_ids | finish_ids)).all()
     starts: dict[int, datetime] = {}
     finishes: dict[int, datetime] = {}
+    by_self = {m.registration_id for m in marks if m.source == SELF_SOURCE}
+    far = {
+        m.registration_id: m.distance_m for m in marks if m.station_id in start_ids and (m.distance_m or 0) > SELF_FAR_M
+    }
     for m in marks:
         target = starts if m.station_id in start_ids else finishes
         target[m.registration_id] = _aware(m.at)
@@ -583,6 +693,8 @@ def results(db: Session, event: Event) -> list[dict[str, Any]]:
                 "elapsed": delta,
                 "elapsed_text": format_elapsed(delta),
                 "choices": choice_badges(choices.get(rid, [])),
+                "self": rid in by_self,
+                "far_m": far.get(rid),
             }
         )
     rows.sort(key=lambda r: r["elapsed"])
@@ -853,18 +965,21 @@ def apply_giro_template(db: Session, event: Event) -> bool:
     taglie = [choice(maglia, t, i, t) for i, t in enumerate(["S", "M", "L", "XL"])]
     del lungo, corto
 
-    def station(label, kind, position, cond=(), role=""):  # type: ignore[no-untyped-def]
-        st = EventStation(event_id=event.id, label=label, kind=kind, timing_role=role, position=position)
+    # Chi arriva, parte o rientra si segna sempre; pacco e pasti chiedono il pagamento.
+    def station(label, kind, position, cond=(), role="", paid=True):  # type: ignore[no-untyped-def]
+        st = EventStation(
+            event_id=event.id, label=label, kind=kind, timing_role=role, position=position, require_paid=paid
+        )
         st.set_condition_ids([c.id for c in cond])
         db.add(st)
 
-    station("Arrivato", "consegna", 0)
+    station("Arrivato", "consegna", 0, paid=False)
     station("Pacco gara", "consegna", 1)
     station("Pranzo", "consegna", 2, [pranzo])
     station("Cena", "consegna", 3, [cena])
     station("Maglia", "consegna", 4, taglie)
-    station("Partenza", "tempo", 5, role="partenza")
-    station("Arrivo", "tempo", 6, role="arrivo")
+    station("Partenza", "tempo", 5, role="partenza", paid=False)
+    station("Traguardo", "tempo", 6, role="arrivo", paid=False)
     db.flush()
     return True
 
@@ -924,6 +1039,9 @@ def delete_event_config(db: Session, event_id: int) -> None:
         db.query(RegistrationChoice).filter(RegistrationChoice.registration_id.in_(reg_ids)).delete(
             synchronize_session=False
         )
+    db.query(RegistrationPayment).filter(RegistrationPayment.event_id == event_id).delete(synchronize_session=False)
+    for row in db.query(EventPhoto).filter(EventPhoto.event_id == event_id).all():
+        delete_event_photo(db, row)
     db.query(EventStation).filter(EventStation.event_id == event_id).delete(synchronize_session=False)
     db.query(EventProduct).filter(EventProduct.event_id == event_id).delete(synchronize_session=False)
     group_ids = [g for (g,) in db.query(EventOptionGroup.id).filter(EventOptionGroup.event_id == event_id).all()]
@@ -938,8 +1056,29 @@ def delete_event_config(db: Session, event_id: int) -> None:
     db.flush()
 
 
+def delete_event_photo(db: Session, row: EventPhoto) -> None:
+    """Toglie la foto dall'evento e cancella i file."""
+    from .. import content
+
+    photo = row.photo
+    db.delete(row)
+    db.flush()
+    if photo is not None:
+        content.delete_photo(db, photo)
+
+
 def delete_registration_data(db: Session, registration_id: int) -> None:
-    """Scelte e passaggi di un'iscrizione che sta per essere eliminata (gli ordini restano, scollegati)."""
+    """Scelte, passaggi, pagamenti e foto di un'iscrizione che sta per essere eliminata (gli ordini
+    restano, scollegati; in contabilità restano i movimenti già registrati)."""
+    db.query(RegistrationPayment).filter(RegistrationPayment.registration_id == registration_id).delete(
+        synchronize_session=False
+    )
+    for row in db.query(EventPhoto).filter(EventPhoto.registration_id == registration_id).all():
+        if row.approved:
+            row.registration_id = None  # già pubblicata: resta dell'evento
+            row.author = None
+        else:
+            delete_event_photo(db, row)
     db.query(StationMark).filter(StationMark.registration_id == registration_id).delete(synchronize_session=False)
     db.query(RegistrationChoice).filter(RegistrationChoice.registration_id == registration_id).delete(
         synchronize_session=False

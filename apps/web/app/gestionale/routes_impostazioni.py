@@ -9,8 +9,9 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import HTMLResponse
 from sqlalchemy import func
 
+from ..m4g_config import M4G_EVENT
 from ..models import Event, Member
-from . import mailer, security
+from . import eventi_pagamenti, mailer, security
 from .cli import (
     SLUG_RE,
     add_membership,
@@ -35,6 +36,7 @@ from .core import (
     parse_int,
     slugify,
 )
+from .eventi_service import unsafe_url
 from .models import FEATURES, LEGAL_FORMS, AuditLog, Organization, OrgMembership, StaffUser
 from .tenancy import SKIP_TENANT_FILTER, invalidate_host_cache
 
@@ -76,6 +78,8 @@ def _org_values(org: Organization) -> dict:
     values.update(
         legal_form=org.legal_form or "",
         iban=org.iban or "",
+        pay_paypal=org.pay_paypal or "",
+        pay_satispay=org.pay_satispay or "",
         fee=(f"{org.membership_fee_cents / 100:.2f}".replace(".", ",") if org.membership_fee_cents is not None else ""),
         fiscal_year_start_month=org.fiscal_year_start_month or 1,
         primary_color=org.primary_color or "#4b0d36",
@@ -95,6 +99,7 @@ def _render_settings(ctx: Ctx, values: dict, errors: list[str] | None = None, st
         active="societa",
         v=values,
         errors=errors or [],
+        m4g_paypal=M4G_EVENT["payments"]["paypal_business"] if ctx.org.feature("m4g") else "",
         legal_form_options=[(f, f) for f in LEGAL_FORMS],
         features=FEATURES,
         months=[
@@ -147,6 +152,14 @@ async def settings_save(ctx: Ctx = Depends(get_ctx)):  # type: ignore[no-untyped
     if iban and not _IBAN_RE.match(iban):
         errors.append("L'IBAN non sembra valido (es. IT60X0542811101000000123456).")
     new["iban"] = iban
+    new["pay_paypal"] = form_text(form, "pay_paypal", 255) or ""
+    try:
+        new["pay_paypal"] = eventi_pagamenti.normalize_paypal(new["pay_paypal"]) or ""
+    except ValueError as exc:
+        errors.append(str(exc))
+    new["pay_satispay"] = form_text(form, "pay_satispay", 255) or ""
+    if unsafe_url(new["pay_satispay"]):
+        errors.append("Satispay: link non valido.")
 
     fee_raw = form_text(form, "fee", 20) or ""
     new["fee"] = fee_raw
@@ -224,6 +237,8 @@ async def settings_save(ctx: Ctx = Depends(get_ctx)):  # type: ignore[no-untyped
     org.name = new["name"]
     org.legal_form = new["legal_form"] or None
     org.iban = new["iban"] or None
+    org.pay_paypal = new["pay_paypal"] or None
+    org.pay_satispay = new["pay_satispay"] or None
     fee_changed = org.membership_fee_cents != fee_cents
     org.membership_fee_cents = fee_cents
     org.fiscal_year_start_month = month
@@ -232,6 +247,7 @@ async def settings_save(ctx: Ctx = Depends(get_ctx)):  # type: ignore[no-untyped
         TEXT_FIELDS[k][0] for k in TEXT_FIELDS if (old[k] or "") != (new[k] or "")
     ]
     for key, label in (("legal_form", "Forma giuridica"), ("iban", "IBAN"),
+                       ("pay_paypal", "PayPal"), ("pay_satispay", "Satispay"),
                        ("fiscal_year_start_month", "Inizio esercizio"), ("primary_color", "Colore")):
         if old[key] != new[key]:
             changed.append(label)

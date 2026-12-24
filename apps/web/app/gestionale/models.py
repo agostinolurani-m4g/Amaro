@@ -54,6 +54,8 @@ class Organization(Base):
     phone: Mapped[str | None] = Column(String(40))
     website: Mapped[str | None] = Column(String(240))
     iban: Mapped[str | None] = Column(String(40))
+    pay_paypal: Mapped[str | None] = Column(String(255))  # link PayPal.me, pool o email dell'account
+    pay_satispay: Mapped[str | None] = Column(String(255))  # link o numero Satispay
     logo_url: Mapped[str | None] = Column(String(255))
     primary_color: Mapped[str | None] = Column(String(9))  # "#4b0d36"
     sports: Mapped[str | None] = Column(String(240))  # "Ciclismo, Atletica"
