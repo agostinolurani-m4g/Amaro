@@ -39,13 +39,47 @@ _KEY_RE = re.compile(r"^[a-z0-9_-]{1,40}$")
 # Pagamenti
 # ---------------------------------------------------------------------------
 
-PAYMENT_FILTERS = [("pagato", "Pagato"), ("da_pagare", "Da pagare")]
+PAYMENT_FILTERS = [
+    ("pagato", "Pagato"), ("da_pagare", "Da pagare"), ("meno", "Ha pagato meno"), ("verifica", "Da verificare"),
+]
+
+PAY_ONLINE = "online"  # si paga con carta iscrivendosi
+PAY_LATER = "dopo"  # prima ci si segna, poi lo staff apre i pagamenti
+PAYMENT_MODES = {
+    PAY_ONLINE: "Si paga subito, iscrivendosi",
+    PAY_LATER: "Prima ci si segna, poi si paga",
+}
+
+
+def euro_text(cents: int | None) -> str:
+    value = int(cents or 0)
+    whole, rest = divmod(abs(value), 100)
+    text = f"{whole:,}".replace(",", ".") + (f",{rest:02d}" if rest else "")
+    return f"{'-' if value < 0 else ''}{text} €"
+
+
+def pays_later(event: Event | None) -> bool:
+    return event is not None and (event.payment_mode or PAY_ONLINE) == PAY_LATER
+
+
+def received_cents(reg: EventRegistration) -> int:
+    """Quanto è arrivato davvero. Le iscrizioni vecchie "paid" valgono come pagate per intero."""
+    if reg.paid_amount_cents is not None:
+        return reg.paid_amount_cents
+    return (reg.total_amount_cents or 0) if reg.payment_status == "paid" else 0
+
+
+def missing_cents(reg: EventRegistration) -> int:
+    if reg.payment_status == "paid":
+        return 0
+    return max(0, (reg.total_amount_cents or 0) - received_cents(reg))
 
 
 def is_free(reg: EventRegistration) -> bool:
     """Iscrizione gratuita: nessun importo e nessun pagamento avviato."""
     return not (reg.total_amount_cents or 0) and (reg.payment_status or "") not in (
         "paid",
+        "partial",
         "pending",
         "failed",
     )
@@ -56,17 +90,35 @@ def pay_state(reg: EventRegistration) -> tuple[str, str, str]:
     status = reg.payment_status or ""
     if status == "paid":
         return "paid", "Pagato", "ok"
+    if reg.payment_claim:
+        return "claimed", "Dice di aver pagato", "warn"
+    if status == "partial":
+        return "partial", f"Mancano {euro_text(missing_cents(reg))}", "bad"
     if is_free(reg):
         return "free", "Gratuita", "info"
     if status == "failed":
         return "failed", "Non riuscito", "bad"
     if status == "pending":
+        if pays_later(reg.event):
+            if reg.event.payments_open:
+                return "unpaid", "Da pagare", "warn"
+            return "later", "Paga più avanti", "info"
         return "pending", "In attesa", "warn"
     return "unpaid", "Da pagare", "warn"
 
 
 def is_due(reg: EventRegistration) -> bool:
-    return pay_state(reg)[0] in ("unpaid", "pending", "failed")
+    return pay_state(reg)[0] not in ("paid", "free")
+
+
+def registration_total(event: Event, *, lunch: bool = False, jersey: bool = False, options_cents: int = 0) -> int:
+    """Importo di un'iscrizione: quota + pranzo e maglia (campi storici) + opzioni della giornata."""
+    total = (event.event_price_cents or 0) + options_cents
+    if event.enable_lunch_option and lunch:
+        total += event.event_lunch_price_cents or 0
+    if event.enable_jersey and jersey:
+        total += event.jersey_price_cents or 0
+    return total
 
 
 def paid_clause():  # type: ignore[no-untyped-def]
@@ -80,9 +132,13 @@ def due_clause():  # type: ignore[no-untyped-def]
     )
 
 
+# Stati che tengono il posto (un pagamento con carta non riuscito lo libera).
+OCCUPYING = ("paid", "partial", "pending")
+
+
 def _occupied_clause():  # type: ignore[no-untyped-def]
     return or_(
-        EventRegistration.payment_status.in_(("paid", "pending")),
+        EventRegistration.payment_status.in_(OCCUPYING),
         EventRegistration.total_amount_cents.is_(None),
         EventRegistration.total_amount_cents == 0,
     )
@@ -110,7 +166,7 @@ def event_counts(db: Session, event_ids: list[int]) -> dict[int, dict[str, int]]
 
 
 def occupied_count(regs: list[EventRegistration]) -> int:
-    return sum(1 for r in regs if r.payment_status in ("paid", "pending") or not (r.total_amount_cents or 0))
+    return sum(1 for r in regs if r.payment_status in OCCUPYING or not (r.total_amount_cents or 0))
 
 
 # ---------------------------------------------------------------------------
@@ -203,8 +259,10 @@ def registration_stats(
         "total": total,
         "paid": len(paid),
         "due": len(due),
-        "revenue_cents": sum(r.total_amount_cents or 0 for r in paid),
-        "due_cents": sum(r.total_amount_cents or 0 for r in due),
+        "partial": sum(1 for r in regs if r.payment_status == "partial"),
+        "claimed": sum(1 for r in regs if r.payment_claim),
+        "revenue_cents": sum(received_cents(r) for r in regs),
+        "due_cents": sum(missing_cents(r) for r in due),
         "occupied": occupied,
         "free_seats": None if not capacity else max(0, capacity - occupied),
         "checked_in": sum(1 for r in regs if r.checked_in_at),

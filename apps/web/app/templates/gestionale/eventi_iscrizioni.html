@@ -1,9 +1,10 @@
 {% extends "_layout.html" %}
 {% set page_title = "Iscrizioni · " ~ event.title %}
-{% block head %}<link rel="stylesheet" href="/static/gestionale/eventi.css?v=1">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/eventi.css?v=2">{% endblock %}
 {% block content %}
 {% call ui.page_head(event.title, event.date|data ~ " · " ~ (event.location or ""), [("Eventi", PREFIX ~ "/eventi")]) %}
   <a class="btn" href="{{ PREFIX }}/eventi/{{ event.id }}/iscrizioni/export.csv">{{ ui.icon("download", "icon-sm") }}Esporta CSV</a>
+  {% if ctx.can("giornata.operate") %}<a class="btn" href="{{ PREFIX }}/eventi/{{ event.id }}/live/nuovo">Aggiungi a mano</a>{% endif %}
   {% if ctx.can("eventi.edit") and unassigned_bibs %}
     {{ ui.post_button(PREFIX ~ "/eventi/" ~ event.id ~ "/iscrizioni/assegna-pettorali", "Assegna pettorali (" ~ unassigned_bibs ~ ")", csrf_token, "Assegnare un numero di pettorale a " ~ unassigned_bibs ~ " iscritti pagati, in ordine di iscrizione?", "btn btn-primary") }}
   {% endif %}
@@ -35,7 +36,7 @@
 <section class="card">
   <form class="filters" method="get">
     <div class="field grow"><label for="q">Cerca</label><input type="search" id="q" name="q" value="{{ f.q or '' }}" placeholder="Nome, email, telefono, squadra, pettorale"></div>
-    <div class="field"><label for="pagamento">Pagamento</label><select id="pagamento" name="pagamento" data-autosubmit><option value="">Tutti</option><option value="pagato"{% if f.pagamento == 'pagato' %} selected{% endif %}>Pagato</option><option value="da_pagare"{% if f.pagamento == 'da_pagare' %} selected{% endif %}>Da pagare</option></select></div>
+    <div class="field"><label for="pagamento">Pagamento</label><select id="pagamento" name="pagamento" data-autosubmit><option value="">Tutti</option><option value="pagato"{% if f.pagamento == 'pagato' %} selected{% endif %}>Pagato</option><option value="da_pagare"{% if f.pagamento == 'da_pagare' %} selected{% endif %}>Da pagare</option><option value="meno"{% if f.pagamento == 'meno' %} selected{% endif %}>Ha pagato meno</option><option value="verifica"{% if f.pagamento == 'verifica' %} selected{% endif %}>Da verificare</option></select></div>
     {% if used_routes %}<div class="field"><label for="percorso">Percorso</label><select id="percorso" name="percorso" data-autosubmit><option value="">Tutti</option>{% for k in used_routes %}<option value="{{ k }}"{% if f.percorso == k %} selected{% endif %}>{{ routes.get(k|lower, k) }}</option>{% endfor %}</select></div>{% endif %}
     {% if used_disciplines %}<div class="field"><label for="disciplina">Disciplina</label><select id="disciplina" name="disciplina" data-autosubmit><option value="">Tutte</option>{% for k in used_disciplines %}<option value="{{ k }}"{% if f.disciplina == k %} selected{% endif %}>{{ disciplines.get(k|lower, k) }}</option>{% endfor %}</select></div>{% endif %}
     {% if option_groups %}<div class="field"><label for="scelta">Scelta</label><select id="scelta" name="scelta" data-autosubmit><option value="">Tutte</option>{% for g in option_groups %}<optgroup label="{{ g.label }}">{% for c in g.choices %}<option value="{{ c.id }}"{% if f.scelta == c.id|string %} selected{% endif %}>{{ c.label }}</option>{% endfor %}</optgroup>{% endfor %}</select></div>{% endif %}

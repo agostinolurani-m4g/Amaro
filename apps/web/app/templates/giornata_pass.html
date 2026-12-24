@@ -1,32 +1,82 @@
 {% extends "base.html" %}
 
-{% block title %}Pass · {{ event.title }}{% endblock %}
-{% block head %}<meta name="robots" content="noindex, nofollow" />{% endblock %}
+{% block title %}La tua pagina · {{ event.title }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex, nofollow" /><meta name="referrer" content="no-referrer" />{% endblock %}
 
 {% block content %}
+  {% set base = "/eventi/" ~ event.slug ~ "/pass/" ~ reg.pass_token %}
   <section class="section">
     <article class="card card--spacious gi-pass">
-      <p class="card__date">{{ event.date.strftime("%d/%m/%Y") if event.date else "" }}{% if event.location %} · {{ event.location }}{% endif %}</p>
+      <p class="card__date">{{ event.title }}</p>
       <h1>{{ reg.first_name }} {{ reg.last_name }}</h1>
-      <p class="muted">{{ event.title }}</p>
 
-      {% if due %}
-        <p class="alert alert--warn">
-          {% if pay_key == "pending" %}
-            Pagamento in attesa di conferma{% if total %} ({{ total }}){% endif %}. Se hai già pagato la conferma arriva in pochi minuti: ricarica questa pagina.
-          {% elif pay_key == "failed" %}
-            Il pagamento dell'iscrizione non è andato a buon fine. Scrivici per completarlo.
-          {% else %}
-            Iscrizione da pagare{% if total %} ({{ total }}){% endif %}. Contattaci per completare il pagamento.
-          {% endif %}
+      {% if notice %}<p class="alert alert--success" role="status">{{ notice }}</p>{% endif %}
+      {% if problem %}<p class="alert alert--warn" role="status">{{ problem }}</p>{% endif %}
+      {% if welcome %}
+        <p class="alert alert--success" role="status">
+          Ci sei! Questa è la tua pagina personale: salvala, il link vale come accesso.
+          {% if reg.email %}Te l'abbiamo mandata anche a {{ reg.email }}.{% endif %}
         </p>
       {% endif %}
 
+      {# --- Pagamento --- #}
+      {% if claim_label and missing %}
+        <p class="alert alert--info">Ci hai detto di aver pagato con {{ claim_label }}: stiamo controllando, ti confermiamo via email.</p>
+      {% elif due and not pay_open %}
+        <p class="alert alert--info">
+          {% if missing %}La quota è {{ euro(missing) }}, ma <strong>per ora non devi pagare niente</strong>.{% else %}<strong>Per ora non devi pagare niente.</strong>{% endif %}
+          Quando abbiamo i numeri definitivi ti scriviamo con il link.
+        </p>
+      {% elif missing %}
+        <div class="alert alert--warn gi-pay">
+          <p>
+            {% if received %}Abbiamo ricevuto {{ euro(received) }}, mancano <strong>{{ euro(missing) }}</strong>.
+            {% elif pay_key == "pending" and not pays_later %}Iscrizione da pagare: <strong>{{ euro(missing) }}</strong>.{% if by_card %} Se hai appena pagato con carta, la conferma arriva in pochi minuti: ricarica la pagina.{% endif %}
+            {% elif pay_key == "failed" %}Il pagamento non è andato a buon fine. Restano da pagare <strong>{{ euro(missing) }}</strong>.
+            {% else %}Da pagare: <strong>{{ euro(missing) }}</strong>.{% endif %}
+          </p>
+          <a class="btn btn-primary" href="{{ base }}/paga">Paga adesso</a>
+        </div>
+      {% elif pay_key == "paid" %}
+        <p class="alert alert--success">Pagamento a posto{% if received %} ({{ euro(received) }}){% endif %}.</p>
+      {% endif %}
+
+      {# --- Parto / traguardo --- #}
+      {% if giro %}
+      <div class="gi-go" id="giro">
+        {% if giro.finished %}
+          <p class="gi-go__time">{% if giro.elapsed %}{{ giro.elapsed }}{% else %}Arrivo alle {{ giro.finished }}{% endif %}</p>
+          <p class="muted">Partenza {{ giro.started }} · arrivo {{ giro.finished }}</p>
+        {% elif not giro.open %}
+          <p class="muted">Il giorno dell'evento qui trovi il pulsante per segnare la tua partenza e il tuo arrivo.</p>
+        {% else %}
+          {% if giro.started %}<p class="muted">In giro dalle {{ giro.started }}</p>{% endif %}
+          <form method="post" action="{{ base }}/passaggio" data-go{% if giro.ask_position %} data-position{% endif %}>
+            <input type="hidden" name="ruolo" value="{{ 'arrivo' if giro.started else 'partenza' }}">
+            <input type="hidden" name="lat"><input type="hidden" name="lng">
+            <button class="btn btn-primary gi-go__btn" type="submit">{{ "Sono al traguardo!" if giro.started else "Parto!" }}</button>
+          </form>
+          {% if giro.ask_position %}<p class="muted gi-small">Il telefono può chiederti la posizione: serve solo a vedere che sei al ritrovo e non viene salvata. Se dici di no va bene lo stesso.</p>{% endif %}
+        {% endif %}
+        {% if giro.can_undo and giro.open %}
+          <form method="post" action="{{ base }}/passaggio-annulla"><button class="link gi-undo" type="submit">Ho sbagliato, annulla {{ "l'arrivo" if giro.can_undo == "arrivo" else "la partenza" }}</button></form>
+        {% endif %}
+        {% if event.results_public and after_start %}<p><a class="link" href="/eventi/{{ event.slug }}/tempi">Guarda i tempi di tutti</a></p>{% endif %}
+      </div>
+      {% endif %}
+
+      {% if event.whatsapp_url %}
+        <a class="btn gi-wa" href="{{ event.whatsapp_url }}" target="_blank" rel="noopener">Entra nel gruppo WhatsApp</a>
+      {% endif %}
+
       <div class="gi-qr" role="img" aria-label="QR del pass di {{ reg.first_name }} {{ reg.last_name }}">{{ qr }}</div>
-      <p class="gi-qr__hint"><strong>Mostra questo QR alle postazioni.</strong></p>
+      <p class="gi-qr__hint"><strong>Mostra questo QR alle postazioni.</strong> Oppure di' il tuo nome.</p>
       {% if reg.bib_number %}
         <p class="gi-bib"><span class="muted">Pettorale</span> <strong>{{ reg.bib_number }}</strong></p>
       {% endif %}
+
+      <h2 class="gi-h2">Info</h2>
+      {% include "evento_info.html" %}
 
       {% if badges %}
         <h2 class="gi-h2">Le tue scelte</h2>
@@ -45,7 +95,7 @@
             <li class="{{ 'gi-done' if s.complete else '' }}">
               <strong>{{ s.label }}</strong>:
               {% if s.complete %}
-                {% if s.kind == 'tempo' %}registrato{% else %}consegnato{% endif %}{% if s.when %} alle {{ s.when }}{% endif %}{% if s.due > 1 %} ({{ s.done }} di {{ s.due }}){% endif %}
+                {% if s.kind == 'tempo' %}registrato{% elif 'arriv' in s.label|lower %}fatto{% else %}consegnato{% endif %}{% if s.when %} alle {{ s.when }}{% endif %}{% if s.due > 1 %} ({{ s.done }} di {{ s.due }}){% endif %}
               {% elif s.done %}
                 {{ s.done }} di {{ s.due }}, mancano {{ s.due - s.done }}
               {% else %}
@@ -65,6 +115,29 @@
         </ul>
       {% endif %}
 
+      {% if after_start and (event.participant_photos or event.self_checkin) %}
+        <div id="foto">
+        {% if event.participant_photos %}
+        <h2 class="gi-h2">Manda le tue foto</h2>
+        {% if my_photos < max_photos %}
+        <form method="post" action="{{ base }}/foto" enctype="multipart/form-data" class="form stacked">
+          <label for="gi_foto">Scegli dal telefono (fino a {{ max_photos - my_photos }})</label>
+          <input id="gi_foto" type="file" name="foto" accept="image/jpeg,image/png,image/webp" multiple required>
+          <button class="btn btn-secondary" type="submit">Invia le foto</button>
+        </form>
+        <p class="muted gi-small">Compaiono sulla pagina dell'evento dopo l'ok dello staff, con il tuo nome.</p>
+        {% else %}<p class="muted">Hai già mandato {{ my_photos }} foto. Grazie!</p>{% endif %}
+        {% endif %}
+        <h2 class="gi-h2">Il tuo giro su Strava</h2>
+        <form method="post" action="{{ base }}/strava" class="form stacked">
+          <label for="gi_strava">Link dell'attività</label>
+          <input id="gi_strava" type="url" name="strava_url" value="{{ reg.strava_url or '' }}" placeholder="https://www.strava.com/activities/…">
+          <button class="btn btn-secondary" type="submit">Salva il link</button>
+        </form>
+        {% if event.results_public %}<p class="muted gi-small">Compare accanto al tuo tempo nella pagina dei tempi.</p>{% endif %}
+        </div>
+      {% endif %}
+
       <div class="hero__actions">
         {% if event.food_online_open %}
           <a class="btn btn-primary" href="/eventi/{{ event.slug }}/cibo?pass={{ reg.pass_token }}">Ordina cibo online</a>
@@ -72,10 +145,34 @@
         <a class="btn btn-secondary" href="/eventi/{{ event.slug }}">Pagina evento</a>
       </div>
       <p class="muted">
-        Tieni sempre il pass a portata di mano: salva uno screenshot di questa pagina oppure aggiungila alla
-        schermata Home (dal menu del browser: «Aggiungi alla schermata Home»). Funziona anche senza questo QR:
-        basta dire il tuo nome o il pettorale.
+        Tieni questa pagina a portata di mano: aggiungila alla schermata Home dal menu del browser. Non girare
+        il link ad altri: chi lo apre vede la tua iscrizione.
       </p>
     </article>
   </section>
+  {% if giro and giro.open %}
+  <script>
+    (function () {
+      var form = document.querySelector("[data-go]");
+      if (!form) return;
+      form.addEventListener("submit", function (ev) {
+        var btn = form.querySelector("button");
+        if (form.dataset.sent) { ev.preventDefault(); return; }
+        form.dataset.sent = "1";
+        if (!form.hasAttribute("data-position") || !navigator.geolocation) return;
+        ev.preventDefault();
+        btn.textContent = "Un attimo…";
+        var done = false;
+        function go() { if (!done) { done = true; form.submit(); } }
+        setTimeout(go, 9000);
+        navigator.geolocation.getCurrentPosition(function (p) {
+          form.elements.lat.value = p.coords.latitude.toFixed(5);
+          form.elements.lng.value = p.coords.longitude.toFixed(5);
+          go();
+        }, go, { enableHighAccuracy: true, timeout: 7000, maximumAge: 30000 });
+      });
+      window.addEventListener("pageshow", function (ev) { if (ev.persisted) location.reload(); });
+    })();
+  </script>
+  {% endif %}
 {% endblock %}

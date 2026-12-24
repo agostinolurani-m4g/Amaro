@@ -1,7 +1,7 @@
 {% extends "_layout.html" %}
 {% set page_title = (event.title if event else "Nuovo evento") %}
 {% set can_edit = ctx.can("eventi.edit") %}
-{% block head %}<link rel="stylesheet" href="/static/gestionale/eventi.css?v=1">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/eventi.css?v=2">{% endblock %}
 {% block content %}
 {% call ui.page_head(event.title if event else "Nuovo evento", (event.date|data ~ " · " ~ (event.location or "")) if event else None, [("Eventi", PREFIX ~ "/eventi")]) %}
   {% if event and can_edit %}

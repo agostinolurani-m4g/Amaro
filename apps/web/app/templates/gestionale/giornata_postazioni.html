@@ -1,6 +1,6 @@
 {% extends "_layout.html" %}
 {% set page_title = "Postazioni · " ~ event.title %}
-{% block head %}<link rel="stylesheet" href="/static/gestionale/eventi.css?v=1">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/eventi.css?v=2">{% endblock %}
 {% block content %}
 {% call ui.page_head(event.title, "Postazioni del giorno evento", [("Eventi", PREFIX ~ "/eventi")]) %}
   <a class="btn" href="{{ PREFIX }}/eventi/{{ event.id }}/live">Apri postazioni</a>

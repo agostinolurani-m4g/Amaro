@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block title %}Tempi · {{ event.title }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex" />{% endblock %}
+
+{% block content %}
+  <section class="section">
+    <article class="card card--spacious">
+      <p class="card__date">{{ when }}</p>
+      <h1>{{ event.title }}: i tempi</h1>
+      <p class="muted">Non è una gara: ognuno si è cronometrato da solo, soste al bar comprese.</p>
+      {% for route, rows in groups.items() %}
+        <h2>{{ route }}</h2>
+        <ol class="gi-times">
+          {% for r in rows %}
+          <li><span class="gi-times__pos">{{ r.position }}</span>
+            <span class="gi-times__name">{{ r.name }}{% if r.strava %} <a class="link" href="{{ r.strava }}" target="_blank" rel="noopener nofollow">Strava</a>{% endif %}<small class="muted">{{ r.start }} → {{ r.finish }}</small></span>
+            <strong>{{ r.elapsed }}</strong></li>
+          {% endfor %}
+        </ol>
+      {% else %}
+        <p>Ancora nessun arrivo registrato.</p>
+      {% endfor %}
+      <div class="hero__actions"><a class="btn btn-secondary" href="/eventi/{{ event.slug }}">Pagina evento</a></div>
+    </article>
+  </section>
+{% endblock %}
