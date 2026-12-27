@@ -111,5 +111,66 @@ class CoachQuotaTests(unittest.TestCase):
                 self.assertEqual(used_today(5), 1)
 
 
+class CoachKeyTests(unittest.TestCase):
+    def setUp(self) -> None:
+        wattlab_coach._key_check = None
+        self.addCleanup(setattr, wattlab_coach, "_key_check", None)
+
+    def _client(self, exc):
+        client = mock.Mock()
+        client.with_options.return_value.models.list.side_effect = exc
+        return client
+
+    def _auth_error(self):
+        import anthropic
+        import httpx
+
+        response = httpx.Response(401, request=httpx.Request("GET", "https://example.test"))
+        return anthropic.AuthenticationError("no", response=response, body=None)
+
+    def test_key_is_cleaned(self) -> None:
+        with mock.patch.object(wattlab_coach.settings, "anthropic_api_key", ' "chiave-finta"\n'):
+            self.assertEqual(wattlab_coach.api_key(), "chiave-finta")
+        with mock.patch.object(wattlab_coach.settings, "anthropic_api_key", None):
+            self.assertEqual(wattlab_coach.api_key(), "")
+
+    def test_rejected_key_is_reported_and_cached(self) -> None:
+        client = self._client(self._auth_error())
+        with mock.patch.object(wattlab_coach, "_client", lambda: client):
+            self.assertFalse(wattlab_coach.key_accepted())
+            self.assertFalse(wattlab_coach.key_accepted())
+        self.assertEqual(client.with_options.return_value.models.list.call_count, 1)
+        self.assertEqual(wattlab_coach._api_error(self._auth_error()).status_code, 503)
+
+    def test_network_trouble_does_not_mark_key_invalid(self) -> None:
+        import anthropic
+        import httpx
+
+        exc = anthropic.APIConnectionError(request=httpx.Request("GET", "https://example.test"))
+        with mock.patch.object(wattlab_coach, "_client", lambda: self._client(exc)):
+            self.assertTrue(wattlab_coach.key_accepted())
+        self.assertIsNone(wattlab_coach._key_check)
+
+
+class WebSearchTests(unittest.TestCase):
+    def test_parse_results(self) -> None:
+        from app.wattlab_websearch import parse_results
+
+        page = (
+            '<a rel="nofollow" class="result__a" href="https://duckduckgo.com/y.js?ad=1">Annuncio</a>'
+            '<a class="result__a" href="javascript:alert(1)">Male</a>'
+            '<a class="result__a" href="//example.test/a?x=1&amp;y=2">Soglia <b>&amp;</b> VO2</a>'
+            '<a class="result__a" href="https://example.test/b">Due</a>'
+            '<a class="result__snippet" href="#">Testo <b>due</b></a>'
+        )
+        self.assertEqual(
+            parse_results(page),
+            [
+                {"title": "Soglia & VO2", "url": "https://example.test/a?x=1&y=2", "snippet": ""},
+                {"title": "Due", "url": "https://example.test/b", "snippet": "Testo due"},
+            ],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

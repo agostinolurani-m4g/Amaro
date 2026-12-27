@@ -8,7 +8,9 @@ antepone le regole di base e conta le chiamate giornaliere di ogni socio.
 from __future__ import annotations
 
 import json
+import logging
 import threading
+import time
 from datetime import datetime, timezone
 from typing import Any, Iterator
 
@@ -21,6 +23,7 @@ from .database import get_session
 from .models import Member
 from .wattlab_auth import require_wattlab_member
 from .wattlab_sync import sync_root
+from .wattlab_websearch import search_web
 
 router = APIRouter(prefix="/api/wattlab/coach", tags=["wattlab-coach"])
 
@@ -49,6 +52,34 @@ SERVER_RULES = (
 
 _usage_lock = threading.Lock()
 _client_instance = None
+_key_check: tuple[float, bool] | None = None  # (istante, chiave accettata)
+KEY_CHECK_SECONDS = 300
+logger = logging.getLogger(__name__)
+
+
+def api_key() -> str:
+    """Chiave ripulita da spazi, a capo e virgolette incollati per sbaglio nell'env."""
+    return (settings.anthropic_api_key or "").strip().strip("\"'").strip()
+
+
+def key_accepted() -> bool:
+    """Vero se Anthropic accetta la chiave (esito tenuto 5 minuti; se la rete manca non si pronuncia)."""
+    global _key_check
+    import anthropic
+
+    now = time.monotonic()
+    if _key_check and now - _key_check[0] < KEY_CHECK_SECONDS:
+        return _key_check[1]
+    try:
+        _client().with_options(timeout=5.0, max_retries=0).models.list(limit=1)
+        accepted = True
+    except anthropic.AuthenticationError:
+        logger.error("Coach: Anthropic rifiuta ANTHROPIC_API_KEY (401)")
+        accepted = False
+    except anthropic.APIError:
+        return True
+    _key_check = (now, accepted)
+    return accepted
 
 
 def _today() -> str:
@@ -124,7 +155,7 @@ def _client():
         import anthropic
 
         _client_instance = anthropic.Anthropic(
-            api_key=settings.anthropic_api_key, max_retries=2, timeout=120.0
+            api_key=api_key(), max_retries=2, timeout=120.0
         )
     return _client_instance
 
@@ -210,6 +241,9 @@ def _api_error(exc: Exception) -> HTTPException:
 
     if isinstance(exc, anthropic.RateLimitError):
         return HTTPException(status_code=503, detail="Coach molto richiesto in questo momento: riprova tra un minuto.")
+    if isinstance(exc, anthropic.AuthenticationError):
+        logger.error("Coach: Anthropic rifiuta ANTHROPIC_API_KEY (401)")
+        return HTTPException(status_code=503, detail="la chiave del modello sul server non è valida. Avvisa la segreteria Amaro.")
     if isinstance(exc, anthropic.APIStatusError):
         return HTTPException(status_code=502, detail=f"Errore del modello ({exc.status_code}).")
     if isinstance(exc, anthropic.APIConnectionError):
@@ -250,15 +284,19 @@ def coach_health(
     session: Session = Depends(get_session),
 ) -> dict:
     member: Member = require_wattlab_member(authorization, session)
-    has_key = bool(settings.anthropic_api_key)
+    error = None
+    if not api_key():
+        error = "Chiave API del coach non configurata."
+    elif not key_accepted():
+        error = "Chiave API del coach non valida."
     return {
         "provider": "anthropic",
         "model": settings.coach_model,
         "activeModel": settings.coach_model,
         "fallbackModel": None,
-        "ok": has_key,
+        "ok": error is None,
         "models": [],
-        "error": None if has_key else "Chiave API del coach non configurata.",
+        "error": error,
         "usedToday": used_today(member.id),
         "dailyLimit": settings.coach_daily_calls,
         "tokensToday": tokens_today(member.id),
@@ -272,7 +310,7 @@ def coach_llm(
     session: Session = Depends(get_session),
 ):
     member: Member = require_wattlab_member(authorization, session)
-    if not settings.anthropic_api_key:
+    if not api_key():
         raise HTTPException(status_code=503, detail="Coach AI non configurato sul server.")
     params, stream = build_request(body)
     consume_call(member.id)
@@ -293,3 +331,18 @@ def coach_llm(
     payload = message.to_dict()
     record_usage(member.id, payload.get("usage"))
     return payload
+
+
+@router.post("/docs")
+def coach_docs(
+    body: dict,
+    authorization: str | None = Header(None),
+    session: Session = Depends(get_session),
+) -> dict:
+    """Fonti web per il briefing: senza risultati l'app prosegue da sola."""
+    require_wattlab_member(authorization, session)
+    query = str(body.get("query") or body.get("goal") or "").strip()[:200]
+    if not query:
+        return {"query": "", "results": []}
+    results, error = search_web(query)
+    return {"query": query, "results": results, "error": error}
