@@ -1,0 +1,46 @@
+{% extends "_layout.html" %}
+{% set page_title = "Aggiungi · " ~ event.title %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/live.css?v=2">{% endblock %}
+{% block content %}
+<div class="lv">
+  <div class="lv-top">
+    <a class="lv-back" href="{{ PREFIX }}/eventi/{{ event.id }}/live/lista">&larr; Lista</a>
+    <h1 class="lv-title">Aggiungi una persona</h1>
+  </div>
+  {% if errors %}<div class="alert alert-bad"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>{% endif %}
+  {% if full %}<p class="lv-note">I posti sono finiti ({{ occupied }} su {{ event.registration_capacity }}): puoi aggiungere lo stesso, ma controlla di avere posto.</p>{% endif %}
+  <form method="post" action="{{ PREFIX }}/eventi/{{ event.id }}/live/nuovo" class="card"><div class="card-body">
+    {{ csrf_input(csrf_token) }}
+    <div class="form-grid">
+      {{ ui.input("first_name", "Nome", v.first_name, required=True, attrs='autocomplete="off" autocapitalize="words"') }}
+      {{ ui.input("last_name", "Cognome", v.last_name, required=True, attrs='autocomplete="off" autocapitalize="words"') }}
+      {{ ui.input("phone", "Telefono", v.phone, "tel", attrs='autocomplete="off"') }}
+      {{ ui.input("email", "Email", v.email, "email", attrs='autocomplete="off"') }}
+      {% if event.enable_route_option or event.event_activities_config %}
+      {{ ui.select("route_length", "Percorso", routes, v.route_length, empty="Da scegliere") }}
+      {% endif %}
+      {% if event.enable_lunch_option %}
+      {{ ui.checkbox("lunch", "Pranza con noi" ~ (" (" ~ (event.event_lunch_price_cents|euro) ~ ")" if event.event_lunch_price_cents else ""), v.lunch) }}
+      {{ ui.input("lunch_guests", "Accompagnatori a pranzo", v.lunch_guests or "", "number", attrs='min="0" max="50" inputmode="numeric"') }}
+      {% endif %}
+      {% for g in groups %}
+      <div class="field field-full"><label>{{ g.label }}{% if g.required %} <span class="req">*</span>{% endif %}</label>
+        {% if g.kind == "qty" %}
+          {% for c in g.choices if c.active %}
+          <label class="check-row"><input type="number" name="qty_{{ c.id }}" min="0" max="{{ g.max_qty }}" value="{{ v['qty_' ~ c.id] or 0 }}" inputmode="numeric" style="width:5rem"> <span>{{ c.label }}{% if c.price_cents %} ({{ c.price_cents|euro }} l'uno){% endif %}{% if left.get(c.id) is not none %} · restano {{ left[c.id] }}{% endif %}</span></label>
+          {% endfor %}
+        {% else %}
+          {% for c in g.choices if c.active %}
+          <label class="check-row"><input type="{{ 'radio' if g.kind == 'single' else 'checkbox' }}" name="opt_{{ g.id }}" value="{{ c.id }}"{% if c.id|string in picked %} checked{% endif %}> <span>{{ c.label }}{% if c.price_cents %} ({{ c.price_cents|euro }}){% endif %}{% if left.get(c.id) is not none %} · restano {{ left[c.id] }}{% endif %}</span></label>
+          {% endfor %}
+        {% endif %}
+      </div>
+      {% endfor %}
+      {{ ui.input("admin_notes", "Note per lo staff", v.admin_notes, full=True) }}
+      {% if errors %}{{ ui.checkbox("anyway", "Iscrivi lo stesso, è un'altra persona") }}{% endif %}
+    </div>
+    <p class="muted">Quota {{ (event.event_price_cents or 0)|euro }}{% if groups %} più le scelte{% endif %}. L'incasso lo registri nella schermata dopo.</p>
+    <button class="lv-btn lv-btn-go" type="submit">Aggiungi alla lista</button>
+  </div></form>
+</div>
+{% endblock %}

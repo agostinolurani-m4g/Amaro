@@ -1,0 +1,23 @@
+{# Info logistiche: usato dalla pagina evento e dalla pagina personale. #}
+<ul class="gi-list gi-info">
+  <li><strong>Quando:</strong> {{ when }}</li>
+  <li><strong>Dove:</strong> {{ where }}{% if event.location_map_url %} · <a class="link" href="{{ event.location_map_url }}" target="_blank" rel="noopener">Apri la mappa</a>{% endif %}</li>
+  {% if event.contact_name or event.contact_phone %}
+  <li><strong>Contatto:</strong> {{ event.contact_name or "" }}
+    {% if event.contact_phone %}<a class="link" href="tel:{{ event.contact_phone|replace(' ', '') }}">{{ event.contact_phone }}</a>{% if contact_wa %} · <a class="link" href="{{ contact_wa }}" target="_blank" rel="noopener">WhatsApp</a>{% endif %}{% endif %}</li>
+  {% endif %}
+</ul>
+{% if program %}
+<h3 class="gi-h2">Programma</h3>
+<ul class="gi-list gi-program">
+  {% for at, text in program %}<li><span class="gi-program__at">{{ at }}</span><span>{{ text }}</span></li>{% endfor %}
+</ul>
+{% endif %}
+{% if bring %}
+<h3 class="gi-h2">Cosa portare</h3>
+<ul class="gi-list">{% for item in bring %}<li>{{ item }}</li>{% endfor %}</ul>
+{% endif %}
+{% if tracks %}
+<h3 class="gi-h2">Tracce GPX</h3>
+<ul class="gi-list">{% for t in tracks %}<li><a class="link" href="{{ t.download_url }}">{{ t.label }}</a></li>{% endfor %}</ul>
+{% endif %}

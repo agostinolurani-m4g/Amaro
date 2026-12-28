@@ -19,6 +19,7 @@ from starlette.datastructures import FormData
 
 from .config import settings
 from .database import get_session
+from .gestionale import eventi_messaggi
 from .gestionale import eventi_service as ev
 from .gestionale import giornata_service as gs
 from .gestionale.models_giornata import ORDER_STATUSES, EventOrder
@@ -170,14 +171,16 @@ def registration_confirmation_email(request: Request, event: Event, reg: EventRe
             db is not None
             and (gs.has_options(db, event.id) or gs.stations(db, event.id) or event.food_online_open)
         )
-        if not uses_giornata:
+        info = event.whatsapp_url or eventi_messaggi.has_logistics(event)
+        if not uses_giornata and not info:
             return
         first = (reg.first_name or "").strip() or "atleta"
         body = (
             f"Ciao {first},\n\nla tua iscrizione a \"{event.title}\" è registrata.\n\n"
             "Il tuo pass personale (QR da mostrare alle postazioni il giorno dell'evento):\n"
             f"{abs_url(request, pass_path(event, reg))}\n\n"
-            f"— {settings.app_name}\n"
+            + ("\n".join(eventi_messaggi.logistics_lines(event)) + "\n\n" if info else "")
+            + f"— {settings.app_name}\n"
         )
         _main()._smtp_send_transactional(reg.email, f"{event.title} - il tuo pass", body)
     except Exception:
@@ -243,10 +246,13 @@ def pass_page(request: Request, slug: str, token: str, db: Session = Depends(get
         .all()
     )
     url = abs_url(request, f"/eventi/{event.slug}/pass/{reg.pass_token}")
+    from . import eventi_public
+
     return _page(
         request,
         "giornata_pass.html",
         {
+            **eventi_public.page_context(request, db, event, reg, statuses),
             "event": event,
             "reg": reg,
             "pass_url": url,

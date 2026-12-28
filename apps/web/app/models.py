@@ -72,6 +72,24 @@ class Event(TenantMixin, Base):
     # Giornata evento (gestionale/models_giornata.py): cibo acquistabile online dal sito
     food_online_open: Mapped[bool] = Column(Boolean, default=False)
     food_note: Mapped[str | None] = Column(Text)
+    # Info logistiche e gruppo (gestionale/routes_eventi_facili.py)
+    meeting_time: Mapped[str | None] = Column(String(5))  # "08:30"
+    meeting_point: Mapped[str | None] = Column(String(200))
+    meeting_coords: Mapped[str | None] = Column(String(60))  # "45.4642, 9.1900" (controllo posizione)
+    program_text: Mapped[str | None] = Column(Text)  # una riga per voce: "08:30 | Ritrovo"
+    bring_text: Mapped[str | None] = Column(Text)  # cosa portare
+    contact_name: Mapped[str | None] = Column(String(120))
+    contact_phone: Mapped[str | None] = Column(String(40))
+    whatsapp_url: Mapped[str | None] = Column(String(255))  # invito al gruppo, solo per gli iscritti
+    # Pagamenti: "online" = si paga iscrivendosi; "dopo" = prima ci si segna, poi si paga
+    payment_mode: Mapped[str] = Column(String(10), nullable=False, default="online")
+    payments_open: Mapped[bool] = Column(Boolean, nullable=False, default=False)  # solo con "dopo"
+    payment_deadline: Mapped[Date | None] = Column(Date)
+    pay_methods: Mapped[str | None] = Column(String(120))  # "nexi,paypal,…"; vuoto = predefiniti
+    # Giornata: il partecipante segna da solo partenza/arrivo e manda foto dalla sua pagina
+    self_checkin: Mapped[bool] = Column(Boolean, nullable=False, default=False)
+    results_public: Mapped[bool] = Column(Boolean, nullable=False, default=False)
+    participant_photos: Mapped[bool] = Column(Boolean, nullable=False, default=False)
 
     registrations: Mapped[list["EventRegistration"]] = relationship(
         "EventRegistration", back_populates="event", cascade="all, delete-orphan"
@@ -224,6 +242,14 @@ class EventRegistration(TenantMixin, Base):
     admin_notes: Mapped[str | None] = Column(Text)
     # Giornata evento: token del QR del "pass" del partecipante (random, non indovinabile)
     pass_token: Mapped[str | None] = Column(String(40), index=True)
+    # Soldi davvero ricevuti (somma di event_payments confermati). None = iscrizione vecchia:
+    # vale payment_status. Si modifica solo con gestionale/eventi_pagamenti.py.
+    paid_amount_cents: Mapped[int | None] = Column(Integer)
+    # Metodo con cui dice di aver pagato, in attesa di conferma dello staff (es. "paypal")
+    payment_claim: Mapped[str | None] = Column(String(20))
+    payment_requested_at: Mapped[DateTime | None] = Column(DateTime(timezone=True))
+    logistics_sent_at: Mapped[DateTime | None] = Column(DateTime(timezone=True))
+    strava_url: Mapped[str | None] = Column(String(255))
     created_at: Mapped[DateTime] = Column(
         DateTime(timezone=True), server_default=func.now()
     )

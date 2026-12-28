@@ -1,6 +1,6 @@
 {% extends "_layout.html" %}
 {% set page_title = "Iscrizione · " ~ event.title %}
-{% block head %}<link rel="stylesheet" href="/static/gestionale/eventi.css?v=1">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/eventi.css?v=2">{% endblock %}
 {% block content %}
 {% call ui.page_head((r.first_name or "") ~ " " ~ (r.last_name or ""), event.title ~ " · iscritto il " ~ r.created_at|data, [("Eventi", PREFIX ~ "/eventi"), (event.title, PREFIX ~ "/eventi/" ~ event.id ~ "/iscrizioni")]) %}
   {{ ui.badge(pay[1], pay[2]) }}
@@ -57,7 +57,7 @@
       {% endif %}
     </div>
     {% endfor %}
-    <p class="small muted">Totale delle scelte: {{ choices_total|euro }}. Cambiare le scelte non ricalcola l'importo pagato.</p>
+    <p class="small muted">Totale delle scelte: {{ choices_total|euro }}. Se le cambi, l'importo da pagare resta quello scritto sotto: correggilo a mano.</p>
   </fieldset>
   {% endif %}
   {% if pass_url or station_statuses %}
@@ -101,4 +101,19 @@
     <a class="btn" href="{{ PREFIX }}/eventi/{{ event.id }}/iscrizioni">Torna all'elenco</a>
   </div>
 </form>
+<section class="card" id="pagamenti"><div class="card-body">
+  <h3>Pagamenti</h3>
+  <p>Ricevuti <strong>{{ received|euro }}</strong>{% if missing %}, mancano <strong>{{ missing|euro }}</strong>{% endif %}.</p>
+  {% if payments %}<ul class="list-plain">{% for p in payments %}
+    <li class="ev-row"><span class="grow"><strong>{{ p.amount_cents|euro }}</strong> {{ pay_methods.get(p.method, p.method) }}<br><span class="small muted">{{ (p.confirmed_at or p.created_at)|dataora }}{% if p.by_label %} · {{ p.by_label }}{% endif %}{% if p.note %} · {{ p.note }}{% endif %}</span></span>
+      {{ ui.badge(payment_labels.get(p.status, p.status), "ok" if p.status == "confermato" else ("warn" if p.status == "dichiarato" else "")) }}
+      {% if ctx.can("eventi.edit") and p.status == "confermato" and (p.method != "nexi" or p.legacy) %}{{ ui.post_button(PREFIX ~ "/eventi/" ~ event.id ~ "/iscrizioni/" ~ r.id ~ "/pagamento/" ~ p.id ~ "/annulla", "Annulla", csrf_token, "Annullare questo incasso?", "btn btn-sm") }}{% endif %}
+      {% if p.status == "dichiarato" %}<a class="btn btn-sm" href="{{ PREFIX }}/eventi/{{ event.id }}/pagamenti">Verifica</a>{% endif %}</li>{% endfor %}</ul>{% endif %}
+  {% if ctx.can("eventi.edit") and missing %}
+  <form method="post" action="{{ PREFIX }}/eventi/{{ event.id }}/iscrizioni/{{ r.id }}/pagamento" class="ev-inline">{{ csrf_input(csrf_token) }}
+    <input type="text" name="amount" inputmode="decimal" value="{{ missing|euro(False) }}" aria-label="Importo ricevuto">
+    <select name="method" aria-label="Metodo">{% for key, label in staff_methods %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+    <button class="btn btn-primary" type="submit">Registra incasso</button></form>
+  {% endif %}
+</div></section>
 {% endblock %}

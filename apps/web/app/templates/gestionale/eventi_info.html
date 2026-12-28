@@ -1,0 +1,87 @@
+{% extends "_layout.html" %}
+{% set page_title = "Info e foto · " ~ event.title %}
+{% set can_edit = ctx.can("eventi.edit") %}
+{% set url = PREFIX ~ "/eventi/" ~ event.id ~ "/info" %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/eventi.css?v=2"><link rel="stylesheet" href="/static/gestionale/contenuti.css?v=1">{% endblock %}
+{% block content %}
+{% call ui.page_head(event.title, event.date|data ~ " · " ~ (event.location or ""), [("Eventi", PREFIX ~ "/eventi")]) %}
+  <a class="btn" href="{{ public_url }}" target="_blank" rel="noopener">{{ ui.icon("external", "icon-sm") }}Vedi sul sito</a>
+{% endcall %}
+{% include "eventi_nav.html" %}
+{% if errors %}<div class="alert alert-bad">{{ ui.icon("alert") }}<div><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div></div>{% endif %}
+
+<div class="grid grid-2 mb">
+  <section class="card"><div class="card-body">
+    <h3>Fai girare l'evento</h3>
+    <textarea class="ev-text" rows="8" readonly aria-label="Messaggio da girare">{{ invite }}</textarea>
+    <div class="btn-row"><a class="btn btn-primary" href="{{ invite_wa }}" target="_blank" rel="noopener">Manda su WhatsApp</a><button class="btn" type="button" data-copy="{{ invite }}">Copia il messaggio</button></div>
+  </div></section>
+  <section class="card"><div class="card-body">
+    <h3>Manda le info a chi si è segnato</h3>
+    <p>Un'email con ritrovo, programma, cosa portare, gruppo WhatsApp e pagina personale con il QR.</p>
+    {% if not has_logistics %}<p class="muted">Prima compila le info qui sotto.</p>{% endif %}
+    {% if can_edit %}
+    <form method="post" action="{{ url }}/invia" data-confirm="Mandare l'email con le info?">
+      {{ csrf_input(csrf_token) }}
+      {{ ui.textarea("note", "Aggiungi un messaggio", "", 2, placeholder="Meteo, cambi di programma, battute…") }}
+      {% if already %}{{ ui.checkbox("again", "Rimanda anche a chi le ha già ricevute (" ~ already ~ ")") }}{% endif %}
+      <button class="btn btn-primary" type="submit">{% if to_send %}Manda a {{ to_send }} person{{ "a" if to_send == 1 else "e" }}{% else %}Manda le info{% endif %}</button>
+    </form>
+    {% endif %}
+  </div></section>
+</div>
+
+<form method="post" action="{{ url }}">
+  {{ csrf_input(csrf_token) }}
+  <fieldset {% if not can_edit %}disabled{% endif %} style="border:0;padding:0;margin:0;min-width:0">
+  <fieldset class="section"><legend>Info pratiche</legend>
+    <div class="form-grid">
+      {{ ui.input("meeting_time", "Ora del ritrovo", v.meeting_time, "time") }}
+      {{ ui.input("meeting_point", "Punto di ritrovo", v.meeting_point) }}
+      {{ ui.input("location_map_url", "Link di Google Maps", v.location_map_url, "url", full=True) }}
+      {{ ui.textarea("program_text", "Programma", v.program_text, 6, "Una riga per voce, con l'orario davanti.", False, "08:30 Ritrovo e pacco gara\n09:30 Partenza\n13:00 Pranzo") }}
+      {{ ui.textarea("bring_text", "Cosa portare", v.bring_text, 6, "Una cosa per riga.", False, "Casco\nCamera d'aria\nDocumento") }}
+      {{ ui.input("contact_name", "Chi chiamare", v.contact_name) }}
+      {{ ui.input("contact_phone", "Telefono", v.contact_phone, "tel") }}
+    </div>
+  </fieldset>
+  <fieldset class="section"><legend>Gruppo WhatsApp</legend>
+    <div class="form-grid">
+      {{ ui.input("whatsapp_url", "Link d'invito al gruppo", v.whatsapp_url, "url", full=True, placeholder="https://chat.whatsapp.com/…", help="Su WhatsApp: crea il gruppo, apri le info del gruppo, «Invita tramite link», copia e incolla qui. Chi si segna trova il pulsante per entrare nella sua pagina e nelle email.") }}
+      {% if phones %}<div class="field field-full"><button class="btn" type="button" data-copy="{{ phones|join(', ') }}">Copia i numeri di chi si è segnato ({{ phones|length }})</button></div>{% endif %}
+    </div>
+  </fieldset>
+  <fieldset class="section"><legend>Cosa può fare chi partecipa</legend>
+    <div class="form-grid">
+      {{ ui.checkbox("self_checkin", "Segnare partenza e arrivo dal suo telefono", v.self_checkin, "Il giorno dell'evento, nella sua pagina. Lo staff può sempre correggere dalla lista.") }}
+      {{ ui.checkbox("results_public", "Vedere i tempi di tutti", v.results_public, "Nome, iniziale del cognome e tempo, sulla pagina pubblica dell'evento.") }}
+      {{ ui.checkbox("participant_photos", "Mandare foto dalla sua pagina", v.participant_photos, "Le pubblichi tu dopo averle guardate.") }}
+      {{ ui.input("meeting_coords", "Coordinate del ritrovo", v.meeting_coords, full=True, placeholder="45.4642, 9.1900", help=("Il controllo della posizione è attivo: chi segna la partenza da lontano compare nella lista con la distanza." if has_coords else "Facoltative. Su Google Maps tieni premuto sul punto e copia i numeri: chi segna la partenza da lontano compare nella lista con la distanza.")) }}
+    </div>
+  </fieldset>
+  </fieldset>
+  {% if can_edit %}<div class="form-actions sticky-actions"><button class="btn btn-primary" type="submit">Salva</button></div>{% endif %}
+</form>
+
+<section class="card" id="foto"><div class="card-body">
+  <h3>Foto</h3>
+  {% if can_edit %}
+  <form method="post" action="{{ url }}/foto" enctype="multipart/form-data" class="ev-upload">
+    {{ csrf_input(csrf_token) }}
+    <input type="file" name="photos" accept="image/*" multiple required aria-label="Scegli le foto">
+    <button class="btn btn-primary" type="submit">Carica</button>
+  </form>
+  {% endif %}
+  {% if waiting %}
+  <h4>Mandate dai partecipanti, da guardare ({{ waiting|length }})</h4>
+  <div class="photo-grid mb">{% for p in waiting %}<div class="photo-tile"><a href="{{ p.photo.url }}" target="_blank" rel="noopener"><img src="{{ p.photo.thumb_url }}" alt="Foto di {{ p.author or 'un partecipante' }}" loading="lazy"></a><span class="small muted">{{ p.author or "" }}</span>
+    {% if can_edit %}<div class="btn-row">{{ ui.post_button(url ~ "/foto/" ~ p.id, "Pubblica", csrf_token, None, "btn btn-sm btn-primary", fields={"action": "approva"}) }}{{ ui.post_button(url ~ "/foto/" ~ p.id, "Elimina", csrf_token, "Eliminare questa foto?", "btn btn-sm btn-danger", fields={"action": "elimina"}) }}</div>{% endif %}</div>{% endfor %}</div>
+  {% if can_edit and waiting|length > 1 %}<p>{{ ui.post_button(url ~ "/approva-tutte", "Pubblica tutte", csrf_token, "Pubblicare tutte le foto in attesa?", "btn") }}</p>{% endif %}
+  {% endif %}
+  {% if photos %}
+  <h4>Sul sito ({{ photos|length }})</h4>
+  <div class="photo-grid">{% for p in photos %}<div class="photo-tile"><a href="{{ p.photo.url }}" target="_blank" rel="noopener"><img src="{{ p.photo.thumb_url }}" alt="Foto dell'evento" loading="lazy"></a>{% if p.author %}<span class="small muted">{{ p.author }}</span>{% endif %}
+    {% if can_edit %}<div class="btn-row">{% if event.cover_image_url == p.photo.url %}{{ ui.badge("Copertina", "ok") }}{% else %}{{ ui.post_button(url ~ "/foto/" ~ p.id, "Copertina", csrf_token, None, "btn btn-sm", fields={"action": "copertina"}) }}{% endif %}{{ ui.post_button(url ~ "/foto/" ~ p.id, "Elimina", csrf_token, "Eliminare questa foto?", "btn btn-sm btn-danger", fields={"action": "elimina"}) }}</div>{% endif %}</div>{% endfor %}</div>
+  {% elif not waiting %}<p class="muted">Ancora nessuna foto.</p>{% endif %}
+</div></section>
+{% endblock %}

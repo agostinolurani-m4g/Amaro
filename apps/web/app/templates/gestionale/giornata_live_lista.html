@@ -1,0 +1,35 @@
+{% extends "_layout.html" %}
+{% set page_title = "Lista · " ~ event.title %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/live.css?v=2">{% endblock %}
+{% block content %}
+<div class="lv li" id="li" data-api="{{ api }}" data-event="{{ event.id }}" data-scheda="{{ PREFIX ~ '/eventi/' ~ event.id ~ '/iscrizioni/' if can_open else '' }}"
+     data-confirm="{{ 1 if can_confirm else 0 }}" data-methods="{{ methods|tojson|forceescape }}">
+  <div class="lv-top">
+    <a class="lv-back" href="{{ PREFIX }}/eventi/{{ event.id }}/live">&larr; {{ event.title }}</a>
+    <a class="lv-btn lv-btn-small" href="{{ PREFIX }}/eventi/{{ event.id }}/live/nuovo">+ Aggiungi persona</a>
+  </div>
+
+  <div class="li-label" id="li-modes-label">Cosa segni?</div>
+  <div class="li-scroll" id="li-modes" role="group" aria-labelledby="li-modes-label"></div>
+
+  <div class="lv-search li-search">
+    <input id="li-q" type="search" inputmode="search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"
+           placeholder="Cerca nome o pettorale" aria-label="Cerca nome o pettorale">
+    <button type="button" class="lv-btn lv-btn-scan" id="li-scan">QR</button>
+  </div>
+  <div class="lv-video" id="li-video" hidden></div>
+
+  <div class="li-scroll" id="li-states" role="group" aria-label="Filtra per stato"></div>
+  <div class="li-scroll" id="li-tags" role="group" aria-label="Filtra per scelta"></div>
+
+  <div id="li-net" class="lv-net" role="alert" hidden></div>
+  <div class="li-count" id="li-count" aria-live="polite">Carico la lista…</div>
+  <div class="li-list" id="li-list"></div>
+</div>
+<div class="li-overlay" id="li-overlay" hidden><div class="li-sheet" id="li-sheet" role="dialog" aria-modal="true" aria-label="Scheda iscritto" tabindex="-1"></div></div>
+<div class="li-toast" id="li-toast" role="status" hidden></div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/gestionale/scanner.js?v=1" defer></script>
+<script src="/static/gestionale/lista.js?v=1" defer></script>
+{% endblock %}

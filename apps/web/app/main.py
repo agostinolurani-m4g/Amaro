@@ -100,6 +100,8 @@ from . import content
 from . import site_content
 from .gestionale import security as gestionale_security
 from . import giornata_public
+from . import eventi_public
+from .gestionale import eventi_pagamenti, eventi_service as eventi_svc
 from .gestionale import giornata_service as giornata_svc
 
 MEMBERSHIP_TYPES = [
@@ -309,8 +311,7 @@ def _event_occupied_registration_count(session: Session, event_id: int) -> int:
         .filter(EventRegistration.event_id == event_id)
         .filter(
             or_(
-                EventRegistration.payment_status == "paid",
-                EventRegistration.payment_status == "pending",
+                EventRegistration.payment_status.in_(eventi_svc.OCCUPYING),
                 EventRegistration.total_amount_cents.is_(None),
                 EventRegistration.total_amount_cents == 0,
             )
@@ -343,6 +344,7 @@ def _event_registration_template_extras(
     occupied = _event_occupied_registration_count(session, event.id)
     is_full = bool(cap and cap > 0 and occupied >= cap)
     return {
+        **eventi_public.event_page_context(request, session, event),
         "activities_config": activities_config,
         "use_activities_config": use_activities,
         "route_medical_by_key": route_medical,
@@ -438,6 +440,7 @@ app.include_router(m4g_router)
 app.include_router(content.router)
 app.include_router(site_content.router)
 app.include_router(giornata_public.router)
+app.include_router(eventi_public.router)
 setup_admin(app)
 setup_gestionale(app)
 
@@ -843,6 +846,7 @@ def _send_event_payment_emails(
         if pass_lines:
             lines.append("")
             lines.extend(pass_lines)
+        lines.extend(eventi_public.logistics_lines(event))
         lines.append("")
         lines.append("Nelle prossime settimane ti invieremo tutti i dettagli organizzativi, le tracce GPS e le informazioni logistiche.")
         lines.append("")
@@ -850,10 +854,10 @@ def _send_event_payment_emails(
         lines.append("")
         lines.append("A presto,")
         lines.append(f"Il team {settings.app_name}")
-        if registration.total_amount_cents:
+        if eventi_svc.received_cents(registration):
             lines.append("")
             lines.append(
-                f"(Pagamento registrato: {registration.total_amount_cents / 100:.2f} €"
+                f"(Pagamento registrato: {eventi_svc.received_cents(registration) / 100:.2f} €"
                 + (f" — rif. {registration.payment_reference}" if registration.payment_reference else "")
                 + ")"
             )
@@ -1601,8 +1605,49 @@ def _pop_pending_payment(request: Request) -> dict[str, object] | None:
     return pending if isinstance(pending, dict) else None
 
 
+def _apply_event_payment(
+    registration: EventRegistration,
+    reference: str | None,
+    session: Session,
+    success: bool,
+    params: Mapping[str, object] | None,
+) -> dict[str, object]:
+    """Esito Nexi di un'iscrizione evento. Idempotente: ritorno del browser e notifica arrivano in due."""
+    event = registration.event
+    if success:
+        importo = str((params or {}).get("importo") or "")
+        fresh = eventi_pagamenti.confirm_card_payment(
+            session, registration, reference, int(importo) if importo.isdigit() else None
+        )
+        if fresh:
+            try:
+                _send_event_payment_emails(registration, event)
+            except Exception:
+                logger.exception("Failed to send event payment emails")
+    else:
+        eventi_pagamenti.fail_card_payment(session, registration, reference)
+    label = f"Iscrizione evento {event.title}"
+    page = f"/eventi/{event.slug}/pass/{registration.pass_token}"
+    if registration.pass_token and eventi_svc.pays_later(event):
+        return {
+            "return_url": page,
+            "retry_url": None if success else f"{page}/paga",
+            "label": f"{label} - Iscrizione completata" if success else label,
+        }
+    return {
+        "return_url": f"/eventi/{event.slug}?registered=1"
+        + (f"&pass={registration.pass_token}" if registration.pass_token else ""),
+        # si riprova dalla pagina personale: rifare il modulo creerebbe un doppione
+        "retry_url": None if success else (f"{page}/paga" if registration.pass_token else f"/eventi/{event.slug}"),
+        "label": f"{label} - Iscrizione completata" if success else label,
+    }
+
+
 def _build_payment_result_context(
-    pending: dict[str, object] | None, session: Session, success: bool
+    pending: dict[str, object] | None,
+    session: Session,
+    success: bool,
+    params: Mapping[str, object] | None = None,
 ) -> dict[str, object]:
     return_url = "/"
     retry_url: str | None = None
@@ -1644,32 +1689,14 @@ def _build_payment_result_context(
             if isinstance(registration_id, int):
                 registration = session.get(EventRegistration, registration_id)
                 if registration and registration.event:
-                    if success:
-                        already_paid = registration.payment_status == "paid"
-                        registration.payment_status = "paid"
-                        try:
-                            if not already_paid:
-                                _send_event_payment_emails(registration, registration.event)
-                        except Exception:
-                            logger.exception("Failed to send event payment emails")
-                    elif registration.payment_status != "paid":
-                        registration.payment_status = "failed"
                     reference = pending.get("reference")
-                    if isinstance(reference, str) and reference:
-                        registration.payment_reference = reference
-                    session.commit()
-                    return_url = f"/eventi/{registration.event.slug}?registered=1"
-                    if registration.pass_token:
-                        return_url += f"&pass={registration.pass_token}"
-                    return {
-                        "return_url": return_url,
-                        "retry_url": None if success else f"/eventi/{registration.event.slug}",
-                        "label": (
-                            f"Iscrizione evento {registration.event.title} - Iscrizione completata"
-                            if success
-                            else f"Iscrizione evento {registration.event.title}"
-                        ),
-                    }
+                    return _apply_event_payment(
+                        registration,
+                        reference if isinstance(reference, str) and reference else None,
+                        session,
+                        success,
+                        params,
+                    )
 
     return {
         "return_url": return_url,
@@ -1808,31 +1835,10 @@ def _apply_reference_payment(
 
     member = session.query(Member).filter_by(payment_reference=ref).first()
     if not member:
-        registration = (
-            session.query(EventRegistration)
-            .filter(EventRegistration.payment_reference == ref)
-            .first()
-        )
+        registration = eventi_pagamenti.find_by_reference(session, ref)
         if not registration or not registration.event:
             return {}
-
-        if success:
-            already_paid = registration.payment_status == "paid"
-            registration.payment_status = "paid"
-            try:
-                if not already_paid:
-                    _send_event_payment_emails(registration, registration.event)
-            except Exception:
-                logger.exception("Failed to send event payment emails (by ref)")
-        elif registration.payment_status != "paid":
-            registration.payment_status = "failed"
-        session.commit()
-        return {
-            "return_url": f"/eventi/{registration.event.slug}?registered=1"
-            + (f"&pass={registration.pass_token}" if registration.pass_token else ""),
-            "retry_url": f"/eventi/{registration.event.slug}",
-            "label": f"Iscrizione evento {registration.event.title}",
-        }
+        return _apply_event_payment(registration, ref, session, success, params)
 
     was_unpaid = member.payment_status != "paid"
     if success:
@@ -2108,6 +2114,7 @@ def read_event(
 @app.post("/eventi/{slug}/iscrizione", response_class=HTMLResponse)
 def register_event(
     request: Request,
+    background: BackgroundTasks,
     slug: str,
     first_name: str = Form(""),
     last_name: str = Form(""),
@@ -2349,15 +2356,11 @@ def register_event(
     session.add(registration)
     session.flush()
 
-    base_price = event.event_price_cents or 0
-    lunch_price = 0
-    if event.enable_lunch_option and normalized["lunch_option"] == "con_pranzo":
-        lunch_price = event.event_lunch_price_cents or 0
-    jersey_price = 0
-    if event.enable_jersey and registration.jersey_size and registration.jersey_gender:
-        jersey_price = event.jersey_price_cents or 0
-    total_cents = (
-        base_price + lunch_price + jersey_price + giornata_svc.selections_total(selections)
+    total_cents = eventi_svc.registration_total(
+        event,
+        lunch=normalized["lunch_option"] == "con_pranzo",
+        jersey=bool(registration.jersey_size and registration.jersey_gender),
+        options_cents=giornata_svc.selections_total(selections),
     )
     if selections:
         giornata_svc.save_choices(session, registration, selections)
@@ -2388,7 +2391,19 @@ def register_event(
         registration.waiver_original_name = original_name
         registration.waiver_content_type = content_type
 
+    if eventi_svc.pays_later(event):
+        # Prima ci si segna: niente pagamento adesso, il posto è preso.
+        registration.payment_status = "pending"
+        session.commit()
+        eventi_public.remember_registration(request, event, registration)
+        eventi_public.send_signup_email(background, request, event, registration)
+        return RedirectResponse(
+            url=f"/eventi/{slug}/pass/{registration.pass_token}?benvenuto=1",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+
     session.commit()
+    eventi_public.remember_registration(request, event, registration)
 
     pass_query = f"registered=1&pass={registration.pass_token}"
     if total_cents <= 0:
@@ -2398,9 +2413,18 @@ def register_event(
             status_code=status.HTTP_303_SEE_OTHER,
         )
 
+    if eventi_public.payment_methods(session, event) != ["nexi"]:
+        # Non solo carta (o niente carta): come pagare lo dice la pagina personale.
+        registration.payment_status = "pending"
+        session.commit()
+        eventi_public.send_signup_email(background, request, event, registration)
+        return RedirectResponse(
+            url=f"/eventi/{slug}/pass/{registration.pass_token}/paga",
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+
     payment_reference = build_payment_reference("EVT")
-    registration.payment_reference = payment_reference
-    registration.payment_status = "pending"
+    eventi_pagamenti.start_card_payment(session, registration, payment_reference)
     session.commit()
 
     _set_pending_payment(
@@ -3078,7 +3102,7 @@ def nexi_success(
             },
         )
     pending = _pop_pending_payment(request)
-    context = _build_payment_result_context(pending, session, success=True)
+    context = _build_payment_result_context(pending, session, success=True, params=nexi_params)
     ref_context = _apply_reference_payment(
         ref,
         session,
@@ -3110,7 +3134,7 @@ def nexi_failure(
     nexi_params: dict[str, str] = Depends(giornata_public.nexi_return_params),
 ) -> HTMLResponse:
     pending = _pop_pending_payment(request)
-    context = _build_payment_result_context(pending, session, success=False)
+    context = _build_payment_result_context(pending, session, success=False, params=nexi_params)
     ref_context = _apply_reference_payment(
         _payment_reference_from_request(request),
         session,
@@ -3166,9 +3190,7 @@ async def nexi_notification(
         if not payment:
             linked = (
                 session.query(Member).filter_by(payment_reference=cod_trans).first()
-                or session.query(EventRegistration)
-                .filter(EventRegistration.payment_reference == cod_trans)
-                .first()
+                or eventi_pagamenti.find_by_reference(session, cod_trans)
             )
             if cod_trans and linked is not None:
                 # MAC valido: l'importo è quello firmato da noi all'avvio per questo codTrans

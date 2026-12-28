@@ -1,17 +1,16 @@
 {% extends "_layout.html" %}
 {% set page_title = "Postazioni · " ~ event.title %}
-{% block head %}<link rel="stylesheet" href="/static/gestionale/live.css?v=1">{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/live.css?v=2">{% endblock %}
 {% block content %}
-{% call ui.page_head(event.title, "Scegli la tua postazione.", [("Postazioni", PREFIX ~ "/giornata")]) %}
+{% call ui.page_head(event.title, "La lista serve per tutto. Le postazioni sono schermate veloci col QR.", [("Postazioni", PREFIX ~ "/giornata")]) %}
 {% endcall %}
 <div class="lv-tiles" id="lv-home" data-event="{{ event.id }}">
+  <a class="lv-tile lv-tile-main" data-key="lista" href="{{ PREFIX }}/eventi/{{ event.id }}/live/lista"><span class="lv-tile-title">Lista iscritti</span><span class="lv-tile-meta">chi arriva, parte, ritira, mangia, paga: un tocco e via</span></a>
   {% for row in counters %}
   <a class="lv-tile" data-key="s{{ row.station.id }}" href="{{ PREFIX }}/eventi/{{ event.id }}/live/postazione/{{ row.station.id }}">
     <span class="lv-tile-title">{{ row.station.label }}</span>
-    <span class="lv-tile-meta">{{ row.done }} / {{ row.due }}{% if row.station.kind == "tempo" %} passaggi{% else %} consegnati{% endif %}</span>
+    <span class="lv-tile-meta">{{ row.done }} su {{ row.due }}</span>
   </a>
-  {% else %}
-  <p class="muted">Nessuna postazione attiva: la configurazione è nella scheda dell'evento.</p>
   {% endfor %}
   {% if has_food %}
   <a class="lv-tile lv-tile-alt" data-key="cibo" href="{{ PREFIX }}/eventi/{{ event.id }}/live/cibo"><span class="lv-tile-title">Ritiro cibo</span><span class="lv-tile-meta">ordini pagati online</span></a>

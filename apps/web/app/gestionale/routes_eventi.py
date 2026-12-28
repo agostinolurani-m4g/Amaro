@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import or_
 
 from ..models import Event, EventRegistration, EventWaitlistEntry, MemberRide
+from . import eventi_pagamenti as pag
 from . import eventi_service as svc
 from . import giornata_service as gs
 from .core import (
@@ -30,6 +31,7 @@ from .core import (
     utcnow,
 )
 
+from .models_eventi import PAYMENT_STATUSES
 from .models_giornata import RegistrationChoice, StationMark
 
 router = APIRouter(prefix=PREFIX, include_in_schema=False)
@@ -360,6 +362,8 @@ async def evento_duplicate(event_id: int, ctx: Ctx = Depends(get_ctx)):  # type:
         **data,
     )
     copy.food_online_open = False  # la vendita online si riapre a mano
+    copy.payments_open = copy.results_public = False
+    copy.whatsapp_url = copy.payment_deadline = None  # nuovo evento, nuovo gruppo
     ctx.db.add(copy)
     ctx.db.flush()
     gs.copy_config(ctx.db, event, copy)  # opzioni, postazioni, prodotti: mai iscrizioni o ordini
@@ -374,7 +378,7 @@ async def evento_delete(event_id: int, ctx: Ctx = Depends(get_ctx)):  # type: ig
     event = _event(ctx, event_id)
     await ctx.form()
     regs = _regs(ctx, event)
-    paid = sum(1 for r in regs if r.payment_status == "paid")
+    paid = sum(1 for r in regs if r.payment_status == "paid" or svc.received_cents(r) > 0)
     if paid and not _is_admin(ctx):
         raise GestionaleError(
             403,
@@ -423,6 +427,10 @@ def _filtered_registrations(ctx: Ctx, event: Event):  # type: ignore[no-untyped-
         query = query.filter(svc.paid_clause())
     elif pay == "da_pagare":
         query = query.filter(svc.due_clause())
+    elif pay == "meno":
+        query = query.filter(EventRegistration.payment_status == "partial")
+    elif pay == "verifica":
+        query = query.filter(EventRegistration.payment_claim.is_not(None))
     if params.get("percorso"):
         query = query.filter(EventRegistration.route_length == params["percorso"])
     if params.get("disciplina"):
@@ -482,6 +490,10 @@ def iscrizioni(event_id: int, ctx: Ctx = Depends(get_ctx)):  # type: ignore[no-u
     )
 
 
+def _comma(cents: int | None) -> str:
+    return f"{(cents or 0) / 100:.2f}".replace(".", ",")
+
+
 def _reg_label(value: str | None, labels: dict[str, str]) -> str:
     return labels.get((value or "").lower(), value or "")
 
@@ -496,7 +508,7 @@ def iscrizioni_export(event_id: int, ctx: Ctx = Depends(get_ctx)):  # type: igno
         "Evento", "Nome", "Cognome", "Email", "Telefono", "Residenza", "Squadra", "Disciplina", "Percorso",
         "Pranzo", "Ospiti pranzo", "Maglia taglia", "Maglia genere", "Privacy foto", "Privacy altro",
         "Liberatoria accettata", "Riferimento pagamento", "Stato pagamento", "Importo (euro)", "Pettorale",
-        "Check-in", "Data iscrizione", "Note interne",
+        "Check-in", "Data iscrizione", "Note interne", "Ricevuto (euro)", "Mancante (euro)", "Pagato con",
     ]
     if sensitive:
         header.append("Intolleranze")
@@ -505,6 +517,7 @@ def iscrizioni_export(event_id: int, ctx: Ctx = Depends(get_ctx)):  # type: igno
     header += [g.label for g in option_groups] + [f"Postazione: {st.label}" for st in station_list]
     regs = _regs(ctx, event)
     by_reg = gs.registration_choices(ctx.db, [r.id for r in regs])
+    methods = pag.methods_by_registration(ctx.db, event.id)
     marks = {
         (m.station_id, m.registration_id): m
         for m in ctx.db.query(StationMark).filter(StationMark.station_id.in_([st.id for st in station_list] or [0])).all()
@@ -516,8 +529,9 @@ def iscrizioni_export(event_id: int, ctx: Ctx = Depends(get_ctx)):  # type: igno
             _reg_label(r.discipline, disciplines), _reg_label(r.route_length, routes),
             r.lunch_option, r.lunch_guests, r.jersey_size, r.jersey_gender, bool(r.privacy_photo),
             bool(r.privacy_other), bool(r.waiver_accepted), r.payment_reference, svc.pay_state(r)[1],
-            f"{(r.total_amount_cents or 0) / 100:.2f}".replace(".", ","), r.bib_number, r.checked_in_at,
-            r.created_at, r.admin_notes,
+            _comma(r.total_amount_cents), r.bib_number, r.checked_in_at,
+            r.created_at, r.admin_notes, _comma(svc.received_cents(r)), _comma(svc.missing_cents(r)),
+            ", ".join(methods.get(r.id, [])),
         ]
         if sensitive:
             row.append((r.intolerances or "").strip())
@@ -568,6 +582,15 @@ def _back_url(event: Event, form) -> str:  # type: ignore[no-untyped-def]
     return f"{PREFIX}/eventi/{event.id}/iscrizioni"
 
 
+def _set_paid(ctx: Ctx, reg: EventRegistration, paid: bool) -> None:
+    if not paid:
+        pag.mark_unpaid(ctx.db, reg)
+    elif svc.missing_cents(reg) > 0:
+        pag.add_payment(ctx.db, reg, None, "altro", by_label=ctx.user.label, by_user_id=ctx.user.id)
+    else:
+        reg.payment_status = "paid"
+
+
 @router.post("/eventi/{event_id}/iscrizioni/{reg_id}/azione")
 async def registration_action(event_id: int, reg_id: int, ctx: Ctx = Depends(get_ctx)):  # type: ignore[no-untyped-def]
     ctx.require("eventi.edit")
@@ -576,12 +599,14 @@ async def registration_action(event_id: int, reg_id: int, ctx: Ctx = Depends(get
     form = await ctx.form()
     action = form.get("action") or ""
     name = _full_name(reg)
-    if action == "paid":
-        reg.payment_status = "paid"
-        summary = f"{name}: segnato pagato a mano"
-    elif action == "unpaid":
-        reg.payment_status = "pending"
-        summary = f"{name}: segnato non pagato"
+    if action in ("paid", "unpaid"):
+        try:
+            _set_paid(ctx, reg, action == "paid")
+        except pag.PaymentError as exc:
+            ctx.db.rollback()
+            ctx.flash(str(exc), "bad")
+            return ctx.redirect(_back_url(event, form))
+        summary = f"{name}: segnato {'pagato a mano' if action == 'paid' else 'non pagato'}"
     elif action == "checkin":
         reg.checked_in_at = utcnow()
         summary = f"{name}: check-in"
@@ -611,7 +636,7 @@ async def registration_delete(event_id: int, reg_id: int, ctx: Ctx = Depends(get
     event = _event(ctx, event_id)
     reg = _registration(ctx, event, reg_id)
     await ctx.form()
-    if reg.payment_status == "paid" and not _is_admin(ctx):
+    if (reg.payment_status == "paid" or svc.received_cents(reg) > 0) and not _is_admin(ctx):
         raise GestionaleError(403, "L'iscrizione è pagata: solo un amministratore può eliminarla.")
     name = _full_name(reg)
     svc.remove_files(reg)
@@ -639,7 +664,10 @@ _REG_TEXT = {
     "intolerances": _LONG,
     "admin_notes": _LONG,
 }
-_REG_STATUSES = [("", "Nessuno (gratuita)"), ("pending", "In attesa"), ("paid", "Pagato"), ("failed", "Non riuscito")]
+_REG_STATUSES = [
+    ("", "Nessuno (gratuita)"), ("pending", "In attesa"), ("partial", "Ha pagato meno"), ("paid", "Pagato"),
+    ("failed", "Non riuscito"),
+]
 
 
 @router.get("/eventi/{event_id}/iscrizioni/{reg_id}")
@@ -656,11 +684,12 @@ def _registration_page(ctx: Ctx, event: Event, reg, errors: list[str] | None = N
     current = gs.registration_choices(ctx.db, [real.id]).get(real.id, [])
     selected = {rc.choice_id: rc.quantity for rc in current}
     pass_url = None
-    if groups or gs.stations(ctx.db, event.id):
+    if real.id:
         if not real.pass_token:
             gs.ensure_pass_token(real)
             ctx.db.commit()
         pass_url = f"/eventi/{event.slug}/pass/{real.pass_token}"
+    pay_rows = pag.payments(ctx.db, real.id) if real.id else []
     statuses = gs.station_statuses(ctx.db, event, real, choices=current) if gs.stations(ctx.db, event.id) else []
     return ctx.render(
         "eventi_iscrizione.html",
@@ -671,8 +700,14 @@ def _registration_page(ctx: Ctx, event: Event, reg, errors: list[str] | None = N
         r=reg,
         errors=errors or [],
         sensitive=ctx.can("soci.sensitive"),
-        statuses=_REG_STATUSES,
-        pay=svc.pay_state(reg),
+        statuses=[s for s in _REG_STATUSES if s[0] != "partial" or real.payment_status == "partial"],
+        pay=svc.pay_state(real),
+        payments=[p for p in pay_rows if p.status != pag.STARTED],
+        pay_methods=pag.METHODS,
+        staff_methods=[(m, pag.METHODS[m]) for m in (*pag.STAFF_METHODS, "altro")],
+        payment_labels=PAYMENT_STATUSES,
+        received=svc.received_cents(real),
+        missing=svc.missing_cents(real),
         disciplines=disciplines,
         routes=routes,
         option_groups=groups,
@@ -702,11 +737,10 @@ async def registration_save(event_id: int, reg_id: int, ctx: Ctx = Depends(get_c
     status = (form.get("payment_status") or "").strip()
     if status not in {k for k, _ in _REG_STATUSES}:
         errors.append("Stato del pagamento non valido.")
-    values["payment_status"] = status or None
+    total_cents = None
     try:
-        values["total_amount_cents"] = parse_euro(form.get("total_amount"))
+        total_cents = parse_euro(form.get("total_amount"))
     except ValueError as exc:
-        values["total_amount_cents"] = None
         errors.append(f"Importo: {exc}")
     try:
         values["lunch_guests"] = parse_int(form.get("lunch_guests"), minimum=0, maximum=500)
@@ -737,13 +771,25 @@ async def registration_save(event_id: int, reg_id: int, ctx: Ctx = Depends(get_c
         for rc in current:
             if not rc.choice.active and rc.choice_id not in taken:
                 selections.append(gs.Selection(rc.group, rc.choice, rc.quantity))
+    if not errors:
+        before = reg.payment_status or ""
+        try:
+            pag.set_total(ctx.db, reg, total_cents)
+            if status != before:  # stato cambiato a mano (altrimenti lo decidono gli incassi)
+                if status in ("paid", "pending"):
+                    _set_paid(ctx, reg, status == "paid")
+                elif svc.received_cents(reg) > 0:
+                    raise pag.PaymentError("C'è già un incasso registrato: annullalo prima di cambiare lo stato.")
+                else:
+                    reg.payment_status = status or None
+        except pag.PaymentError as exc:
+            errors.append(str(exc))
     if errors:
         ctx.db.rollback()
+        values["total_amount_cents"] = total_cents
         draft = SimpleNamespace(
-            id=reg.id,
-            created_at=reg.created_at,
-            **{c.name: getattr(reg, c.name) for c in EventRegistration.__table__.columns if c.name not in values and c.name not in ("id", "created_at")},
-            **{k: v for k, v in values.items()},
+            **{c.name: getattr(reg, c.name) for c in EventRegistration.__table__.columns if c.name not in values},
+            **values,
         )
         return _registration_page(ctx, event, draft, errors, 400)
     for key, value in values.items():
@@ -753,8 +799,8 @@ async def registration_save(event_id: int, reg_id: int, ctx: Ctx = Depends(get_c
         new_total = gs.selections_total(selections)
         if new_total != old_total:
             ctx.flash(
-                f"Il totale delle scelte sarebbe {gs.euro(new_total)} (prima {gs.euro(old_total)}): "
-                "l'importo dell'iscrizione non è stato ricalcolato.",
+                f"Il totale delle scelte ora è {gs.euro(new_total)} (prima {gs.euro(old_total)}): "
+                "l'importo da pagare non cambia da solo, correggilo sotto se serve.",
                 "warn",
             )
     ctx.audit("modifica", "iscrizione evento", reg.id, f"{_full_name(reg)} ({event.title})")

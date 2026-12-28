@@ -122,10 +122,53 @@ salva la data (`members.privacy_consent_at`).
 Ogni società ha i suoi testi: il sito risponde con quelli della società del dominio
 (`hostnames`). I pagamenti online restano attivi solo per la società n. 1 (un solo conto Nexi).
 
+## Eventi: dal "facciamo una gita" ai pagamenti
+
+**Creare un evento** (*Eventi → Nuovo evento*): modulo corto con nome, giorno, posto, foto,
+quota, percorsi, pranzo, pacco gara, link al gruppo WhatsApp. Appena creato è sul sito e ci si può segnare.
+*Modulo completo* resta per i casi particolari (certificati, tracce GPX, liberatorie, maglie).
+
+Quando si paga lo decide l'evento:
+
+- **Prima ci si segna, poi si paga** (`payment_mode = "dopo"`): chi si iscrive non paga niente e
+  occupa il posto. Quando ci sono i numeri, in *Pagamenti* si scrive la quota definitiva e si
+  tocca *Apri i pagamenti e scrivi a tutti*: ognuno riceve un'email con il suo link. Se la quota
+  cambia si aggiorna solo per chi non ha ancora pagato.
+- **Si paga subito** (`"online"`): come prima, con la carta (Nexi) o con i metodi scelti.
+- **È gratis**.
+
+**Metodi**: carta (Nexi, solo società n. 1, conferma automatica), PayPal, Satispay, bonifico,
+contanti. PayPal, Satispay e IBAN si scrivono in *Dati società → Pagamenti degli eventi*.
+PayPal, Satispay e bonifico **non** si confermano da soli: chi paga tocca *Ho pagato* e lo staff,
+visto l'accredito, tocca *Arrivati* in *Pagamenti* (o corregge l'importo se è arrivato meno).
+Ogni incasso è una riga di `registration_payments`: acconti, "ha pagato meno" e annullamenti
+finiscono anche in prima nota, una riga per incasso.
+
+**Info e foto**: ritrovo, programma, cosa portare, contatto, gruppo WhatsApp, foto. Da qui si copia
+il messaggio da girare e si manda a chi è iscritto l'email con le info. Il **gruppo WhatsApp** si
+crea a mano su WhatsApp e si incolla il link d'invito: lo vede solo chi si è segnato.
+
+**Pagina personale** (`/eventi/<slug>/pass/<token>`, nessuna password): pagamento, info, QR, gruppo,
+foto da mandare (le approva lo staff), link Strava. Chi perde il link lo riceve di nuovo via email
+dalla pagina dell'evento. Se attivo, il giorno dell'evento ha i pulsanti **Parto!** e **Sono al
+traguardo!**: la posizione del telefono serve solo a calcolare la distanza dal ritrovo (oltre
+700 m compare allo staff) e non viene salvata. I tempi sono pubblici solo se lo staff lo decide.
+
+**Lista staff** (*Lista staff* nella pagina evento, o `/gestionale/eventi/<id>/live/lista`): da
+telefono, un tocco per segnare chi arriva, ritira il pacco, parte, mangia, torna; due tocchi per
+annullare. Filtri per non arrivati, da pagare, pagato meno, percorso, pasti. Incasso con importo
+modificabile. Ricerca per nome o pettorale, QR, iscrizione sul posto. Senza rete avvisa e permette
+di riprovare. Il ruolo **Volontario** può usarla tutta, ma annulla solo gli incassi registrati da
+sé e non conferma i pagamenti dichiarati (serve chi vede il conto: segreteria, tecnico, tesoreria).
+
+Codice: `gestionale/routes_eventi_facili.py`, `routes_lista.py` + `lista_service.py` +
+`static/gestionale/lista.js`, `eventi_pagamenti.py` (unico punto che scrive i pagamenti),
+`eventi_messaggi.py` (testi e invii), `models_eventi.py`; sito: `app/eventi_public.py`.
+
 ## Giornata evento (iscrizioni su misura, postazioni, cibo online)
 
-Pensata per eventi grandi (5° Giro d'Amaro), vale per qualsiasi evento. Tab **Giornata** e
-**Postazioni** nella pagina dell'evento.
+Pensata per eventi grandi (5° Giro d'Amaro), vale per qualsiasi evento. Tab
+**Percorsi, pasti, Postazioni** nella pagina dell'evento.
 
 - **Opzioni d'iscrizione** (*Giornata → Opzioni*): domande definite dallo staff, mostrate nel
   modulo pubblico. Tipi: una scelta (Percorso: Lungo/Corto), più scelte, quantità (Pasti:
@@ -133,7 +176,7 @@ Pensata per eventi grandi (5° Giro d'Amaro), vale per qualsiasi evento. Tab **G
   certificato agonistico". Le opzioni "solo staff" non compaiono sul sito. Il pulsante
   *Parti dal modello Giro d'Amaro* crea percorso, pasti, maglia e le postazioni tipiche.
 - **Postazioni** (*Giornata → Postazioni*): cosa si consegna o si registra (Arrivato, Pacco
-  gara, Pranzo, Cena, Maglia, Partenza/Arrivo per il tempo). Una postazione può valere solo
+  gara, Pranzo, Cena, Maglia, Partenza/Traguardo per il tempo). Una postazione può valere solo
   per chi ha certe scelte; la quantità dovuta segue le quantità scelte (3 pranzi = 3).
 - **Pass**: ogni iscritto ha un QR personale (`/eventi/<slug>/pass/<token>`, link nel
   dettaglio iscrizione e nelle email). Lo staff lo scansiona con il telefono

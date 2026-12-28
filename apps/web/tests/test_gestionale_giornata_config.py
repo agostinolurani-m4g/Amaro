@@ -75,11 +75,11 @@ class GiornataConfigTests(GestionaleTestCase):
             sts = gs.stations(db, eid)
             self.assertEqual(
                 [s.label for s in sts],
-                ["Arrivato", "Pacco gara", "Pranzo", "Cena", "Maglia", "Partenza", "Arrivo"],
+                ["Arrivato", "Pacco gara", "Pranzo", "Cena", "Maglia", "Partenza", "Traguardo"],
             )
             maglia = next(s for s in sts if s.label == "Maglia")
             self.assertEqual(len(maglia.condition_ids()), 4)
-            self.assertEqual(next(s for s in sts if s.label == "Arrivo").timing_role, "arrivo")
+            self.assertEqual(next(s for s in sts if s.label == "Traguardo").timing_role, "arrivo")
         # secondo giro: non duplica
         r = self.post(f"{P}/eventi/{eid}/giornata/modello", follow_redirects=True)
         self.assertOk(r, "ha già opzioni")
@@ -348,7 +348,7 @@ class GiornataConfigTests(GestionaleTestCase):
         self.assertOk(resp)
         text = resp.text
         header, row = text.splitlines()[0], text.splitlines()[1]
-        for col in ("Percorso", "Pasti", "Maglia", "Postazione: Pacco gara", "Postazione: Arrivo"):
+        for col in ("Percorso", "Pasti", "Maglia", "Postazione: Pacco gara", "Postazione: Traguardo"):
             self.assertIn(col, header)
         self.assertIn("Lungo", row)
         self.assertIn("Pranzo x2; Cena x1", row)

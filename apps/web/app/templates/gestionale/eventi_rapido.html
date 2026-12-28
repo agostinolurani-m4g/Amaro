@@ -1,0 +1,53 @@
+{% extends "_layout.html" %}
+{% set page_title = "Nuovo evento" %}
+{% block head %}<link rel="stylesheet" href="/static/gestionale/eventi.css?v=2">{% endblock %}
+{% block content %}
+{% call ui.page_head("Nuovo evento", "Appena lo crei è sul sito e la gente può segnarsi. Tutto si cambia dopo.", [("Eventi", PREFIX ~ "/eventi")]) %}
+  <a class="btn btn-ghost" href="{{ PREFIX }}/eventi/nuovo">Modulo completo</a>
+{% endcall %}
+{% if errors %}<div class="alert alert-bad">{{ ui.icon("alert") }}<div><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div></div>{% endif %}
+<form method="post" action="{{ PREFIX }}/eventi/rapido" enctype="multipart/form-data" autocomplete="off">
+  {{ csrf_input(csrf_token) }}
+  <fieldset class="section"><legend>Cosa, quando, dove</legend>
+    <div class="form-grid">
+      {{ ui.input("title", "Nome dell'evento", v.title, required=True, full=True, placeholder="Giro d'Amaro") }}
+      {{ ui.date_input("date", "Giorno", v.date, required=True) }}
+      {{ ui.input("meeting_time", "Ora del ritrovo", v.meeting_time, "time") }}
+      {{ ui.input("location", "Luogo", v.location, required=True, placeholder="Milano, Arci Olmi") }}
+      {{ ui.input("meeting_point", "Punto di ritrovo", v.meeting_point, placeholder="Davanti al bar, via degli Ulivi 2") }}
+      {{ ui.input("location_map_url", "Link di Google Maps", v.location_map_url, "url", full=True, placeholder="https://maps.app.goo.gl/…") }}
+      {{ ui.textarea("description", "Di cosa si tratta", v.description, 5) }}
+      <div class="field field-full"><label for="f-photos">Foto</label><input type="file" id="f-photos" name="photos" accept="image/*" multiple><span class="help">La prima fa da copertina.</span></div>
+    </div>
+  </fieldset>
+
+  <fieldset class="section"><legend>Soldi e posti</legend>
+    <div class="ev-choices">
+      {% for key, label, text in pay_choices %}
+      <label class="ev-choice"><input type="radio" name="pay" value="{{ key }}"{% if v.pay == key %} checked{% endif %}><span><strong>{{ label }}</strong><small>{{ text }}</small></span></label>
+      {% endfor %}
+    </div>
+    <div class="form-grid">
+      {{ ui.money("price", "Quota a testa (€)", v.price, help="Se non la sai ancora lascia vuoto: la metti quando apri i pagamenti.") }}
+      {{ ui.input("registration_capacity", "Posti", v.registration_capacity, "number", help="Vuoto = senza limite.", attrs='min="1" inputmode="numeric"') }}
+    </div>
+  </fieldset>
+
+  <fieldset class="section"><legend>Cosa serve sapere da chi viene</legend>
+    <div class="form-grid">
+      {{ ui.textarea("routes", "Percorsi diversi", v.routes, 3, "Uno per riga. Vuoto = percorso unico.", placeholder="Lungo 120 km\nCorto 60 km") }}
+      {{ ui.checkbox("lunch", "Si mangia insieme: chiedi quanti pranzi", v.lunch) }}
+      <div class="field" data-show-if="lunch"><label for="f-lunch_price">Prezzo del pranzo (€)</label><input type="text" id="f-lunch_price" name="lunch_price" inputmode="decimal" placeholder="0,00" value="{{ (v.lunch_price|euro(False)) if v.lunch_price else '' }}"><span class="help">In più rispetto alla quota. Vuoto = compreso.</span></div>
+      {{ ui.checkbox("pack", "C'è un pacco da ritirare", v.pack, "Lo staff segna chi l'ha preso.") }}
+      {{ ui.checkbox("timing", "Ognuno segna partenza e arrivo dal suo telefono", v.timing, "Nella sua pagina trova i pulsanti «Parto!» e «Sono al traguardo!».") }}
+    </div>
+  </fieldset>
+
+  <fieldset class="section"><legend>Gruppo WhatsApp</legend>
+    <div class="form-grid">
+      {{ ui.input("whatsapp_url", "Link d'invito al gruppo", v.whatsapp_url, "url", full=True, placeholder="https://chat.whatsapp.com/…", help="Puoi metterlo anche dopo. Lo vede solo chi si è segnato.") }}
+    </div>
+  </fieldset>
+  <div class="form-actions sticky-actions"><button class="btn btn-primary" type="submit">Crea l'evento</button></div>
+</form>
+{% endblock %}

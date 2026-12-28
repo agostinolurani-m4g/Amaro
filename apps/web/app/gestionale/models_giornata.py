@@ -181,6 +181,10 @@ class StationMark(TenantMixin, Base):
     by_user_id: Mapped[int | None] = Column(Integer)
     by_label: Mapped[str | None] = Column(String(160))
     note: Mapped[str | None] = Column(String(300))
+    # "pass" = segnato dal partecipante sulla sua pagina; vuoto = dallo staff
+    source: Mapped[str | None] = Column(String(10))
+    # Distanza dal ritrovo quando si è segnato da solo (la posizione non viene salvata)
+    distance_m: Mapped[int | None] = Column(Integer)
 
     station: Mapped["EventStation"] = relationship("EventStation")
 

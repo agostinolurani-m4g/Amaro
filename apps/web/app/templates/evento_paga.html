@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+
+{% block title %}Paga · {{ event.title }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex, nofollow" /><meta name="referrer" content="no-referrer" />{% endblock %}
+
+{% block content %}
+  <section class="section">
+    <article class="card card--spacious gi-pass">
+      <p class="card__date">{{ event.title }}</p>
+      <h1>{{ reg.first_name }} {{ reg.last_name }}</h1>
+
+      {% if full %}
+        <p class="alert alert--warn">Nel frattempo i posti sono finiti: scrivici prima di pagare.</p>
+      {% elif not open %}
+        <p class="alert alert--info"><strong>Per ora non devi pagare niente.</strong> Quando abbiamo i numeri definitivi ti scriviamo.</p>
+      {% elif not missing %}
+        <p class="alert alert--success">Non c'è niente da pagare: è tutto a posto.</p>
+      {% else %}
+        <p class="gi-amount">{{ euro(missing) }}</p>
+        {% if received %}<p class="muted gi-center">Hai già versato {{ euro(received) }}: questo è quello che manca.</p>{% endif %}
+        {% if deadline %}<p class="gi-center">Da pagare entro <strong>{{ deadline }}</strong>.</p>{% endif %}
+        {% if claim_label %}<p class="alert alert--info">Ci hai già detto di aver pagato con {{ claim_label }}: stiamo controllando. Non serve pagare di nuovo.</p>{% endif %}
+
+        {% macro claim(method, label) %}
+          <form method="post" action="{{ page_url }}/ho-pagato">
+            <input type="hidden" name="metodo" value="{{ method }}">
+            <button class="btn btn-secondary" type="submit">Ho pagato con {{ label }}</button>
+          </form>
+        {% endmacro %}
+
+        {% if "paypal" in methods and paypal %}
+        <div class="gi-method">
+          <h2>PayPal</h2>
+          {% if not paypal[1] %}<p>Scrivi tu l'importo: <strong>{{ euro(missing) }}</strong>. Nella nota metti: <strong>{{ reason }}</strong></p>
+          {% else %}<p class="muted">Nella nota, se puoi, scrivi: {{ reason }}</p>{% endif %}
+          <a class="btn btn-primary" href="{{ paypal[0] }}" target="_blank" rel="noopener noreferrer">1. Paga {{ euro(missing) }} con PayPal</a>
+          {% if reg.payment_claim != "paypal" %}<p class="muted gi-small">Poi torna qui e avvisaci:</p>{{ claim("paypal", "PayPal") }}{% endif %}
+        </div>
+        {% endif %}
+
+        {% if "nexi" in methods %}
+        <div class="gi-method">
+          <h2>Carta</h2>
+          <p class="muted">La conferma è immediata.</p>
+          <form method="post" action="{{ page_url }}/carta"><button class="btn btn-primary" type="submit">Paga {{ euro(missing) }} con carta</button></form>
+        </div>
+        {% endif %}
+
+        {% if "satispay" in methods and satispay %}
+        <div class="gi-method">
+          <h2>Satispay</h2>
+          {% if satispay_is_link %}
+          <p>Scrivi tu l'importo: <strong>{{ euro(missing) }}</strong>. Messaggio: <strong>{{ reason }}</strong></p>
+          <a class="btn btn-primary" href="{{ satispay }}" target="_blank" rel="noopener noreferrer">1. Apri Satispay</a>
+          {% else %}
+          <p>Manda <strong>{{ euro(missing) }}</strong> a <strong>{{ satispay }}</strong>. Messaggio: <strong>{{ reason }}</strong></p>
+          {% endif %}
+          {% if reg.payment_claim != "satispay" %}{{ claim("satispay", "Satispay") }}{% endif %}
+        </div>
+        {% endif %}
+
+        {% if "bonifico" in methods and iban %}
+        <div class="gi-method">
+          <h2>Bonifico</h2>
+          <ul class="gi-list">
+            <li><strong>IBAN:</strong> <span class="gi-copy">{{ iban }}</span></li>
+            <li><strong>Intestato a:</strong> {{ iban_owner }}</li>
+            <li><strong>Importo:</strong> {{ euro(missing) }}</li>
+            <li><strong>Causale:</strong> {{ reason }}</li>
+          </ul>
+          {% if reg.payment_claim != "bonifico" %}{{ claim("bonifico", "bonifico") }}{% endif %}
+        </div>
+        {% endif %}
+
+        {% if "contanti" in methods %}
+        <div class="gi-method"><h2>Contanti</h2><p>Puoi pagare al ritrovo: porta i soldi contati, se riesci.</p></div>
+        {% endif %}
+
+        {% if not methods %}<p class="alert alert--warn">I pagamenti online non sono ancora configurati: scrivici e ti diciamo come fare.</p>{% endif %}
+      {% endif %}
+
+      <div class="hero__actions"><a class="btn btn-secondary" href="{{ page_url }}">Torna alla tua pagina</a></div>
+    </article>
+  </section>
+{% endblock %}

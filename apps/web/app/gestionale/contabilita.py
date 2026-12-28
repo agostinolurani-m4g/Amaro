@@ -19,7 +19,9 @@ from sqlalchemy.orm import Query, Session, joinedload
 from ..config import settings
 from ..models import EventRegistration, Member, MembershipPayment
 from .core import BASE_DIR, parse_date, parse_euro
+from .eventi_pagamenti import ledger_ref
 from .models_contabilita import AccountingCategory, LedgerAccount, LedgerEntry
+from .models_eventi import RegistrationPayment
 
 KINDS = {"entrata": "Entrata", "uscita": "Uscita"}
 ACCOUNT_KINDS = {"cassa": "Cassa contanti", "banca": "Banca", "online": "Incassi online"}
@@ -97,6 +99,29 @@ def system_category(db: Session, key: str, kind: str = "entrata") -> AccountingC
         db.add(cat)
         db.flush()
     return cat
+
+
+# Metodo di incasso di un evento -> (tipo di conto, metodo in prima nota)
+_EVENT_METHOD_ACCOUNT = {
+    "nexi": ("online", "online"),
+    "paypal": ("online", "online"),
+    "satispay": ("online", "online"),
+    "bonifico": ("banca", "bonifico"),
+    "contanti": ("cassa", "contanti"),
+    "pos": ("banca", "POS"),
+    "altro": ("online", "altro"),
+}
+
+
+def account_of_kind(db: Session, kind: str) -> LedgerAccount:
+    """Conto attivo del tipo richiesto (cassa, banca); se manca, quello degli incassi online."""
+    acc = (
+        db.query(LedgerAccount)
+        .filter(LedgerAccount.kind == kind, LedgerAccount.is_active.is_(True))
+        .order_by(LedgerAccount.position, LedgerAccount.id)
+        .first()
+    )
+    return acc or online_account(db)
 
 
 def online_account(db: Session) -> LedgerAccount:
@@ -358,32 +383,52 @@ def sync_online_payments(db: Session, created_by: str | None = None) -> dict[str
         )
         created["quote"] += 1
 
-    regs = (
+    # Eventi: una riga per ogni incasso confermato (carta, PayPal, contanti…) sul conto giusto.
+    rows = (
+        db.query(RegistrationPayment, EventRegistration)
+        .join(EventRegistration, EventRegistration.id == RegistrationPayment.registration_id)
+        .options(joinedload(EventRegistration.event))
+        .filter(RegistrationPayment.status == "confermato", RegistrationPayment.amount_cents > 0)
+        .all()
+    )
+    incassi = [
+        (ledger_ref(row), reg, row.amount_cents, row.method, row.confirmed_at or row.created_at, row.reference)
+        for row, reg in rows
+    ]
+    # Iscrizioni segnate pagate prima che esistessero le righe di incasso.
+    with_rows = {reg.id for _, reg in rows}
+    old = (
         db.query(EventRegistration)
         .options(joinedload(EventRegistration.event))
         .filter(EventRegistration.payment_status == "paid", EventRegistration.total_amount_cents > 0)
         .all()
     )
-    for reg in regs:
-        if ("evento_online", f"er:{reg.id}") in existing:
+    incassi += [
+        (f"er:{reg.id}", reg, reg.total_amount_cents, "nexi",
+         reg.created_at or (reg.event.date if reg.event else None), reg.payment_reference)
+        for reg in old
+        if reg.id not in with_rows
+    ]
+    for ref, reg, amount, method, when, document in incassi:
+        if ("evento_online", ref) in existing:
             continue
         name = " ".join(p for p in (reg.first_name, reg.last_name) if p) or reg.email
         title = reg.event.title if reg.event else "evento"
-        when = reg.created_at or (reg.event.date if reg.event else None)
+        kind, label = _EVENT_METHOD_ACCOUNT.get(method, ("online", "online"))
         db.add(
             LedgerEntry(
                 date=_to_date(when),
                 kind="entrata",
-                amount_cents=reg.total_amount_cents,
+                amount_cents=amount,
                 category_id=cat_events.id,
-                account_id=account.id,
-                description=f"Iscrizione {title} – {name}",
+                account_id=account_of_kind(db, kind).id,
+                description=f"Iscrizione {title} – {name}"[:300],
                 counterparty=name,
                 event_id=reg.event_id,
-                payment_method="online",
-                document_ref=reg.payment_reference,
+                payment_method=label,
+                document_ref=document,
                 source="evento_online",
-                source_ref=f"er:{reg.id}",
+                source_ref=ref,
                 created_by_label=created_by,
             )
         )

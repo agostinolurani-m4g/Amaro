@@ -121,10 +121,9 @@ def format_date(value: object) -> str:
 
 def format_datetime(value: object) -> str:
     if isinstance(value, datetime):
-        if value.tzinfo is not None:
-            from .giornata_service import to_rome  # ora italiana anche col server in UTC
+        from .giornata_service import to_rome  # le date del database sono in UTC: qui ora italiana
 
-            value = to_rome(value) or value
+        value = to_rome(value) or value
         return value.strftime("%d/%m/%Y %H:%M")
     return format_date(value)
 
@@ -488,6 +487,13 @@ def _allowed_orgs(db: Session, user: StaffUser) -> tuple[list[Organization], dic
             orgs.append(membership.organization)
             roles[membership.organization_id] = membership.role
     return orgs, roles
+
+
+def public_base(ctx: Ctx) -> str:
+    """Indirizzo pubblico del sito della società (per i link mandati agli iscritti)."""
+    if ctx.org.feature("sito") and ctx.org.host_list:
+        return f"https://{ctx.org.host_list[0]}"
+    return str(ctx.request.base_url).rstrip("/")
 
 
 async def get_ctx(request: Request):  # type: ignore[no-untyped-def]

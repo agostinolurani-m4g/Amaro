@@ -1,9 +1,10 @@
 {% import "_macros.html" as ui %}
 <div class="tabs">
-  <a href="{{ PREFIX }}/eventi/{{ event.id }}" class="{% if section == 'modifica' %}active{% endif %}">Modifica</a>
   <a href="{{ PREFIX }}/eventi/{{ event.id }}/iscrizioni" class="{% if section == 'iscrizioni' %}active{% endif %}">Iscrizioni</a>
+  <a href="{{ PREFIX }}/eventi/{{ event.id }}/live" class="{% if section == 'live' %}active{% endif %}">Lista staff</a>
+  <a href="{{ PREFIX }}/eventi/{{ event.id }}/pagamenti" class="{% if section == 'pagamenti' %}active{% endif %}">Pagamenti</a>
+  <a href="{{ PREFIX }}/eventi/{{ event.id }}/info" class="{% if section == 'info' %}active{% endif %}">Info e foto</a>
+  <a href="{{ PREFIX }}/eventi/{{ event.id }}/giornata" class="{% if section == 'giornata' %}active{% endif %}">Percorsi, pasti, Postazioni</a>
   <a href="{{ PREFIX }}/eventi/{{ event.id }}/lista-attesa" class="{% if section == 'attesa' %}active{% endif %}">Lista d'attesa{% if waitlist_count %}<span class="count">{{ waitlist_count }}</span>{% endif %}</a>
-  <a href="{{ PREFIX }}/eventi/{{ event.id }}/giorno-gara" class="{% if section == 'gara' %}active{% endif %}">Giorno gara</a>
-  <a href="{{ PREFIX }}/eventi/{{ event.id }}/giornata" class="{% if section == 'giornata' %}active{% endif %}">Giornata</a>
-  <a href="{{ PREFIX }}/eventi/{{ event.id }}/live" class="{% if section == 'live' %}active{% endif %}">Postazioni</a>
+  <a href="{{ PREFIX }}/eventi/{{ event.id }}" class="{% if section == 'modifica' %}active{% endif %}">Tutti i dettagli</a>
 </div>

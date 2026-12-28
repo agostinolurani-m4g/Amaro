@@ -49,6 +49,14 @@
       {{ ui.select("fiscal_year_start_month", "Inizio esercizio", months, v.fiscal_year_start_month) }}
     </div>
   </fieldset>
+  <fieldset class="section" id="pagamenti">
+    <legend>Pagamenti degli eventi</legend>
+    <div class="form-grid">
+      {{ ui.input("pay_paypal", "PayPal", v.pay_paypal, help="Il link PayPal.me oppure l'email del conto PayPal: chi paga trova l'importo già scritto. Con il link di una raccolta l'importo va scritto a mano." ~ (" Move for Gaza usa " ~ m4g_paypal ~ "." if m4g_paypal else "")) }}
+      {{ ui.input("pay_satispay", "Satispay", v.pay_satispay, help="Il link Satispay dell'associazione o il numero a cui mandare i soldi.") }}
+    </div>
+    <p class="muted small">L'IBAN per i bonifici è quello scritto sopra in Amministrazione.</p>
+  </fieldset>
   <fieldset class="section">
     <legend>Aspetto</legend>
     <div class="form-grid">

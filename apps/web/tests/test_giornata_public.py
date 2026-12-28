@@ -30,6 +30,7 @@ from app.gestionale.models_giornata import (  # noqa: E402
     RegistrationChoice,
     StationMark,
 )
+from app.gestionale.models_eventi import RegistrationPayment  # noqa: E402
 from app.models import Event, EventRegistration  # noqa: E402
 from app.nexi import NexiXpayClient  # noqa: E402
 
@@ -126,6 +127,7 @@ class GiornataBase(unittest.TestCase):
                 db.query(EventOptionGroup).filter(EventOptionGroup.id.in_(group_ids)).delete(synchronize_session=False)
             db.query(EventStation).filter_by(event_id=cls.event_id).delete(synchronize_session=False)
             db.query(EventProduct).filter_by(event_id=cls.event_id).delete(synchronize_session=False)
+            db.query(RegistrationPayment).filter_by(event_id=cls.event_id).delete(synchronize_session=False)
             db.query(EventRegistration).filter_by(event_id=cls.event_id).delete(synchronize_session=False)
             db.query(Event).filter_by(id=cls.event_id).delete(synchronize_session=False)
             db.commit()
@@ -258,6 +260,67 @@ class RegistrationOptionsTests(GiornataBase):
                 db.query(EventRegistration).filter_by(event_id=event.id).delete(synchronize_session=False)
                 db.query(Event).filter_by(id=event.id).delete(synchronize_session=False)
                 db.commit()
+
+
+class EventCardTests(GiornataBase):
+    """Iscrizione pagata con carta: un incasso per ogni pagamento confermato, mai doppi."""
+
+    def setUp(self) -> None:
+        self.nexi = mock.patch.object(main, "nexi_client", TEST_CLIENT)
+        self.nexi.start()
+        self.addCleanup(self.nexi.stop)
+        sent = mock.patch.object(main, "_send_event_payment_emails")
+        self.mail = sent.start()
+        self.addCleanup(sent.stop)
+
+    def register(self, name: str) -> tuple[int, str, str]:
+        data = {"first_name": name, "last_name": "Carta", "email": "carta@example.test", "phone": "3330001112",
+                f"opt_{self.percorso_id}": str(self.corto_id), f"qty_{self.pranzo_id}": "1", **PRIVACY}
+        r = self.client.post(f"/eventi/{self.slug}/iscrizione", data=data)
+        self.assertEqual(r.status_code, 200, r.text[:300])
+        ref = re.search(r'name="codTrans" value="([^"]+)"', r.text).group(1)
+        with SessionLocal() as db:
+            reg = db.query(EventRegistration).filter_by(payment_reference=ref).one()
+            return reg.id, ref, f"/eventi/{self.slug}/pass/{reg.pass_token}"
+
+    def state(self, reg_id: int) -> tuple[str, int, int]:
+        with SessionLocal() as db:
+            reg = db.get(EventRegistration, reg_id)
+            rows = db.query(RegistrationPayment).filter_by(registration_id=reg_id, status="confermato").count()
+            return reg.payment_status, reg.paid_amount_cents or 0, rows
+
+    def test_return_and_notification_count_once(self) -> None:
+        reg_id, ref, page = self.register("Uno")
+        self.assertEqual(self.state(reg_id), ("pending", 0, 0))
+        params = nexi_params(ref, 2200)
+        self.client.post("/nexi/notifica", data=params)
+        self.client.get("/nexi/success", params={**params, "ref": ref}, follow_redirects=False)
+        self.client.post("/nexi/notifica", data=params)
+        self.assertEqual(self.state(reg_id), ("paid", 2200, 1))
+        self.assertEqual(self.mail.call_count, 1)
+        self.assertIn("Pagamento a posto", self.client.get(page).text)
+
+    def test_forged_result_is_ignored(self) -> None:
+        reg_id, ref, _ = self.register("Falso")
+        self.client.post("/nexi/notifica", data={**nexi_params(ref, 2200), "mac": "0" * 40})
+        self.client.get("/nexi/success", params={"ref": ref, "esito": "OK", "codTrans": ref}, follow_redirects=False)
+        self.assertEqual(self.state(reg_id), ("pending", 0, 0))
+
+    def test_failed_then_retry_from_personal_page(self) -> None:
+        reg_id, ref, page = self.register("Due")
+        self.client.post("/nexi/notifica", data=nexi_params(ref, 2200, esito="KO"))
+        self.assertEqual(self.state(reg_id)[0], "failed")
+        self.assertIn("con carta", self.client.get(f"{page}/paga").text)
+        retry = self.client.post(f"{page}/carta")
+        new_ref = re.search(r'name="codTrans" value="([^"]+)"', retry.text).group(1)
+        self.assertNotEqual(new_ref, ref)
+        self.client.post("/nexi/notifica", data=nexi_params(new_ref, 2200))
+        self.assertEqual(self.state(reg_id), ("paid", 2200, 1))
+        # la notifica KO del primo tentativo, arrivata tardi, non toglie il pagamento
+        self.client.post("/nexi/notifica", data=nexi_params(ref, 2200, esito="KO"))
+        self.assertEqual(self.state(reg_id), ("paid", 2200, 1))
+        again = self.client.post(f"{page}/carta", follow_redirects=False)
+        self.assertEqual(again.status_code, 303)  # già pagato: niente secondo pagamento
 
 
 class PassTests(GiornataBase):

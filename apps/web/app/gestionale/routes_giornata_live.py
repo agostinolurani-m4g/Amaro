@@ -16,6 +16,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import func
 
 from ..models import Event, EventRegistration
+from . import eventi_service as ev
 from . import giornata_service as gs
 from .core import (
     PREFIX,
@@ -177,6 +178,14 @@ def _card_with_action(ctx: Ctx, event: Event, reg: EventRegistration, station: E
     return card
 
 
+def _list_row(ctx: Ctx, event: Event, reg: EventRegistration) -> dict[str, Any]:
+    """Riga aggiornata per la lista staff (`lista.js`)."""
+    from .lista_service import people_rows
+
+    ctx.db.expire_all()
+    return people_rows(ctx.db, event, [reg])[0]
+
+
 def _order_card(order: EventOrder) -> dict[str, Any]:
     card = gs.order_card(order)
     card["collected_at"] = _iso(order.collected_at)
@@ -324,7 +333,9 @@ async def api_segna(event_id: int, ctx: Ctx = Depends(get_ctx)):  # type: ignore
         unpaid = bool(station.require_paid and not gs.is_paid_or_free(reg))
         force = _flag(data.get("force"))
         if unpaid and not force:
-            raise ApiError("Iscrizione non pagata.", 409, code="non_pagato", can_force=True)
+            raise ApiError(
+                "Iscrizione non pagata.", 409, code="non_pagato", can_force=True, missing=ev.missing_cents(reg)
+            )
         expected = _int(data.get("expected_done"))
         if expected is not None and expected != status.done:
             raise ApiError(
@@ -365,6 +376,7 @@ async def api_segna(event_id: int, ctx: Ctx = Depends(get_ctx)):  # type: ignore
             "forced": forced,
             "at": card["action"].get("at"),
             "card": card,
+            "row": _list_row(ctx, event, reg),
             "counter": _counter(ctx, event, station.id),
         }
     )
@@ -398,7 +410,10 @@ async def api_annulla(event_id: int, ctx: Ctx = Depends(get_ctx)):  # type: igno
     except ApiError as err:
         return _fail(err)
     return JSONResponse(
-        {"ok": True, "removed": removed, "card": card, "counter": _counter(ctx, event, station.id)}
+        {
+            "ok": True, "removed": removed, "card": card, "counter": _counter(ctx, event, station.id),
+            "row": _list_row(ctx, event, reg),
+        }
     )
 
 

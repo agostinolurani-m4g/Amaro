@@ -25,7 +25,7 @@
             Vai al pagamento sicuro
           </button>
         </form>
-        <a class="btn btn-secondary btn-sm" href="/eventi/{{ event.slug }}">Torna alla pagina evento</a>
+        <a class="btn btn-secondary btn-sm" href="{{ back_url or ('/eventi/' ~ event.slug) }}">{{ "Scegli un altro metodo" if back_url else "Torna alla pagina evento" }}</a>
       </div>
       <p class="muted">
         Verrai reindirizzato su Nexi/XPay per completare il pagamento.

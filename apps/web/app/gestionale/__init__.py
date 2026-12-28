@@ -54,16 +54,46 @@ EXTRA_COLUMNS: dict[str, dict[str, str]] = {
         "checked_in_at": "DATETIME",
         "admin_notes": "TEXT",
         "pass_token": "VARCHAR(40)",
+        "paid_amount_cents": "INTEGER",
+        "payment_claim": "VARCHAR(20)",
+        "payment_requested_at": "DATETIME",
+        "logistics_sent_at": "DATETIME",
+        "strava_url": "VARCHAR(255)",
     },
     "events": {
         "food_online_open": "BOOLEAN NOT NULL DEFAULT 0",
         "food_note": "TEXT",
+        "meeting_time": "VARCHAR(5)",
+        "meeting_point": "VARCHAR(200)",
+        "meeting_coords": "VARCHAR(60)",
+        "program_text": "TEXT",
+        "bring_text": "TEXT",
+        "contact_name": "VARCHAR(120)",
+        "contact_phone": "VARCHAR(40)",
+        "whatsapp_url": "VARCHAR(255)",
+        "payment_mode": "VARCHAR(10) NOT NULL DEFAULT 'online'",
+        "payments_open": "BOOLEAN NOT NULL DEFAULT 0",
+        "payment_deadline": "DATE",
+        "pay_methods": "VARCHAR(120)",
+        "self_checkin": "BOOLEAN NOT NULL DEFAULT 0",
+        "results_public": "BOOLEAN NOT NULL DEFAULT 0",
+        "participant_photos": "BOOLEAN NOT NULL DEFAULT 0",
+    },
+    "station_marks": {
+        "source": "VARCHAR(10)",
+        "distance_m": "INTEGER",
+    },
+    "organizations": {
+        "pay_paypal": "VARCHAR(255)",
+        "pay_satispay": "VARCHAR(255)",
     },
 }
 
 _ROUTE_MODULES = [
     "routes_core",
     "routes_soci",
+    "routes_eventi_facili",  # evento rapido, info e foto, pagamenti (prima di routes_eventi)
+    "routes_lista",  # lista staff da telefono: passaggi, incassi, iscrizioni al volo
     "routes_eventi",
     "routes_contabilita",
     "routes_comunicazioni",
