@@ -102,13 +102,14 @@ def install_tenant_filters() -> None:
 # ---------------------------------------------------------------------------
 
 _HOST_CACHE: dict[str, int] = {}
-_HOST_CACHE_AT = 0.0
+# -inf e non 0: l'orologio monotonic parte da zero quando si accende la macchina
+_HOST_CACHE_AT = float("-inf")
 _HOST_CACHE_TTL = 60.0
 
 
 def invalidate_host_cache() -> None:
     global _HOST_CACHE_AT
-    _HOST_CACHE_AT = 0.0
+    _HOST_CACHE_AT = float("-inf")
 
 
 def org_for_host(host: str | None) -> int:
