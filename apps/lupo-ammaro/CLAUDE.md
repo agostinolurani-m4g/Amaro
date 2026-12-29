@@ -11,7 +11,7 @@ Un unico frontend React gira in due modi (`src/lib/runtime.ts → isTauri()`):
 
 | Path | Ruolo |
 |---|---|
-| `src/App.tsx` | Shell, auth, navigazione a stato `screen` (tipo `Screen` in `src/types.ts`: connect, live, summary, profile, workouts, calendar, today, leaderboard, coach, history, lab, gym) |
+| `src/App.tsx` | Shell, auth, navigazione a stato `screen` (tipo `Screen` in `src/types.ts`: connect, live, summary, profile, workouts, calendar, today, leaderboard, coach, history, lab, gym, world, worldRide) |
 | `src/pages/` | Una pagina per screen (`LiveRidePage`, `CalendarPage`/`MobileCalendarPage`, `CoachPage`, `LabPage`…) + `LoginPage`, `MembershipBlockedPage` |
 | `src/components/` | Grafici (uPlot: `PowerChart`, `SessionSeriesChart`, `WorkoutProfileChart`, `ClimbProfileChart`, `CoachChart`; tema in `lib/chartTheme.ts`), `AppNav` + `NavIcon`, card coach |
 | `src/hooks/` | `useBle` (Tauri BLE), `useCoach`, `useStrava`, `useStorage`, `useLeaderboard`, `useMobileShell` |
@@ -22,6 +22,22 @@ Un unico frontend React gira in due modi (`src/lib/runtime.ts → isTauri()`):
 | `server/` | Express dev/backend locale: `index.mjs` (rotte `/api/wattlab/*` + `/health`), `auth.mjs` (JWT), `coach.mjs` (agente con tool), `coachTools.mjs`, `llm.mjs` (Ollama / Anthropic / OpenAI-compatibile), `strava*.mjs`, `syncStore.mjs`, `webSearch.mjs` |
 | `src-tauri/src/` | Rust: `ble/` (scan, FTMS, controllo potenza), `session/` (recorder, `fit_writer`), `storage/` + `storage_commands.rs`, `strava/`, `commands.rs`; comandi registrati in `lib.rs` |
 | `scripts/` | `build-web.mjs` (build → `../web/app/static/lupo`, base `/lupo/`), `run-tauri.mjs`, `dev-all.mjs`, `free-vite-port.mjs` (libera :1420 su Windows), `check-text.mjs`, `fetch-climb-profiles.mjs`, `copy-release.mjs` |
+
+## Amaralta (mondo 3D)
+
+Alta Valtellina in scala 1:1, solo desktop: `lib/worldFlag.ts` + `VITE_WORLD=0` in `build-web.mjs` la tolgono dalla build `/lupo/`.
+- Mappa: `scripts/bake-world.mjs` (OSM + Terrain Tiles, cache in `.world-cache/`) genera `src/world/data/*`; non editare a mano. Dopo ogni modifica a mappa o `ground.ts`: `node scripts/check-world.mjs` (il terreno non deve coprire l'asfalto).
+- `src/world/ground.ts` è senza Three.js: lo usano scena, worker e controlli. `scene.ts` = motore, `road.ts`, `terrain.ts`, `scatter.ts`, `rider.ts`, `camera.ts`; percorsi in `data.ts`.
+- Fisica in `shared/engine/worldPhysics.mjs`: la velocità viene dai watt, non dal rullo.
+- Prova senza login né rullo: `npx vite --port 1431`, poi `/world.html`. In sviluppo `window.__world.jumpTo(metri)`.
+
+## Sensori
+
+`src-tauri/src/ble/sensors.rs`: fascia/orologio, cadenza, misuratore di potenza, con adattatore separato dal rullo. L'unione dei dati avviene nelle notifiche del rullo; i valori scadono dopo 5 s. Interfaccia: `components/SensorsPanel.tsx` nella pagina Rullo.
+
+## File FIT
+
+Due scrittori con la stessa struttura: `src-tauri/src/session/fit_writer.rs` (ultima sessione, "Salva .fit" di fine uscita e Strava) e `shared/engine/fitWriter.mjs` (Storico, `lib/fitExport.ts`; ora di inizio non salvata → mezzogiorno). Se si cambia il formato, rileggere il file con il lettore ufficiale `@garmin/fitsdk`.
 
 ## Palestra
 

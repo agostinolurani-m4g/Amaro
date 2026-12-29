@@ -75,13 +75,20 @@ pub fn parse_indoor_bike_data(data: &[u8]) -> Option<IndoorBikeData> {
     Some(result)
 }
 
+/// Heart Rate Measurement (0x2A37). `None` se manca il contatto (quando il sensore
+/// lo segnala), se il battito è zero o se il pacchetto è troppo corto.
 pub fn parse_hr_measurement(data: &[u8]) -> Option<u8> {
-    if data.is_empty() {
+    let flags = *data.first()?;
+    // bit 2: il sensore rileva il contatto; bit 1: contatto presente.
+    if flags & 0x04 != 0 && flags & 0x02 == 0 {
         return None;
     }
-    let flags = data[0];
-    let hr_index = if flags & 0x01 != 0 { 2 } else { 1 };
-    data.get(hr_index).copied()
+    let bpm = if flags & 0x01 != 0 {
+        u16::from_le_bytes([*data.get(1)?, *data.get(2)?])
+    } else {
+        u16::from(*data.get(1)?)
+    };
+    u8::try_from(bpm).ok().filter(|v| *v > 0)
 }
 
 pub fn encode_request_control() -> Vec<u8> {
@@ -161,6 +168,22 @@ mod tests {
         assert_eq!(&bytes[3..5], &850i16.to_le_bytes());
         assert_eq!(bytes[5], 40);
         assert_eq!(bytes[6], 51);
+    }
+
+    #[test]
+    fn heart_rate_8_and_16_bit() {
+        assert_eq!(parse_hr_measurement(&[0x00, 142]), Some(142));
+        assert_eq!(parse_hr_measurement(&[0x01, 142, 0x00]), Some(142));
+        assert_eq!(parse_hr_measurement(&[0x01, 0x2C, 0x01]), None); // 300: implausibile
+        assert_eq!(parse_hr_measurement(&[0x01, 142]), None);
+    }
+
+    #[test]
+    fn heart_rate_contact_and_zero() {
+        assert_eq!(parse_hr_measurement(&[0x04, 80]), None);
+        assert_eq!(parse_hr_measurement(&[0x06, 80]), Some(80));
+        assert_eq!(parse_hr_measurement(&[0x00, 0]), None);
+        assert_eq!(parse_hr_measurement(&[]), None);
     }
 
     #[test]

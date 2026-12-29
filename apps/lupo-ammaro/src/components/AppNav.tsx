@@ -1,4 +1,5 @@
 import type { Screen } from "../types";
+import { WORLD_ENABLED } from "../lib/worldFlag";
 import { NavIcon } from "./NavIcon";
 
 const MOBILE_NAV: { id: Screen; label: string }[] = [
@@ -13,6 +14,7 @@ const MOBILE_NAV: { id: Screen; label: string }[] = [
 const NAV_ITEMS: { id: Screen; label: string }[] = [
   { id: "today", label: "Oggi" },
   { id: "connect", label: "Rullo" },
+  ...(WORLD_ENABLED ? [{ id: "world" as const, label: "Amaralta" }] : []),
   { id: "workouts", label: "Allenamenti" },
   { id: "gym", label: "Palestra" },
   { id: "coach", label: "Coach" },

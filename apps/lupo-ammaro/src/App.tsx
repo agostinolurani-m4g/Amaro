@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { logout, restoreSession } from "./lib/amaroAuth";
 import { getLastSessionSamples } from "./hooks/useBle";
 import { MembershipBlockedPage } from "./pages/MembershipBlockedPage";
@@ -43,6 +43,9 @@ import { GymPage, type GymStartRequest } from "./pages/GymPage";
 import { useMobileShell } from "./hooks/useMobileShell";
 import { pullMemberSync } from "./lib/syncClient";
 import { isTauri } from "./lib/runtime";
+import { WORLD_ENABLED } from "./lib/worldFlag";
+import type { WorldChoice } from "./pages/WorldPage";
+import type { WorldRideResult } from "./pages/WorldRidePage";
 import type {
   AuthSession,
   CalendarEntry,
@@ -59,6 +62,14 @@ import type {
 import "./styles/global.css";
 import "./styles/training.css";
 import "./styles/login.css";
+
+// Three.js e la mappa si caricano solo entrando nel mondo; nella build web non ci sono proprio.
+const WorldPage = WORLD_ENABLED
+  ? lazy(() => import("./pages/WorldPage").then((m) => ({ default: m.WorldPage })))
+  : null;
+const WorldRidePage = WORLD_ENABLED
+  ? lazy(() => import("./pages/WorldRidePage").then((m) => ({ default: m.WorldRidePage })))
+  : null;
 
 function App() {
   const mobileShell = useMobileShell();
@@ -83,6 +94,7 @@ function App() {
     ftpWatts: 200,
   });
   const [activeWorkout, setActiveWorkout] = useState<Workout | null>(null);
+  const [worldChoice, setWorldChoice] = useState<WorldChoice | null>(null);
   const [gymStart, setGymStart] = useState<GymStartRequest | null>(null);
   const [sessionEval, setSessionEval] = useState<SessionEvaluation | null>(null);
   const [coachComment, setCoachComment] = useState<string | null>(null);
@@ -157,7 +169,10 @@ function App() {
     setScreen("connect");
   }
 
-  async function handleSessionEnd(s: SessionSummary) {
+  async function handleSessionEnd(s: SessionSummary, world?: WorldRideResult) {
+    // Nel mondo non si segue l'allenamento scelto: l'uscita prende il nome del percorso.
+    const workout = world ? null : activeWorkout;
+    const title = world?.title ?? workout?.name ?? "Sessione libera";
     setSummary(s);
     setSessionStats(null);
     setNewRecords([]);
@@ -177,7 +192,7 @@ function App() {
         (e) =>
           e.entryType === "planned" &&
           e.date === today &&
-          (!!activeWorkout?.id && e.workoutId === activeWorkout.id),
+          (!!workout?.id && e.workoutId === workout.id),
       ) ??
       // Una seduta di palestra in programma non va agganciata a un'uscita sui rulli.
       calendarBefore.find((e) => e.entryType === "planned" && e.date === today && e.sport !== "strength");
@@ -188,21 +203,22 @@ function App() {
       const downsampled = storageSeries(points);
       if (downsampled.length > 0) series = downsampled;
       stats = computeSessionStats(samples, s);
+      if (world) stats = { ...stats, distanceM: world.distanceM };
       setSessionStats(stats);
       const stored = await getPersonalRecords().catch(() => emptyPersonalRecords());
       const { records, hits } = applyPersonalRecords(stored, stats);
       setNewRecords(hits);
       await savePersonalRecords(records);
-      await submitClubSession(stats, activeWorkout?.name ?? "Sessione libera").catch(
+      await submitClubSession(stats, title).catch(
         () => undefined,
       );
       evaluation = evaluateSession({
-        title: activeWorkout?.name ?? "Sessione libera",
+        title,
         samples,
         stats,
         ftp: profile.ftpWatts,
         profile,
-        workout: activeWorkout,
+        workout,
         plannedTss: plannedToday?.plannedTss,
       });
       setSessionEval(evaluation);
@@ -219,8 +235,8 @@ function App() {
         id: "",
         date: today,
         entryType: "completed",
-        title: activeWorkout?.name ?? "Sessione libera",
-        workoutId: activeWorkout?.id,
+        title,
+        workoutId: workout?.id,
         ...metrics,
         durationSecs: done.durationSecs,
         avgPower: metrics?.avgPower ?? s.avgPower,
@@ -332,6 +348,21 @@ function App() {
     );
   }
 
+  if (screen === "worldRide" && worldChoice && WorldRidePage) {
+    return (
+      <Suspense fallback={<p className="muted-copy">Caricamento...</p>}>
+        <WorldRidePage
+          choice={worldChoice}
+          connection={connection}
+          telemetry={telemetry}
+          profile={profile}
+          onExit={() => setScreen("world")}
+          onSessionEnd={(s, result) => void handleSessionEnd(s, result)}
+        />
+      </Suspense>
+    );
+  }
+
   const navScreen: Screen =
     screen === "live" || screen === "summary" ? "connect" : screen;
 
@@ -358,6 +389,20 @@ function App() {
             onClearScan={() => setScanResults([])}
             onConnected={() => setScreen("live")}
           />
+        )}
+
+        {screen === "world" && WorldPage && (
+          <Suspense fallback={<p className="muted-copy">Caricamento...</p>}>
+            <WorldPage
+              connected={connection.status === "connected"}
+              riderKg={profile.weightKg}
+              onConnect={() => setScreen("connect")}
+              onStart={(choice) => {
+                setWorldChoice(choice);
+                setScreen("worldRide");
+              }}
+            />
+          </Suspense>
         )}
 
         {screen === "live" && (

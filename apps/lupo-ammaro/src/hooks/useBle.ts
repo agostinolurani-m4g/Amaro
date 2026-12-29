@@ -1,7 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, UnlistenFn } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
-import type { ConnectionState, ScanResult, Telemetry } from "../types";
+import type {
+  ConnectionState,
+  ScanResult,
+  SensorList,
+  SensorScanResult,
+  SensorState,
+  Telemetry,
+} from "../types";
 import { isTauri } from "../lib/runtime";
 
 const defaultConnection: ConnectionState = { status: "disconnected" };
@@ -107,4 +114,86 @@ export async function exportFit() {
 
 export async function getLastSessionSamples() {
   return invoke<import("../types").SessionSample[]>("get_last_session_samples");
+}
+
+const POWER_METER_KEY = "wattlab.sensors.powerMeter";
+
+/** Stato dei sensori aggiuntivi. La riconnessione la gestisce il lato Rust. */
+export function useSensors() {
+  const [sensors, setSensors] = useState<SensorState[]>([]);
+  const [results, setResults] = useState<SensorScanResult[]>([]);
+  const [scanning, setScanning] = useState(false);
+  const [usePowerMeter, setUsePowerMeter] = useState(false);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    let active = true;
+    const unlisteners: UnlistenFn[] = [];
+    const keep = (unlisten: UnlistenFn) => {
+      if (active) unlisteners.push(unlisten);
+      else unlisten();
+    };
+
+    void (async () => {
+      keep(
+        await listen<SensorScanResult>("sensor-scan-result", ({ payload }) => {
+          setResults((prev) => [...prev.filter((r) => r.id !== payload.id), payload]);
+        }),
+      );
+      keep(await listen<boolean>("sensor-scan-state", ({ payload }) => setScanning(payload)));
+      keep(
+        await listen<SensorState>("sensor-state", ({ payload }) => {
+          setSensors((prev) => {
+            if (payload.status === "disconnected") {
+              return prev.filter((s) => s.id !== payload.id);
+            }
+            return prev.some((s) => s.id === payload.id)
+              ? prev.map((s) => (s.id === payload.id ? payload : s))
+              : [...prev, payload];
+          });
+        }),
+      );
+
+      const list = await invoke<SensorList>("list_sensors");
+      if (!active) return;
+      setSensors(list.sensors);
+      setScanning(list.scanning);
+      const enabled = localStorage.getItem(POWER_METER_KEY) === "1";
+      setUsePowerMeter(enabled);
+      await invoke("set_power_meter_enabled", { enabled });
+    })();
+
+    return () => {
+      active = false;
+      unlisteners.forEach((u) => void u());
+    };
+  }, []);
+
+  async function choosePowerMeter(enabled: boolean) {
+    await invoke("set_power_meter_enabled", { enabled });
+    localStorage.setItem(POWER_METER_KEY, enabled ? "1" : "0");
+    setUsePowerMeter(enabled);
+  }
+
+  function clearResults() {
+    setResults([]);
+  }
+
+  return { sensors, results, scanning, usePowerMeter, choosePowerMeter, clearResults };
+}
+
+export async function startSensorScan() {
+  await invoke("start_sensor_scan");
+}
+
+export async function stopSensorScan() {
+  await invoke("stop_sensor_scan");
+}
+
+export async function connectSensor(deviceId: string, name: string) {
+  await invoke("connect_sensor", { deviceId, name });
+}
+
+export async function disconnectSensor(deviceId: string) {
+  await invoke("disconnect_sensor", { deviceId });
 }

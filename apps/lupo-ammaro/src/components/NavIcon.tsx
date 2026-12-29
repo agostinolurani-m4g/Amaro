@@ -32,6 +32,12 @@ export function NavIcon({ id }: { id: NavIconId }) {
           <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" {...common} />
         </svg>
       );
+    case "world":
+      return (
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden>
+          <path d="M2 20L9 6l4 7 2-3 7 10H2zM7 10l2 2 2-2" {...common} />
+        </svg>
+      );
     case "gym":
       return (
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden>

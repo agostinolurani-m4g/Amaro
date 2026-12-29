@@ -14,3 +14,6 @@ src-tauri/gen/
 Thumbs.db
 server/strava_tokens.json
 server/strava_cache/
+
+# Dati grezzi per scripts/bake-world.mjs
+.world-cache/

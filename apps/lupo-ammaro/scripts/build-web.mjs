@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const env = { ...process.env, VITE_APP_BASE: "/lupo/" };
+const env = { ...process.env, VITE_APP_BASE: "/lupo/", VITE_WORLD: "0" };
 const outDir = join(root, "..", "web", "app", "static", "lupo");
 
 function run(args) {

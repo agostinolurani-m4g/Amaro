@@ -1,3 +1,4 @@
+use crate::ble::sensors::SensorList;
 use crate::session::recorder::SessionStatus;
 use crate::session::{ControlMode, SessionSummary, SimulationParams};
 use crate::state::AppState;
@@ -31,6 +32,51 @@ pub async fn connect_trainer(
 #[tauri::command]
 pub async fn disconnect_trainer(state: State<'_, AppState>) -> Result<(), String> {
     state.ble.lock().await.disconnect().await
+}
+
+#[tauri::command]
+pub async fn start_sensor_scan(state: State<'_, AppState>, app: AppHandle) -> Result<(), String> {
+    state.sensors.start_scan(app).await
+}
+
+#[tauri::command]
+pub async fn stop_sensor_scan(state: State<'_, AppState>) -> Result<(), String> {
+    state.sensors.stop_scan();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn connect_sensor(
+    state: State<'_, AppState>,
+    app: AppHandle,
+    device_id: String,
+    name: String,
+) -> Result<(), String> {
+    state.sensors.connect(app, device_id, name).await
+}
+
+#[tauri::command]
+pub async fn disconnect_sensor(
+    state: State<'_, AppState>,
+    app: AppHandle,
+    device_id: String,
+) -> Result<(), String> {
+    state.sensors.disconnect(&app, &device_id);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn list_sensors(state: State<'_, AppState>) -> Result<SensorList, String> {
+    Ok(state.sensors.list())
+}
+
+#[tauri::command]
+pub async fn set_power_meter_enabled(
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> Result<(), String> {
+    state.sensors.set_use_power_meter(enabled);
+    Ok(())
 }
 
 #[tauri::command]
@@ -203,5 +249,30 @@ pub async fn save_zwo(app: AppHandle, file_name: String, content: String) -> Res
         path.set_extension("zwo");
     }
     std::fs::write(&path, content.as_bytes()).map_err(|e| format!("Salvataggio non riuscito: {e}"))?;
+    Ok(Some(path.to_string_lossy().to_string()))
+}
+
+/// Salva con nome un'uscita dello Storico: il contenuto lo prepara `shared/engine/fitWriter.mjs`.
+#[tauri::command]
+pub async fn save_fit(app: AppHandle, file_name: String, content: Vec<u8>) -> Result<Option<String>, String> {
+    if content.len() < 14 || &content[8..12] != b".FIT" {
+        return Err("Il file FIT non è valido.".into());
+    }
+    let default_name: String = file_name
+        .chars()
+        .filter(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        .collect();
+    let Some(file_path) = app
+        .dialog()
+        .file()
+        .set_title("Salva uscita .fit")
+        .set_file_name(&default_name)
+        .add_filter("Attività FIT", &["fit"])
+        .blocking_save_file()
+    else {
+        return Ok(None);
+    };
+    let path = file_path.into_path().map_err(|e| format!("Percorso non valido: {e}"))?;
+    std::fs::write(&path, content).map_err(|e| format!("Salvataggio non riuscito: {e}"))?;
     Ok(Some(path.to_string_lossy().to_string()))
 }

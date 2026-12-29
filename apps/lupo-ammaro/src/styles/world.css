@@ -1,0 +1,259 @@
+.world-routes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.world-route {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 16px 16px;
+  overflow: hidden;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.world-route:hover {
+  background: var(--surface-raised);
+}
+
+.world-route--on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.world-route svg {
+  width: calc(100% + 32px);
+  height: 92px;
+  margin: 0 -16px 8px;
+  fill: var(--accent-2);
+  opacity: 0.55;
+}
+
+.world-route--on svg {
+  fill: var(--accent);
+  opacity: 1;
+}
+
+.world-route strong {
+  font-size: 1.15rem;
+}
+
+.world-route__data {
+  color: var(--text-2);
+}
+
+.world-route__note,
+.world-route__time {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.world-route__time {
+  margin-top: auto;
+}
+
+.world-options {
+  display: grid;
+  gap: 14px;
+  max-width: 560px;
+  margin-bottom: 24px;
+}
+
+.world-options fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.world-options legend {
+  margin-bottom: 8px;
+}
+
+.world-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+/* --- pedalata a tutto schermo --- */
+
+.world {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow: hidden;
+  background: var(--bg-0);
+}
+
+.world__view,
+.world__view canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.world__center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+}
+
+.world__center h2,
+.world__center p {
+  margin: 0;
+}
+
+.world__center--finish {
+  inset: 14% auto auto 50%;
+  transform: translateX(-50%);
+  padding: 20px 32px;
+  background: rgba(58, 10, 42, 0.86);
+  border-radius: var(--radius);
+}
+
+.world__center--finish h2 {
+  font-size: 2.2rem;
+}
+
+.world-hud {
+  position: absolute;
+  background: rgba(58, 10, 42, 0.72);
+  border-radius: var(--radius);
+  font-variant-numeric: tabular-nums;
+}
+
+.world-hud--effort,
+.world-hud--road {
+  top: 20px;
+  display: grid;
+  gap: 2px;
+  min-width: 150px;
+  padding: 12px 18px 14px;
+  font-size: 1.15rem;
+}
+
+.world-hud--effort {
+  left: 20px;
+}
+
+.world-hud--road {
+  right: 20px;
+  text-align: right;
+}
+
+.world-hud strong {
+  font-size: 3.4rem;
+  line-height: 1;
+}
+
+.world-hud small {
+  margin-left: 4px;
+  font-size: 1.2rem;
+  font-weight: 500;
+}
+
+.world-hud--profile {
+  left: 50%;
+  bottom: 20px;
+  width: min(620px, calc(100% - 40px));
+  padding: 10px 16px 12px;
+  transform: translateX(-50%);
+}
+
+.world-profile__text {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.world-hud--profile svg {
+  display: block;
+  width: 100%;
+  height: 56px;
+}
+
+.world-profile__all {
+  fill: rgba(255, 255, 255, 0.28);
+}
+
+.world-profile__done {
+  fill: var(--accent);
+}
+
+.world-hud--profile i {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin: 0 0 -6px -6px;
+  background: #fff;
+  border-radius: 50%;
+}
+
+.world-controls {
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  display: grid;
+  justify-items: end;
+  gap: 10px;
+  width: min(310px, calc(50% - 330px));
+}
+
+.world-controls__row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.world-controls .btn--small {
+  color: var(--text);
+  background: rgba(58, 10, 42, 0.72);
+}
+
+.world-controls .error-banner {
+  margin: 0;
+  background: rgba(58, 10, 42, 0.92);
+}
+
+.world-demo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  width: 100%;
+  padding: 6px 14px;
+  background: rgba(58, 10, 42, 0.72);
+  border-radius: var(--radius);
+}
+
+.world-demo span {
+}
+
+.world-demo input {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+@media (max-width: 1240px) {
+  .world-controls {
+    bottom: 136px;
+    width: auto;
+    max-width: calc(100% - 40px);
+  }
+}

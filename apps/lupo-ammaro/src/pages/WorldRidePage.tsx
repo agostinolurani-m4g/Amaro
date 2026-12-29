@@ -1,0 +1,369 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { trainerGrade } from "../../shared/engine/worldPhysics.mjs";
+import { connectTrainer, endSession, pauseSession, resumeSession, setControlMode, startSession } from "../hooks/useBle";
+import { useWBalance } from "../hooks/useLivePhysio";
+import { formatClock } from "../lib/workoutEngine";
+import { WorldScene, type RideState } from "../world/scene";
+import type { WorldChoice } from "./WorldPage";
+import type { ConnectionState, SessionSummary, Telemetry, UserProfile } from "../types";
+import "../styles/world.css";
+
+export interface WorldRideResult {
+  title: string;
+  distanceM: number;
+}
+
+interface WorldRidePageProps {
+  choice: WorldChoice;
+  connection: ConnectionState;
+  telemetry: Telemetry | null;
+  profile: UserProfile;
+  onExit: () => void;
+  onSessionEnd: (summary: SessionSummary, result: WorldRideResult) => void;
+}
+
+type Phase = "loading" | "ready" | "riding" | "paused" | "ending";
+
+const n1 = (v: number) => v.toFixed(1).replace(".", ",");
+/** Dopo tanto silenzio del rullo i watt valgono zero: niente pedalate fantasma. */
+const STALE_MS = 3000;
+/** Oltre questo il rullo è caduto: Rust non sempre se ne accorge, quindi lo si capisce dal silenzio. */
+const LOST_MS = 8000;
+
+export function WorldRidePage({ choice, connection, telemetry, profile, onExit, onSessionEnd }: WorldRidePageProps) {
+  const host = useRef<HTMLDivElement>(null);
+  const world = useRef<WorldScene | null>(null);
+  const [phase, setPhase] = useState<Phase>("loading");
+  const [ride, setRide] = useState<RideState | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [fatal, setFatal] = useState(false);
+  const [hud, setHud] = useState(true);
+  const [demoWatts, setDemoWatts] = useState(() => Math.round((profile.weightKg * 3) / 5) * 5);
+  const [shape, setShape] = useState<[number, number][]>([]);
+  const lastGrade = useRef<number | null>(null);
+  const sending = useRef(false);
+  const lastSeen = useRef(0);
+  const starting = useRef(false);
+  const deviceId = useRef(connection.deviceId);
+  const [lost, setLost] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
+
+  const watts = choice.demo ? demoWatts : (telemetry?.power ?? 0);
+  const cadence = choice.demo ? (demoWatts > 0 ? 84 : 0) : (telemetry?.cadence ?? (watts > 0 ? 80 : 0));
+  const riding = phase === "riding";
+  const wbal = useWBalance(profile, telemetry, riding && !choice.demo);
+
+  useEffect(() => {
+    let alive = true;
+    let scene: WorldScene | null = null;
+    WorldScene.create(host.current!, choice.route, choice.light)
+      .then((s) => {
+        if (!alive) {
+          s.dispose();
+          return;
+        }
+        scene = s;
+        world.current = s;
+        if (import.meta.env.DEV) (window as unknown as { __world?: WorldScene }).__world = s;
+        setShape(s.path.profile(s.startM, s.path.length, 200));
+        setRide(s.state);
+        setPhase("ready");
+      })
+      .catch((e) => {
+        if (!alive) return;
+        console.error(e);
+        setFatal(true);
+        setError(e instanceof Error ? e.message : String(e));
+      });
+    return () => {
+      alive = false;
+      world.current = null;
+      scene?.dispose();
+    };
+  }, [choice]);
+
+  useEffect(() => {
+    if (telemetry) lastSeen.current = Date.now();
+  }, [telemetry]);
+
+  useEffect(() => {
+    if (connection.deviceId) deviceId.current = connection.deviceId;
+  }, [connection.deviceId]);
+
+  useEffect(() => {
+    const s = world.current;
+    if (!s) return;
+    s.input = { watts, cadence, riderKg: profile.weightKg };
+    s.running = riding;
+  }, [watts, cadence, riding, profile.weightKg, phase]);
+
+  const sendGrade = useCallback(
+    async (grade: number) => {
+      if (choice.demo || sending.current) return;
+      const next = trainerGrade(grade, choice.realism);
+      if (lastGrade.current != null && Math.abs(next - lastGrade.current) < 0.2) return;
+      sending.current = true;
+      try {
+        await setControlMode("sim", { simulation: { gradePercent: next, windSpeedMs: 0 } });
+        lastGrade.current = next;
+      } catch (e) {
+        setError(String(e));
+      } finally {
+        sending.current = false;
+      }
+    },
+    [choice],
+  );
+
+  const pause = useCallback(async () => {
+    setPhase("paused");
+    if (!choice.demo) await pauseSession().catch((e) => setError(String(e)));
+  }, [choice.demo]);
+
+  const trainerLost = useCallback(() => {
+    setLost(true);
+    setError("Il rullo non risponde. Sei in pausa e la tua posizione è salva.");
+    void pause();
+  }, [pause]);
+
+  // schermo e cronometro 4 volte al secondo, pendenza al rullo una volta
+  useEffect(() => {
+    if (!riding) return;
+    let last = performance.now();
+    let sinceGrade = 1;
+    const id = window.setInterval(() => {
+      const s = world.current;
+      if (!s) return;
+      const now = performance.now();
+      const dt = (now - last) / 1000;
+      last = now;
+      if (!choice.demo && Date.now() - lastSeen.current > STALE_MS) s.input = { ...s.input, watts: 0, cadence: 0 };
+      if (!choice.demo && Date.now() - lastSeen.current > LOST_MS) {
+        trainerLost();
+        return;
+      }
+      const state = s.state;
+      setRide(state);
+      if (!state.finished) setElapsed((t) => t + dt);
+      sinceGrade += dt;
+      if (sinceGrade >= 1) {
+        sinceGrade = 0;
+        void sendGrade(state.finished ? 0 : state.gradePercent);
+      }
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [riding, choice.demo, sendGrade, trainerLost]);
+
+  useEffect(() => {
+    if (choice.demo || connection.status === "connected" || !riding) return;
+    trainerLost();
+  }, [connection.status, riding, choice.demo, trainerLost]);
+
+  async function reconnect() {
+    if (!deviceId.current) return;
+    setReconnecting(true);
+    setError(null);
+    try {
+      await connectTrainer(deviceId.current);
+      setLost(false);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setReconnecting(false);
+    }
+  }
+
+  async function go() {
+    if (starting.current) return;
+    starting.current = true;
+    setError(null);
+    try {
+      if (!choice.demo) {
+        if (phase === "paused") await resumeSession();
+        else await startSession();
+        lastGrade.current = null;
+        lastSeen.current = Date.now();
+      }
+      setPhase("riding");
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      starting.current = false;
+    }
+  }
+
+  async function finish() {
+    const state = world.current?.state;
+    if (choice.demo || phase === "ready" || phase === "loading") {
+      onExit();
+      return;
+    }
+    setPhase("ending");
+    try {
+      const summary = await endSession();
+      // il rullo non deve restare in salita
+      await setControlMode("sim", { simulation: { gradePercent: 0, windSpeedMs: 0 } }).catch(() => undefined);
+      onSessionEnd(summary, { title: `Amaralta · ${choice.route.name}`, distanceM: state?.distanceM ?? 0 });
+    } catch (e) {
+      setError(String(e));
+      setPhase("paused");
+    }
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "h" || e.key === "H") setHud((v) => !v);
+      if (e.key === "c" || e.key === "C") world.current?.nextCamera();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const chart = useMemo(() => {
+    if (!shape.length) return null;
+    const x0 = shape[0][0];
+    const x1 = shape[shape.length - 1][0];
+    const hs = shape.map((p) => p[1]);
+    const low = Math.min(...hs);
+    const high = Math.max(...hs);
+    const xy = shape.map(([d, h]) => [((d - x0) / (x1 - x0)) * 1000, 92 - ((h - low) / (high - low || 1)) * 80]);
+    return { points: xy.map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" "), xy, total: x1 - x0 };
+  }, [shape]);
+
+  const done = ride && chart ? Math.min(1, ride.distanceM / chart.total) : 0;
+  const markerY = chart ? chart.xy[Math.round(done * (chart.xy.length - 1))][1] : 0;
+
+  return (
+    <div className="world">
+      <div className="world__view" ref={host} />
+
+      {phase === "loading" && (
+        <div className="world__center">
+          {fatal ? (
+            <>
+              <h2>Il mondo non si è aperto</h2>
+              <p>{error}</p>
+              <p>Serve una scheda grafica con WebGL 2 attivo.</p>
+              <button type="button" className="btn btn--primary" onClick={onExit}>
+                Torna ai percorsi
+              </button>
+            </>
+          ) : (
+            <>
+              <h2>{choice.route.name}</h2>
+              <p>Sto alzando le montagne…</p>
+            </>
+          )}
+        </div>
+      )}
+
+      {hud && ride && phase !== "loading" && (
+        <>
+          <div className="world-hud world-hud--effort">
+            <strong>
+              {Math.round(watts)}
+              <small>W</small>
+            </strong>
+            <span>{n1(watts / Math.max(35, profile.weightKg))} W/kg</span>
+            <span>{Math.round(cadence)} rpm</span>
+            <span>{telemetry?.heartRate && !choice.demo ? `${telemetry.heartRate} bpm` : "— bpm"}</span>
+            {wbal != null && (
+              <div className="wbal-bar" title="Riserva sopra soglia (W')">
+                <div className="wbal-bar__fill" style={{ width: `${Math.round(wbal * 100)}%` }} />
+              </div>
+            )}
+          </div>
+
+          <div className="world-hud world-hud--road">
+            <strong>
+              {n1(ride.gradePercent)}
+              <small>%</small>
+            </strong>
+            <span>{n1(ride.speedMs * 3.6)} km/h</span>
+            <span>{Math.round(ride.elevationM)} m</span>
+            <span>{formatClock(Math.floor(elapsed))}</span>
+          </div>
+
+          {chart && (
+            <div className="world-hud world-hud--profile">
+              <div className="world-profile__text">
+                <span>{n1(ride.distanceM / 1000)} km</span>
+                <span>{Math.round(ride.climbedM)} m saliti</span>
+                <span>{n1(ride.leftM / 1000)} km all'arrivo</span>
+              </div>
+              <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden>
+                <polygon className="world-profile__all" points={`0,100 ${chart.points} 1000,100`} />
+                <clipPath id="world-done">
+                  <rect x="0" y="0" width={done * 1000} height="100" />
+                </clipPath>
+                <polygon className="world-profile__done" clipPath="url(#world-done)" points={`0,100 ${chart.points} 1000,100`} />
+              </svg>
+              <i style={{ left: `calc(16px + (100% - 32px) * ${done})`, bottom: `${12 + (100 - markerY) * 0.56}px` }} />
+            </div>
+          )}
+        </>
+      )}
+
+      {ride?.finished && phase === "riding" && (
+        <div className="world__center world__center--finish">
+          <h2>{choice.route.finish}</h2>
+          <p>
+            {formatClock(Math.floor(elapsed))} · {n1(ride.distanceM / 1000)} km · {Math.round(ride.climbedM)} m di salita
+          </p>
+        </div>
+      )}
+
+      {phase !== "loading" && (
+        <div className="world-controls">
+          {error && <p className="error-banner">{error}</p>}
+          {choice.demo && (
+            <label className="world-demo">
+              <span>Prova: {demoWatts} W</span>
+              <input
+                type="range"
+                min={0}
+                max={600}
+                step={5}
+                value={demoWatts}
+                onChange={(e) => setDemoWatts(Number(e.target.value))}
+              />
+            </label>
+          )}
+          <div className="world-controls__row">
+            {lost && phase === "paused" ? (
+              <button type="button" className="btn btn--primary" disabled={reconnecting} onClick={() => void reconnect()}>
+                {reconnecting ? "Ricollego…" : "Ricollega il rullo"}
+              </button>
+            ) : phase === "riding" ? (
+              !ride?.finished && (
+                <button type="button" className="btn btn--small" onClick={() => void pause()}>
+                  Pausa
+                </button>
+              )
+            ) : (
+              <button
+                type="button"
+                className="btn btn--primary"
+                disabled={phase === "ending" || (!choice.demo && connection.status !== "connected")}
+                onClick={() => void go()}
+              >
+                {phase === "paused" ? "Riprendi" : "Parti"}
+              </button>
+            )}
+            <button type="button" className="btn btn--small" title="Tasto C" onClick={() => world.current?.nextCamera()}>
+              Camera
+            </button>
+            <button type="button" className="btn btn--small" title="Tasto H" onClick={() => setHud((v) => !v)}>
+              {hud ? "Nascondi dati" : "Mostra dati"}
+            </button>
+            <button type="button" className="btn btn--small" disabled={phase === "ending"} onClick={() => void finish()}>
+              {choice.demo || phase === "ready" ? "Esci" : "Termina"}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

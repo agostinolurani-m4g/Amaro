@@ -1,0 +1,203 @@
+import { useEffect, useState } from "react";
+import { steadySpeed } from "../../shared/engine/worldPhysics.mjs";
+import { loadRoads, pathFor, WORLD_ROUTES, type WorldRoute } from "../world/data";
+import type { Light } from "../world/scene";
+import "../styles/world.css";
+
+export interface WorldChoice {
+  route: WorldRoute;
+  light: Light;
+  /** Quanto della pendenza vera si sente sul rullo, 0–1. */
+  realism: number;
+  demo: boolean;
+}
+
+interface WorldPageProps {
+  connected: boolean;
+  riderKg: number;
+  onConnect: () => void;
+  onStart: (choice: WorldChoice) => void;
+}
+
+interface RouteInfo {
+  km: number;
+  up: number;
+  top: number;
+  grade: number;
+  minutes: number;
+  shape: string;
+}
+
+const PREFS = "lupo_world_prefs";
+
+function loadPrefs(): { light: Light; realism: number } {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PREFS) ?? "{}") as { light?: string; realism?: number };
+    return {
+      light: raw.light === "giorno" ? "giorno" : "enrosadira",
+      realism: typeof raw.realism === "number" && raw.realism >= 0 && raw.realism <= 1 ? raw.realism : 0.5,
+    };
+  } catch {
+    return { light: "enrosadira", realism: 0.5 };
+  }
+}
+
+const n1 = (v: number) => v.toFixed(1).replace(".", ",");
+
+function duration(minutes: number): string {
+  const m = Math.round(minutes / 5) * 5;
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
+}
+
+export function WorldPage({ connected, riderKg, onConnect, onStart }: WorldPageProps) {
+  const [prefs, setPrefs] = useState(loadPrefs);
+  const [selected, setSelected] = useState(WORLD_ROUTES[0].id);
+  const [info, setInfo] = useState<Record<string, RouteInfo> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [credits, setCredits] = useState(false);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PREFS, JSON.stringify(prefs));
+    } catch {
+      // le preferenze sono un di più
+    }
+  }, [prefs]);
+
+  useEffect(() => {
+    let alive = true;
+    loadRoads()
+      .then((roads) => {
+        if (!alive) return;
+        const out: Record<string, RouteInfo> = {};
+        for (const route of WORLD_ROUTES) {
+          const { path, startM } = pathFor(roads, route);
+          const profile = path.profile(startM, path.length);
+          const low = Math.min(...profile.map((p) => p[1]));
+          const top = Math.max(...profile.map((p) => p[1]));
+          const len = path.length - startM;
+          const up = path.climbBetween(startM, path.length);
+          const grade = (up / len) * 100;
+          const speed = steadySpeed({ watts: riderKg * 2.5, gradePercent: grade, riderKg, elevationM: (low + top) / 2 });
+          out[route.id] = {
+            km: len / 1000,
+            up,
+            top: profile[profile.length - 1][1],
+            grade,
+            minutes: len / speed / 60,
+            shape: profile
+              .map(([d, h]) => `${(((d - startM) / len) * 100).toFixed(2)},${(38 - ((h - low) / (top - low || 1)) * 34).toFixed(2)}`)
+              .join(" "),
+          };
+        }
+        setInfo(out);
+      })
+      .catch((e) => alive && setError(e instanceof Error ? e.message : String(e)));
+    return () => {
+      alive = false;
+    };
+  }, [riderKg]);
+
+  const route = WORLD_ROUTES.find((r) => r.id === selected) ?? WORLD_ROUTES[0];
+  const start = (demo: boolean) => onStart({ route, light: prefs.light, realism: prefs.realism, demo });
+
+  return (
+    <section className="page world-page">
+      <header className="hero">
+        <p className="eyebrow">Alta Valtellina</p>
+        <h1>Amaralta</h1>
+        <p className="hero__copy">
+          Le strade vere attorno a Bormio, in scala reale. I tuoi watt fanno la velocità, la salita arriva sul rullo.
+        </p>
+      </header>
+
+      {error && <p className="error-banner">{error}</p>}
+
+      <div className="world-routes" role="radiogroup" aria-label="Percorso">
+        {WORLD_ROUTES.map((r) => {
+          const i = info?.[r.id];
+          return (
+            <button
+              key={r.id}
+              type="button"
+              role="radio"
+              aria-checked={r.id === selected}
+              className={`world-route${r.id === selected ? " world-route--on" : ""}`}
+              onClick={() => setSelected(r.id)}
+            >
+              <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden>
+                {i && <polygon points={`0,40 ${i.shape} 100,40`} />}
+              </svg>
+              <strong>{r.name}</strong>
+              <span className="world-route__data">
+                {i ? `${n1(i.km)} km · ${Math.round(i.up)} m di salita · ${n1(i.grade)}%` : "…"}
+              </span>
+              <span className="world-route__note">{r.note}</span>
+              {i && <span className="world-route__time">Circa {duration(i.minutes)} a 2,5 W/kg</span>}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="world-options">
+        <fieldset>
+          <legend>Luce</legend>
+          <div className="mode-tabs">
+            {(["enrosadira", "giorno"] as Light[]).map((l) => (
+              <button
+                key={l}
+                type="button"
+                aria-pressed={prefs.light === l}
+                className={`mode-tab ${prefs.light === l ? "mode-tab--active" : ""}`}
+                onClick={() => setPrefs((p) => ({ ...p, light: l }))}
+              >
+                {l === "enrosadira" ? "Enrosadira" : "Giorno"}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <label className="control-field">
+          <span>Pendenza sentita sul rullo</span>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={Math.round(prefs.realism * 100)}
+            onChange={(e) => setPrefs((p) => ({ ...p, realism: Number(e.target.value) / 100 }))}
+          />
+          <strong>{Math.round(prefs.realism * 100)}%</strong>
+        </label>
+        <p className="muted-copy">
+          Cambia solo quanto è dura la pedalata: a parità di watt velocità e tempo restano gli stessi.
+        </p>
+      </div>
+
+      <div className="world-actions">
+        {connected ? (
+          <button type="button" className="btn btn--primary" onClick={() => start(false)}>
+            Parti
+          </button>
+        ) : (
+          <button type="button" className="btn btn--primary" onClick={onConnect}>
+            Collega il rullo
+          </button>
+        )}
+        <button type="button" className="btn btn--ghost" onClick={() => start(true)}>
+          Prova senza rullo
+        </button>
+        <button type="button" className="btn btn--ghost" aria-expanded={credits} onClick={() => setCredits((c) => !c)}>
+          Crediti
+        </button>
+      </div>
+
+      {credits && (
+        <p className="muted-copy">
+          Strade, boschi, laghi ed edifici: © OpenStreetMap contributors, licenza ODbL. Quote: Mapzen Terrain
+          Tiles. Produced using Copernicus data and information funded by the European Union - EU-DEM layers. SRTM data
+          courtesy of the U.S. Geological Survey.
+        </p>
+      )}
+    </section>
+  );
+}

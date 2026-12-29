@@ -2,6 +2,7 @@ use crate::ble::ftms::{
     self, parse_control_response, parse_hr_measurement, parse_indoor_bike_data, FTMS_CONTROL_POINT,
     FTMS_SERVICE, HR_MEASUREMENT, INDOOR_BIKE_DATA,
 };
+use crate::ble::sensors::{lock_hub, Reading, SharedHub};
 use crate::session::recorder::SessionRecorder;
 use crate::session::TelemetrySample;
 use btleplug::api::{
@@ -55,6 +56,7 @@ pub struct BleManager {
     stop_scan_notify: Arc<Notify>,
     recorder: Arc<Mutex<SessionRecorder>>,
     ble_serial: Arc<Mutex<()>>,
+    sensors: SharedHub,
 }
 
 fn trainer_display_name(local_name: &Option<String>) -> Option<String> {
@@ -87,7 +89,7 @@ fn scan_has_ftms(props: &PeripheralProperties, name: &str) -> bool {
 }
 
 impl BleManager {
-    pub fn new(recorder: Arc<Mutex<SessionRecorder>>) -> Self {
+    pub fn new(recorder: Arc<Mutex<SessionRecorder>>, sensors: SharedHub) -> Self {
         Self {
             manager: None,
             adapter: None,
@@ -106,6 +108,7 @@ impl BleManager {
             stop_scan_notify: Arc::new(Notify::new()),
             recorder,
             ble_serial: Arc::new(Mutex::new(())),
+            sensors,
         }
     }
 
@@ -495,9 +498,10 @@ impl BleManager {
         let recorder = self.recorder.clone();
         let tp_clone = self.target_power_shared.clone();
         let session_start = Instant::now();
+        let sensors = self.sensors.clone();
 
         let task = tokio::spawn(async move {
-            let mut last_hr: Option<u8> = None;
+            let mut last_hr: Option<Reading<u8>> = None;
             while let Some(notification) = notification_stream.next().await {
                 if notification.uuid == FTMS_CONTROL_POINT {
                     if let Err(e) = parse_control_response(&notification.value) {
@@ -514,22 +518,25 @@ impl BleManager {
                 if notification.uuid == INDOOR_BIKE_DATA {
                     if let Some(parsed) = parse_indoor_bike_data(&notification.value) {
                         let target = *tp_clone.lock().await;
-                        let sample = TelemetrySample {
+                        let mut sample = TelemetrySample {
                             timestamp_ms,
                             power: parsed.power_watts.map(|p| p.max(0) as u16),
                             cadence: parsed.cadence_rpm,
                             speed_kmh: parsed.speed_kmh,
-                            heart_rate: last_hr,
+                            heart_rate: None,
                             target_power: target,
                             resistance: parsed.resistance,
                         };
+                        // Sensori dedicati e scadenza dei valori vecchi.
+                        lock_hub(&sensors).merge(&mut sample, last_hr, Instant::now());
                         recorder.lock().await.ingest(&sample);
                         if let Some(app) = &app {
                             let _ = app.emit("telemetry", sample);
                         }
                     }
                 } else if notification.uuid == HR_MEASUREMENT {
-                    last_hr = parse_hr_measurement(&notification.value);
+                    last_hr = parse_hr_measurement(&notification.value)
+                        .map(|bpm| Reading::new(bpm, Instant::now()));
                 }
             }
         });

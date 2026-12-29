@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { getPersonalRecords, getProfile, listCalendar, todayIso } from "../hooks/useStorage";
 import { CoachChart } from "../components/CoachChart";
 import { SessionSeriesChart } from "../components/SessionSeriesChart";
+import { FitButton } from "../components/FitButton";
 import { EntryMetricsGrid } from "../components/EntryMetricsGrid";
 import { RichText } from "../components/RichText";
 import { formatDuration } from "../lib/workoutEngine";
@@ -363,6 +364,7 @@ export function HistoryPage() {
               <h3>
                 {selected.title} · {selected.date}
               </h3>
+              <FitButton key={selected.id} entry={selected} />
               <EntryMetricsGrid entry={selected} profile={profile} />
               {model && selectedBest5 > 0 && (
                 <p className="muted-copy">

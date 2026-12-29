@@ -1,0 +1,51 @@
+.sensors-panel {
+  margin-top: 16px;
+}
+
+.sensors-panel h2 {
+  margin: 0 0 12px;
+  font-size: 1.15rem;
+}
+
+.sensors-panel h3 {
+  margin: 20px 0 0;
+  font-size: 0.95rem;
+  color: var(--text-2);
+}
+
+.sensors-panel h3 + .device-list {
+  margin-top: 8px;
+}
+
+.sensors-panel__side {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* .device-item span è grigio e a blocco: il valore dal vivo deve risaltare. */
+.sensors-panel .device-item .sensors-panel__value {
+  color: var(--text);
+  font-size: 1.15rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sensors-panel__switch {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 16px;
+  color: var(--text-2);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.sensors-panel__note {
+  margin: 20px 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}

@@ -5,6 +5,7 @@ import {
   startScan,
   stopScan,
 } from "../hooks/useBle";
+import { SensorsPanel } from "../components/SensorsPanel";
 import { openDownloadPortal } from "../lib/amaroAuth";
 import { isTauri } from "../lib/runtime";
 import type { ConnectionState, ScanResult } from "../types";
@@ -187,6 +188,10 @@ export function ConnectPage({
           </ul>
         )}
       </div>
+
+      <SensorsPanel
+        trainerId={connection.status === "connected" ? connection.deviceId : undefined}
+      />
     </section>
   );
 }

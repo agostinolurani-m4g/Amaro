@@ -10,12 +10,40 @@ export type Screen =
   | "coach"
   | "history"
   | "lab"
-  | "gym";
+  | "gym"
+  | "world"
+  | "worldRide";
 
 export interface ScanResult {
   id: string;
   name: string;
   hasFtms: boolean;
+}
+
+export type SensorKind = "hr" | "cadence" | "power";
+
+export interface SensorScanResult {
+  id: string;
+  name: string;
+  kinds: SensorKind[];
+}
+
+export interface SensorState {
+  id: string;
+  name: string;
+  status: "connecting" | "connected" | "reconnecting" | "disconnected";
+  kinds: SensorKind[];
+  battery?: number | null;
+  heartRate?: number | null;
+  cadence?: number | null;
+  power?: number | null;
+  error?: string | null;
+}
+
+export interface SensorList {
+  sensors: SensorState[];
+  usePowerMeter: boolean;
+  scanning: boolean;
 }
 
 export interface ConnectionState {
