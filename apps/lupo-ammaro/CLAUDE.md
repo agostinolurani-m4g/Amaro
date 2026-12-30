@@ -25,9 +25,11 @@ Un unico frontend React gira in due modi (`src/lib/runtime.ts → isTauri()`):
 
 ## Amaralta (mondo 3D)
 
-Alta Valtellina in scala 1:1, solo desktop: `lib/worldFlag.ts` + `VITE_WORLD=0` in `build-web.mjs` la tolgono dalla build `/lupo/`.
-- Mappa: `scripts/bake-world.mjs` (OSM + Terrain Tiles, cache in `.world-cache/`) genera `src/world/data/*`; non editare a mano. Dopo ogni modifica a mappa o `ground.ts`: `node scripts/check-world.mjs` (il terreno non deve coprire l'asfalto).
-- `src/world/ground.ts` è senza Three.js: lo usano scena, worker e controlli. `scene.ts` = motore, `road.ts`, `terrain.ts`, `scatter.ts`, `rider.ts`, `camera.ts`; percorsi in `data.ts`.
+Salite vere in scala 1:1 (Alta Valtellina e "Salite Amaro"), solo desktop: `lib/worldFlag.ts` + `VITE_WORLD=0` in `build-web.mjs` la tolgono dalla build `/lupo/`.
+- Mappe: una cartella per zona in `src/world/data/<zona>/` (roads, places, terrain, cover), generate da `node scripts/bake-world.mjs [zona …]` (OSM + Terrain Tiles, cache in `.world-cache/`); non editare a mano. Dopo ogni modifica a mappa o `ground.ts`: `node scripts/check-world.mjs [zona …]` (il terreno non deve coprire l'asfalto).
+- Percorsi e gruppi della pagina di scelta in `src/world/data.ts` (`ROUTE_GROUPS`); una zona senza tutti i file si nasconde.
+- `src/world/ground.ts` è senza Three.js: lo usano scena, worker e controlli. `scene.ts` = motore, `road.ts` (anche le scritte sull'asfalto), `terrain.ts`, `scatter.ts` (alberi, case, erba), `rider.ts`, `camera.ts`.
+- Incitamenti a schermo e sull'asfalto: `lib/worldCheers.ts`.
 - Fisica in `shared/engine/worldPhysics.mjs`: la velocità viene dai watt, non dal rullo.
 - Prova senza login né rullo: `npx vite --port 1431`, poi `/world.html`. In sviluppo `window.__world.jumpTo(metri)`.
 

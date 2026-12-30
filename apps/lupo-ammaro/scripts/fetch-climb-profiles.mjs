@@ -66,8 +66,10 @@ const CLIMBS = [
     name: "Oude Kwaremont",
     source: "OSRM bike + OpenTopoData DEM (Kluisbergen, pavé)",
     waypoints: [
-      [3.52604, 50.78195],
-      [3.518, 50.765],
+      [3.5252033, 50.7844066],
+      [3.5254166, 50.7767168],
+      [3.5261181, 50.7751896],
+      [3.5307124, 50.7687181],
     ],
   },
   {
@@ -75,8 +77,8 @@ const CLIMBS = [
     name: "Paterberg",
     source: "OSRM bike + OpenTopoData eudem25m (Oude Paterbergstraat)",
     waypoints: [
-      [3.54723, 50.78175],
-      [3.5495, 50.779],
+      [3.5439863, 50.7826535],
+      [3.5490232, 50.7820663],
     ],
   },
   {

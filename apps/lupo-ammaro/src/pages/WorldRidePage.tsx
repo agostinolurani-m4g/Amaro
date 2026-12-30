@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { trainerGrade } from "../../shared/engine/worldPhysics.mjs";
 import { connectTrainer, endSession, pauseSession, resumeSession, setControlMode, startSession } from "../hooks/useBle";
 import { useWBalance } from "../hooks/useLivePhysio";
+import { FINISH_CHEER, pickCheer } from "../lib/worldCheers";
 import { formatClock } from "../lib/workoutEngine";
+import { profileSpan } from "../world/data";
 import { WorldScene, type RideState } from "../world/scene";
 import type { WorldChoice } from "./WorldPage";
 import type { ConnectionState, SessionSummary, Telemetry, UserProfile } from "../types";
@@ -48,6 +50,10 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
   const deviceId = useRef(connection.deviceId);
   const [lost, setLost] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
+  const [cheer, setCheer] = useState<string | null>(null);
+  const lastCheer = useRef<string | null>(null);
+  /** secondi di pedalata prima del prossimo incitamento */
+  const cheerIn = useRef(4);
 
   const watts = choice.demo ? demoWatts : (telemetry?.power ?? 0);
   const cadence = choice.demo ? (demoWatts > 0 ? 84 : 0) : (telemetry?.cadence ?? (watts > 0 ? 80 : 0));
@@ -146,6 +152,14 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
       const state = s.state;
       setRide(state);
       if (!state.finished) setElapsed((t) => t + dt);
+      cheerIn.current -= dt;
+      if (cheerIn.current <= 0 && !state.finished && s.input.watts > 0) {
+        const effort = s.input.watts / Math.max(80, profile.ftpWatts);
+        const text = pickCheer({ gradePercent: state.gradePercent, leftM: state.leftM, effort }, lastCheer.current);
+        lastCheer.current = text;
+        setCheer(text);
+        cheerIn.current = 40 + Math.random() * 35;
+      }
       sinceGrade += dt;
       if (sinceGrade >= 1) {
         sinceGrade = 0;
@@ -153,7 +167,13 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
       }
     }, 250);
     return () => window.clearInterval(id);
-  }, [riding, choice.demo, sendGrade, trainerLost]);
+  }, [riding, choice.demo, sendGrade, trainerLost, profile.ftpWatts]);
+
+  useEffect(() => {
+    if (!cheer) return;
+    const id = window.setTimeout(() => setCheer(null), 4500);
+    return () => window.clearTimeout(id);
+  }, [cheer]);
 
   useEffect(() => {
     if (choice.demo || connection.status === "connected" || !riding) return;
@@ -228,7 +248,7 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
     const hs = shape.map((p) => p[1]);
     const low = Math.min(...hs);
     const high = Math.max(...hs);
-    const xy = shape.map(([d, h]) => [((d - x0) / (x1 - x0)) * 1000, 92 - ((h - low) / (high - low || 1)) * 80]);
+    const xy = shape.map(([d, h]) => [((d - x0) / (x1 - x0)) * 1000, 92 - ((h - low) / profileSpan(low, high, x1 - x0)) * 80]);
     return { points: xy.map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" "), xy, total: x1 - x0 };
   }, [shape]);
 
@@ -306,9 +326,16 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
         </>
       )}
 
+      {hud && cheer && riding && !ride?.finished && (
+        <p className="world-cheer" key={cheer}>
+          {cheer}
+        </p>
+      )}
+
       {ride?.finished && phase === "riding" && (
         <div className="world__center world__center--finish">
-          <h2>{choice.route.finish}</h2>
+          <h2>{FINISH_CHEER}</h2>
+          <p>{choice.route.finish}</p>
           <p>
             {formatClock(Math.floor(elapsed))} · {n1(ride.distanceM / 1000)} km · {Math.round(ride.climbedM)} m di salita
           </p>

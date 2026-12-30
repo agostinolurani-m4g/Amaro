@@ -1,19 +1,128 @@
 /**
- * Prepara la mappa di Amaralta (Alta Valtellina) in src/world/data/.
+ * Prepara le mappe di Amaralta in src/world/data/<zona>/: l'Alta Valtellina e le "Salite Amaro".
  * Scarica una volta sola in .world-cache/ e poi lavora sempre da lì:
- *   node scripts/bake-world.mjs
+ *   node scripts/bake-world.mjs [zona …]     (senza nomi: tutte)
+ * I giri del club (`giro`) partono da un tracciato registrato, da copiare in .world-cache/<zona>/track.gpx:
+ * resta solo sul computer di chi prepara la mappa e non va mai committato.
  * Quote: Terrain Tiles (Mapzen/AWS). Strade, boschi, edifici, luoghi: OpenStreetMap (ODbL).
  */
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import zlib from "node:zlib";
+import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const CACHE = path.join(ROOT, ".world-cache");
-const OUT = path.join(ROOT, "src/world/data");
+const BORMIO = [10.3705, 46.4677];
+/** Punti di passaggio delle Salite Amaro: gli stessi di fetch-climb-profiles.mjs. */
+const climb = (id, via, extra = {}) => {
+  const lon = via.map((p) => p[0]), lat = via.map((p) => p[1]);
+  const box = (km) => {
+    const dLat = km / 111.2, dLon = dLat / Math.cos((lat[0] * Math.PI) / 180);
+    const f = (v, up) => (up ? Math.ceil : Math.floor)(v * 1000) / 1000;
+    return { south: f(Math.min(...lat) - dLat), west: f(Math.min(...lon) - dLon), north: f(Math.max(...lat) + dLat, 1), east: f(Math.max(...lon) + dLon, 1) };
+  };
+  return { bbox: box(7), near: box(3.5), routes: [{ id, via }], ...extra };
+};
+/** Un giro registrato: riquadro e punti di passaggio si ricavano dal tracciato quando si prepara la zona. */
+function giro(id) {
+  return { giro: true, routes: [{ id }], maxGrade: 0.03, lambda: 2e6, outlier: 2 };
+}
+const REGIONS = {
+  "alta-valtellina": {
+    bbox: { south: 46.33, west: 10.2, north: 46.64, east: 10.62 },
+    routes: [
+      { id: "stelvio-bormio", via: [BORMIO, [10.45308, 46.52863]] },
+      { id: "gavia-bormio", via: [BORMIO, [10.48733, 46.34348]] },
+      { id: "stelvio-prato", via: [[10.5912, 46.6194], [10.45308, 46.52863]] },
+      { id: "cancano", via: [BORMIO, [10.3098, 46.5023], [10.3192, 46.5163]] },
+      { id: "bormio-2000", via: [BORMIO, [10.3885, 46.4443]] },
+      { id: "piana", via: [BORMIO, [10.3529, 46.4849], [10.2951, 46.4891]] },
+    ],
+    peaks: /Ortles$|Gran Zebrù|^Monte Cevedale|^Monte Zebrù$|Cima de' Piazzi|Punta San Matteo|Pizzo Tresero|^Monte Cristallo|^Monte Confinale|Cima di Solda|Monte Pasquale/,
+    towns: /^(Bormio|Premadio|Isolaccia|Pedenosso|Cepina|Piatta|Prato|Santa Caterina|Prad am|Stilfs|Trafoi|Gomagoi|Molina|Valdidentro)/,
+  },
+  gavia: climb("gavia", [[10.50866, 46.2586], [10.48733, 46.34348]]),
+  "alpe-huez": climb("alpe-huez", [[6.0385, 45.0545], [6.0678, 45.0902]]),
+  giau: climb("giau", [[12.0345, 46.4514], [12.0535, 46.4828]]),
+  finestre: climb("finestre", [[7.0505, 45.138], [7.05334, 45.07203]]),
+  nivolet: climb("nivolet", [[7.2324, 45.43248], [7.14232, 45.47921]]),
+  lesima: climb("lesima", [[9.272, 44.712], [9.2565, 44.6785]]),
+  pentema: climb("pentema", [[9.15835, 44.5194], [9.14592, 44.54732]]),
+  // Nodi OSM delle strade in pavé (Broektestraat, Kwaremontplein, Schilderstraat; Paterbergstraat):
+  // i punti di fetch-climb-profiles.mjs portavano sulla Ronse Baan e sulla Lamontstraat.
+  kwaremont: climb("kwaremont", [[3.5252033, 50.7844066], [3.5254166, 50.7767168], [3.5261181, 50.7751896], [3.5307124, 50.7687181]], { flanders: true }),
+  // muro di 360 m: lisciatura corta, per non spianare la parte ripida
+  paterberg: climb("paterberg", [[3.5439863, 50.7826535], [3.5490232, 50.7820663]], { maxGrade: 0.21, lambda: 3000, flanders: true }),
+  // Quasi in piano: quote molto lisciate, il modello a 30 m vede tetti e alberi come gobbe.
+  robecchino: giro("robecchino"),
+  zibidino: giro("zibidino"),
+};
 
-const BBOX = { south: 46.33, west: 10.2, north: 46.64, east: 10.62 };
+const ID = process.argv[2] ?? "";
+const REGION = REGIONS[ID] ?? REGIONS["alta-valtellina"];
+const CACHE = path.join(ROOT, ".world-cache", ID === "alta-valtellina" ? "" : ID);
+const OUT = path.join(ROOT, "src/world/data", ID);
+
+/* ---------- giri registrati ---------- */
+
+const metres = (a, b) => {
+  const k = (Math.PI / 180) * 6371000;
+  return Math.hypot((a[0] - b[0]) * k * Math.cos((a[1] * Math.PI) / 180), (a[1] - b[1]) * k);
+};
+
+/**
+ * Il repository è pubblico: dal tracciato si tolgono partenza e arrivo. Almeno 500 m di strada e, oltre,
+ * finché non si è fuori da un cerchio attorno a entrambi gli estremi originali. Il raggio (600–1100 m)
+ * viene dall'impronta del file, diverso ai due capi: così dai tagli non si risale al punto di partenza.
+ */
+function readTrack() {
+  const file = path.join(CACHE, "track.gpx");
+  if (!fs.existsSync(file))
+    throw new Error(`Manca il tracciato di ${ID}: copia il GPX del giro in .world-cache/${ID}/track.gpx (non va committato).`);
+  const text = fs.readFileSync(file, "utf8");
+  const all = [...text.matchAll(/<trkpt\b[^>]*>/g)].map(([tag]) => [
+    Number(/\blon="([^"]+)"/.exec(tag)[1]),
+    Number(/\blat="([^"]+)"/.exec(tag)[1]),
+  ]);
+  if (all.length < 100) throw new Error(`Tracciato di ${ID} vuoto o illeggibile`);
+  const d = [0];
+  for (let i = 1; i < all.length; i += 1) d.push(d[i - 1] + metres(all[i - 1], all[i]));
+  const hash = crypto.createHash("sha256").update(text).digest();
+  const radius = [600 + (hash.readUInt16BE(0) % 500), 600 + (hash.readUInt16BE(2) % 500)];
+  const ends = [all[0], all[all.length - 1]];
+  const out = (p) => metres(p, ends[0]) > radius[0] && metres(p, ends[1]) > radius[1];
+  let i0 = 0, i1 = all.length - 1;
+  while (i0 < all.length && (d[i0] < 500 || !out(all[i0]))) i0 += 1;
+  while (i1 > i0 && (d[all.length - 1] - d[i1] < 500 || !out(all[i1]))) i1 -= 1;
+  const points = all.slice(i0, i1 + 1);
+  let near = 0;
+  for (let i = i0 + 1; i <= i1; i += 1) if (ends.some((e) => metres(all[i], e) <= 500)) near += d[i] - d[i - 1];
+  if (near > 0) console.warn(`  ATTENZIONE: a metà giro si ripassa entro 500 m da partenza o arrivo per ${Math.round(near)} m`);
+  console.log(`Tracciato: ${(d[d.length - 1] / 1000).toFixed(2)} km registrati, ${((d[i1] - d[i0]) / 1000).toFixed(2)} km dopo il taglio`);
+  return { points, ends, radius, length: d[i1] - d[i0] };
+}
+
+/** Riquadro attorno al tracciato tagliato, con margine; mai centrato sulla partenza. */
+function giroBoxes(track) {
+  const lon = track.points.map((p) => p[0]), lat = track.points.map((p) => p[1]);
+  const bounds = { south: Math.min(...lat), north: Math.max(...lat), west: Math.min(...lon), east: Math.max(...lon) };
+  const grow = (km, more = 0) => {
+    const dLat = km / 111.2, dLon = dLat / Math.cos((bounds.south * Math.PI) / 180);
+    const f = (v, up) => (up ? Math.ceil(v * 100) : Math.floor(v * 100)) / 100;
+    return { south: f(bounds.south - dLat), west: f(bounds.west - dLon), north: f(bounds.north + dLat + more / 111.2, 1), east: f(bounds.east + dLon + more / 78, 1) };
+  };
+  let bbox = grow(5);
+  const centre = [(bbox.west + bbox.east) / 2, (bbox.south + bbox.north) / 2];
+  if (metres(centre, track.ends[0]) < 1500) bbox = grow(5, 2);
+  return { bbox, near: grow(0.3) };
+}
+
+const TRACK = REGION.giro && process.argv.length === 3 && REGIONS[ID] ? readTrack() : null;
+if (TRACK) Object.assign(REGION, giroBoxes(TRACK));
+
+const BBOX = REGION.bbox ?? REGIONS["alta-valtellina"].bbox;
 const LON0 = (BBOX.west + BBOX.east) / 2;
 const LAT0 = (BBOX.south + BBOX.north) / 2;
 const M_PER_DEG = (Math.PI / 180) * 6371000;
@@ -21,38 +130,53 @@ const KX = M_PER_DEG * Math.cos((LAT0 * Math.PI) / 180);
 const CELL = 30;
 const STEP = 5;
 const ZOOM = 13;
-const MAX_GRADE = 0.15;
+const MAX_GRADE = REGION.maxGrade ?? 0.15;
 
 /** x verso est, z verso sud (come Three.js con il nord a -z). */
 const toLocal = (lon, lat) => [(lon - LON0) * KX, -(lat - LAT0) * M_PER_DEG];
 const toLonLat = (x, z) => [x / KX + LON0, -z / M_PER_DEG + LAT0];
 
-const BORMIO = [10.3705, 46.4677];
-const ROUTES = [
-  { id: "stelvio-bormio", via: [BORMIO, [10.45308, 46.52863]] },
-  { id: "gavia-bormio", via: [BORMIO, [10.48733, 46.34348]] },
-  { id: "stelvio-prato", via: [[10.5912, 46.6194], [10.45308, 46.52863]] },
-  { id: "cancano", via: [BORMIO, [10.3098, 46.5023], [10.3192, 46.5163]] },
-  { id: "bormio-2000", via: [BORMIO, [10.3885, 46.4443]] },
-  { id: "piana", via: [BORMIO, [10.3529, 46.4849], [10.2951, 46.4891]] },
-];
+const ROUTES = REGION.routes;
 
+const NEAR = REGION.near ?? BBOX;
 const B = `${BBOX.south},${BBOX.west},${BBOX.north},${BBOX.east}`;
+const R = `${NEAR.south},${NEAR.west},${NEAR.north},${NEAR.east}`;
 const QUERIES = {
-  roads: `[out:json][timeout:120];(way(${B})[highway~"^(primary|secondary|tertiary|unclassified|residential|living_street|primary_link|secondary_link)$"];way(${B})[highway~"^(service|track)$"][surface~"^(asphalt|paved|concrete|compacted|fine_gravel|gravel)$"];);out body geom;`,
+  roads: `[out:json][timeout:120];(way(${R})[highway~"^(primary|secondary|tertiary|unclassified|residential|living_street|primary_link|secondary_link)$"];way(${R})[highway~"^(service|track)$"][surface~"^(asphalt|paved|concrete|compacted|fine_gravel|gravel)$"];);out body geom;`,
   cover: `[out:json][timeout:200];(way(${B})[natural~"^(wood|glacier|water)$"];way(${B})[landuse~"^(forest|residential|reservoir)$"];relation(${B})[natural~"^(wood|glacier|water)$"];relation(${B})[landuse~"^(forest|reservoir)$"];);out geom;`,
   places: `[out:json][timeout:100];(node(${B})[place~"^(town|village|hamlet)$"];node(${B})[mountain_pass=yes];node(${B})[natural=saddle][name];node(${B})[natural=peak][name][ele];nwr(${B})[man_made=tower][name];nwr(${B})[historic][name~"Torr|Fraele"];nwr(${B})[tourism=alpine_hut][name];nwr(${B})[name~"Bormio 2000|Torri di Fraele|Cancano"];);out center tags;`,
-  buildings: `[out:json][timeout:200];way(${B})[building];out geom tags;`,
+  buildings: `[out:json][timeout:200];way(${R})[building];out geom tags;`,
 };
+if (REGION.giro) {
+  // anche strade minori, ciclabili e sterrati percorsi
+  QUERIES.roads = `[out:json][timeout:180];way(${R})[highway~"^(primary|secondary|tertiary|unclassified|residential|living_street|primary_link|secondary_link|tertiary_link|service|track|cycleway|path|pedestrian|footway|bridleway)$"];out body geom;`;
+}
 
 async function osm(name) {
   const file = path.join(CACHE, `${name}.json`);
   if (!fs.existsSync(file)) {
     console.log(`Scarico ${name}...`);
-    const url = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(QUERIES[name])}`;
-    const res = await fetch(url, { headers: { "User-Agent": "world-bake/1.0" } });
+    const data = `data=${encodeURIComponent(QUERIES[name])}`;
+    // le richieste lunghe (elenchi di strade) non stanno nell'indirizzo
+    const long = data.length > 4000;
+    const url = `https://overpass-api.de/api/interpreter${long ? "" : `?${data}`}`;
+    let res;
+    for (let attempt = 1; ; attempt += 1) {
+      res = await fetch(url, {
+        headers: { "User-Agent": "world-bake/1.0", ...(long && { "Content-Type": "application/x-www-form-urlencoded" }) },
+        ...(long && { method: "POST", body: data }),
+      });
+      if (![429, 504].includes(res.status) || attempt === 5) break;
+      console.log(`  server occupato (${res.status}), riprovo fra ${attempt * 20} s`);
+      await new Promise((resolve) => setTimeout(resolve, attempt * 20000));
+    }
     if (!res.ok) throw new Error(`Overpass ${res.status}`);
-    fs.writeFileSync(file, await res.text());
+    const text = await res.text();
+    const { remark } = JSON.parse(text);
+    if (remark) throw new Error(`Overpass: ${remark}`);
+    fs.writeFileSync(file, text);
+    // il server è gratuito e condiviso: una richiesta alla volta, con calma
+    await new Promise((resolve) => setTimeout(resolve, 12000));
   }
   return JSON.parse(fs.readFileSync(file, "utf8")).elements;
 }
@@ -109,7 +233,7 @@ const pxY = (lat) => {
 };
 
 async function loadDem() {
-  const dir = path.join(CACHE, `terrarium-${ZOOM}`);
+  const dir = path.join(ROOT, ".world-cache", `terrarium-${ZOOM}`);
   fs.mkdirSync(dir, { recursive: true });
   const x0 = Math.floor((pxX(BBOX.west) - 20) / 256), x1 = Math.floor((pxX(BBOX.east) + 20) / 256);
   const y0 = Math.floor((pxY(BBOX.north) - 20) / 256), y1 = Math.floor((pxY(BBOX.south) + 20) / 256);
@@ -147,13 +271,68 @@ async function loadDem() {
   };
 }
 
+/**
+ * In pianura il modello a 30 m vede tetti e alberi come colline: la strada finirebbe in trincea.
+ * Prima si tolgono le gobbe isolate (minimo poi massimo su ~100 m per lato), poi si sfuma.
+ */
+function flatten(dem) {
+  const [xw, zn] = toLocal(BBOX.west, BBOX.north), [xe, zs] = toLocal(BBOX.east, BBOX.south);
+  const x0 = Math.floor(xw) - 2 * CELL, z0 = Math.floor(zn) - 2 * CELL;
+  const cols = Math.ceil((xe - xw) / CELL) + 5, rows = Math.ceil((zs - zn) / CELL) + 5;
+  let grid = new Float32Array(cols * rows);
+  for (let r = 0; r < rows; r += 1) for (let c = 0; c < cols; c += 1) grid[r * cols + c] = dem(x0 + c * CELL, z0 + r * CELL);
+  const sweep = (reach, pick) => {
+    for (const [dc, dr] of [[1, 0], [0, 1]]) {
+      const out = new Float32Array(grid.length), values = [];
+      for (let r = 0; r < rows; r += 1)
+        for (let c = 0; c < cols; c += 1) {
+          values.length = 0;
+          for (let k = -reach; k <= reach; k += 1)
+            values.push(grid[Math.min(rows - 1, Math.max(0, r + k * dr)) * cols + Math.min(cols - 1, Math.max(0, c + k * dc))]);
+          out[r * cols + c] = pick(values);
+        }
+      grid = out;
+    }
+  };
+  const mean = (v) => v.reduce((a, b) => a + b, 0) / v.length;
+  sweep(3, (v) => Math.min(...v));
+  sweep(3, (v) => Math.max(...v));
+  sweep(5, mean);
+  sweep(5, mean);
+  return (x, z) => {
+    const fx = Math.min(cols - 1.001, Math.max(0, (x - x0) / CELL)), fz = Math.min(rows - 1.001, Math.max(0, (z - z0) / CELL));
+    const c = Math.floor(fx), r = Math.floor(fz), u = fx - c, v = fz - r, k = r * cols + c;
+    return (grid[k] * (1 - u) + grid[k + 1] * u) * (1 - v) + (grid[k + cols] * (1 - u) + grid[k + cols + 1] * u) * v;
+  };
+}
+
 /* ---------- strade ---------- */
+
+/** Fondo diverso dall'asfalto: "g" sterrato, "c" pavé (le lastre contano solo nelle Fiandre). */
+function floorOf(surface) {
+  if (/^(gravel|fine_gravel|compacted|unpaved|dirt|ground|pebblestone)$/.test(surface)) return "g";
+  if (/^(sett|cobblestone|unhewn_cobblestone)$/.test(surface) || (REGION.flanders && surface === "paving_stones")) return "c";
+  return "";
+}
+
+/** Intervalli di punti con quel fondo: uniti se distano meno di 30 m, scartati se lunghi meno di 30 m. */
+function stretches(floors, code, spacing) {
+  const out = [];
+  floors.forEach((f, i) => {
+    if (f !== code) return;
+    const last = out[out.length - 1];
+    if (last && (i - last[1] === 1 || (i - last[1]) * spacing < 30)) last[1] = i;
+    else out.push([i, i]);
+  });
+  return out.filter(([a, b]) => (b - a) * spacing >= 30);
+}
 
 function buildOsmGraph(ways) {
   const nodes = new Map();
   for (const way of ways) {
     const factor = /primary|secondary/.test(way.tags.highway) ? 1 : way.tags.highway === "tertiary" ? 1.15 : way.tags.highway === "unclassified" ? 1.3 : 2;
-    const kind = way.tags.tunnel || way.tags.covered ? "t" : way.tags.bridge ? "b" : "";
+    const tunnel = REGION.giro ? way.tags.tunnel === "yes" : way.tags.tunnel || way.tags.covered;
+    const kind = tunnel ? "t" : way.tags.bridge ? "b" : "";
     way.nodes.forEach((id, i) => {
       const g = way.geometry[i];
       if (!nodes.has(id)) nodes.set(id, { p: toLocal(g.lon, g.lat), links: [] });
@@ -161,9 +340,23 @@ function buildOsmGraph(ways) {
       const prev = way.nodes[i - 1];
       const a = nodes.get(prev), b = nodes.get(id);
       const d = Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1]);
-      const info = { d, cost: d * factor, kind, name: way.tags.name ?? way.tags.ref ?? "" };
-      a.links.push({ to: id, ...info });
-      b.links.push({ to: prev, ...info });
+      const name = way.tags.name ?? way.tags.ref ?? "";
+      const floor = floorOf(way.tags.surface);
+      const join = (from, to, len) => {
+        const info = { d: len, cost: len * factor, kind, floor, name, way: way.id };
+        nodes.get(from).links.push({ to, ...info });
+        nodes.get(to).links.push({ to: from, ...info });
+      };
+      // nei giri un punto ogni ~12 m: il tracciato si aggancia alla strada e non al bivio più vicino
+      const steps = REGION.giro ? Math.max(1, Math.ceil(d / 12)) : 1;
+      let last = prev;
+      for (let k = 1; k < steps; k += 1) {
+        const mid = `${way.id}.${i}.${k}`;
+        nodes.set(mid, { p: [a.p[0] + ((b.p[0] - a.p[0]) * k) / steps, a.p[1] + ((b.p[1] - a.p[1]) * k) / steps], links: [] });
+        join(last, mid, d / steps);
+        last = mid;
+      }
+      join(last, id, d / steps);
     });
   }
   return nodes;
@@ -239,6 +432,208 @@ function route(nodes, via) {
   return out;
 }
 
+/* ---------- tracciato registrato → strade ---------- */
+
+function cells(size) {
+  const map = new Map();
+  return {
+    add: (x, z, value) => {
+      const k = `${Math.floor(x / size)},${Math.floor(z / size)}`;
+      (map.get(k) ?? map.set(k, []).get(k)).push(value);
+    },
+    around: (x, z, reach = 1) => {
+      const out = [], cx = Math.floor(x / size), cz = Math.floor(z / size);
+      for (let a = -reach; a <= reach; a += 1)
+        for (let b = -reach; b <= reach; b += 1) out.push(...(map.get(`${cx + a},${cz + b}`) ?? []));
+      return out;
+    },
+  };
+}
+
+/** Distanza da una spezzata (in metri locali), fino a `size`; oltre vale `size`. */
+function distanceTo(line, size = 100) {
+  const index = cells(size);
+  for (let i = 1; i < line.length; i += 1) {
+    const [ax, az] = line[i - 1], [bx, bz] = line[i];
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / (size / 2)));
+    for (let k = 0; k < n; k += 1)
+      index.add(ax + ((bx - ax) * (k + 0.5)) / n, az + ((bz - az) * (k + 0.5)) / n, [ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n, (bx - ax) / n, (bz - az) / n]);
+  }
+  return (x, z) => {
+    let best = size;
+    for (const [ax, az, dx, dz] of index.around(x, z)) {
+      const t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      best = Math.min(best, Math.hypot(ax + dx * t - x, az + dz * t - z));
+    }
+    return best;
+  };
+}
+
+/** Punti equidistanti lungo una spezzata. */
+function every(line, step) {
+  const out = [line[0]];
+  let left = step;
+  for (let i = 1; i < line.length; i += 1) {
+    const [ax, az] = line[i - 1], [bx, bz] = line[i];
+    const l = Math.hypot(bx - ax, bz - az);
+    let at = left;
+    for (; at <= l; at += step) out.push([ax + ((bx - ax) * at) / l, az + ((bz - az) * at) / l]);
+    left = at - l;
+  }
+  out.push(line[line.length - 1]);
+  return out;
+}
+
+/**
+ * Il percorso di strade che meglio segue il tracciato (Viterbi): per ogni punto ogni 30 m si tengono
+ * le strade vicine e si sceglie la sequenza in cui la strada fatta fra due punti è lunga quanto il
+ * tracciato e gli resta accanto. Un punto agganciato alla strada sbagliata costa un'andata e ritorno,
+ * quindi non viene scelto.
+ */
+function match(nodes, track) {
+  const line = track.points.map((p) => toLocal(...p));
+  const off = distanceTo(line);
+  const grid = cells(30);
+  for (const [id, n] of nodes) if (n.links.length) grid.add(n.p[0], n.p[1], id);
+  const offCache = new Map();
+  const offAt = (id) => offCache.get(id) ?? offCache.set(id, off(...nodes.get(id).p)).get(id);
+
+  const candidates = ([x, z]) => {
+    for (const reach of [30, 60]) {
+      const byWay = new Map();
+      for (const id of grid.around(x, z, Math.ceil(reach / 30))) {
+        const n = nodes.get(id), d = Math.hypot(n.p[0] - x, n.p[1] - z);
+        if (d > reach) continue;
+        for (const l of n.links) if (!(byWay.get(l.way)?.d <= d)) byWay.set(l.way, { id, d });
+      }
+      const seen = new Set();
+      const best = [...byWay.values()].sort((a, b) => a.d - b.d).filter((c) => !seen.has(c.id) && seen.add(c.id));
+      if (best.length) return best.slice(0, 8);
+    }
+    return [];
+  };
+
+  /** Dijkstra breve: si ferma oltre `limit` metri di strada o quando ha trovato tutti i bersagli. */
+  const reach = (from, targets, limit) => {
+    const best = new Map([[from, { cost: 0, len: 0, prev: null }]]), done = new Set(), open = [from], wanted = new Set(targets);
+    while (open.length && wanted.size) {
+      let k = 0;
+      for (let i = 1; i < open.length; i += 1) if (best.get(open[i]).cost < best.get(open[k]).cost) k = i;
+      const id = open[k];
+      open[k] = open[open.length - 1];
+      open.pop();
+      if (done.has(id)) continue;
+      done.add(id);
+      wanted.delete(id);
+      const here = best.get(id);
+      for (const l of nodes.get(id).links) {
+        const len = here.len + l.d;
+        if (len > limit) continue;
+        const cost = here.cost + l.d * (1 + (offAt(l.to) / 12) ** 2);
+        if (cost < (best.get(l.to)?.cost ?? Infinity)) {
+          best.set(l.to, { cost, len, prev: id });
+          open.push(l.to);
+        }
+      }
+    }
+    return best;
+  };
+
+  const samples = every(line, 30);
+  let states = null, at = null, skipped = 0, breaks = 0;
+  const unwind = (state) => {
+    const parts = [];
+    for (let s = state; s; s = s.from) parts.push(s.path);
+    return parts.reverse().flat();
+  };
+  const done = [];
+  for (const point of samples) {
+    const found = candidates(point);
+    if (!found.length) {
+      skipped += 1;
+      continue;
+    }
+    if (!states) {
+      states = found.map((c) => ({ id: c.id, score: (c.d / 10) ** 2, path: [c.id], from: null }));
+      at = point;
+      continue;
+    }
+    const gap = Math.hypot(point[0] - at[0], point[1] - at[1]);
+    let next = [];
+    for (const limit of [gap * 2 + 120, gap * 4 + 800]) {
+      const top = new Map();
+      for (const s of states) {
+        const tree = reach(s.id, found.map((c) => c.id), limit);
+        for (const c of found) {
+          const hit = tree.get(c.id);
+          if (!hit) continue;
+          const score = s.score + (c.d / 10) ** 2 / 2 + Math.abs(hit.len - gap) / 8 + (hit.cost - hit.len) / 30;
+          if (score >= (top.get(c.id)?.score ?? Infinity)) continue;
+          const steps = [];
+          for (let id = c.id; id !== s.id; id = tree.get(id).prev) steps.push(id);
+          top.set(c.id, { id: c.id, score, path: steps.reverse(), from: s });
+        }
+      }
+      next = [...top.values()];
+      if (next.length) break;
+    }
+    if (!next.length) {
+      // strada interrotta nei dati: si riparte da capo e i due pezzi si uniscono dopo
+      done.push(unwind(states.reduce((a, b) => (a.score <= b.score ? a : b))));
+      states = found.map((c) => ({ id: c.id, score: (c.d / 10) ** 2, path: [c.id], from: null }));
+      breaks += 1;
+    } else states = next;
+    at = point;
+  }
+  done.push(unwind(states.reduce((a, b) => (a.score <= b.score ? a : b))));
+
+  let out = done[0];
+  for (const piece of done.slice(1)) {
+    const { dist, prev } = dijkstra(nodes, out[out.length - 1]);
+    if (!dist.has(piece[0])) throw new Error("Percorso spezzato: mancano strade fra due pezzi del tracciato");
+    const leg = [];
+    for (let id = piece[0]; id !== out[out.length - 1]; id = prev.get(id)) leg.push(id);
+    out = out.concat(leg.reverse(), piece.slice(1));
+  }
+
+  // via le punte: andata e ritorno di pochi metri sulla stessa strada
+  const clean = [];
+  for (const id of out) {
+    if (clean[clean.length - 1] === id) continue;
+    let back = -1, len = 0;
+    for (let i = clean.length - 1; i > 0 && len < 150; i -= 1) {
+      len += Math.hypot(...nodes.get(clean[i]).p.map((v, c) => v - nodes.get(clean[i - 1]).p[c]));
+      if (clean[i - 1] === id && len < 150) back = i - 1;
+    }
+    if (back >= 0) clean.length = back + 1;
+    else clean.push(id);
+  }
+  // anche agganciato alle strade, il percorso non deve rientrare vicino a partenza e arrivo
+  const ends = track.ends.map((p) => toLocal(...p));
+  const inside = (id) => ends.some((e, i) => Math.hypot(nodes.get(id).p[0] - e[0], nodes.get(id).p[1] - e[1]) <= track.radius[i]);
+  while (clean.length && inside(clean[0])) clean.shift();
+  while (clean.length && inside(clean[clean.length - 1])) clean.pop();
+  console.log(`Aggancio: ${samples.length} punti, ${skipped} senza strada vicina, ${breaks} interruzioni`);
+  return clean;
+}
+
+/** Quanto il percorso preparato somiglia al tracciato tagliato. */
+function report(edges, legs, track) {
+  const road = legs.flatMap(([e, rev]) => (rev ? [...edges[e].pts].reverse() : edges[e].pts));
+  const line = track.points.map((p) => toLocal(...p));
+  const share = (from, to) => {
+    const off = distanceTo(to), pts = every(from, 5).map((p) => off(...p));
+    return { within: (100 * pts.filter((d) => d <= 25).length) / pts.length, worst: Math.max(...pts) };
+  };
+  const length = legs.reduce((s, [e]) => s + edges[e].len, 0);
+  const a = share(road, line), b = share(line, road);
+  console.log(
+    `Aderenza: ${a.within.toFixed(1)}% del percorso entro 25 m dal tracciato (massimo ${a.worst.toFixed(0)} m), ` +
+      `${b.within.toFixed(1)}% del tracciato entro 25 m dal percorso (massimo ${b.worst.toFixed(0)} m), ` +
+      `lunghezza ${(length / 1000).toFixed(2)} km contro ${(track.length / 1000).toFixed(2)} km (${((length / track.length - 1) * 100).toFixed(1)}%)`,
+  );
+}
+
 /** Unisce i percorsi in un grafo: un tratto per ogni pezzo di strada tra due bivi. */
 function contract(nodes, paths) {
   const adj = new Map();
@@ -277,19 +672,20 @@ function contract(nodes, paths) {
 
 /** Punti ogni ~5 m, con gli spigoli appena arrotondati. */
 function resample(nodes, chain) {
-  const src = [], kinds = [], names = [];
+  const src = [], kinds = [], floors = [], names = [];
   let total = 0;
   chain.forEach((id, i) => {
     if (i > 0) {
       const l = nodes.get(chain[i - 1]).links.find((k) => k.to === id);
       total += l.d;
       kinds.push(l.kind);
+      floors.push(l.floor);
       names.push(l.name);
     }
     src.push([...nodes.get(id).p, total]);
   });
   const n = Math.max(2, Math.round(total / STEP));
-  const pts = [], kind = [], name = [];
+  const pts = [], kind = [], floor = [], name = [];
   let k = 0;
   for (let i = 0; i <= n; i += 1) {
     const d = (total * i) / n;
@@ -297,6 +693,7 @@ function resample(nodes, chain) {
     const t = Math.min(1, Math.max(0, (d - src[k][2]) / Math.max(1e-6, src[k + 1][2] - src[k][2])));
     pts.push([src[k][0] + (src[k + 1][0] - src[k][0]) * t, src[k][1] + (src[k + 1][1] - src[k][1]) * t]);
     kind.push(kinds[k]);
+    floor.push(floors[k]);
     name.push(names[k]);
   }
   for (let pass = 0; pass < 3; pass += 1) {
@@ -304,22 +701,27 @@ function resample(nodes, chain) {
     for (let i = 1; i < pts.length - 1; i += 1)
       for (const c of [0, 1]) pts[i][c] = (old[i - 1][c] + 2 * old[i][c] + old[i + 1][c]) / 4;
   }
-  return { pts, kind, name };
+  return { pts, kind, floor, name };
 }
 
 /**
- * Quota della strada: curva più liscia possibile che segue il terreno (Whittaker, estremi fissi).
+ * Quota della strada: curva più liscia possibile che segue il terreno (Whittaker).
+ * `fixed`: quote già decise dove il percorso passa su un tratto comune, così ai bivi non ci sono scalini.
  * In galleria il terreno sopra non conta; i punti molto lontani dalla curva pesano sempre meno.
  */
-function roadHeights(raw, kind, lambda = 60000) {
-  const n = raw.length;
+function roadHeights(terrain, kind, fixed, lambda = REGION.lambda ?? 60000) {
+  const n = terrain.length;
+  const raw = terrain.map((v, i) => fixed[i] ?? v);
   const base = kind.map((k) => (k === "t" ? 0 : k === "b" ? 0.05 : 1));
   // vicino agli imbocchi la griglia delle quote vede ancora la montagna
   const w0 = base.map((v, i) => {
     for (let j = Math.max(0, i - 4); j <= Math.min(n - 1, i + 4); j += 1) if (base[j] === 0) return 0;
     return v;
   });
-  w0[0] = w0[n - 1] = 1e7;
+  w0[0] = w0[n - 1] = REGION.giro ? 1 : 1000;
+  fixed.forEach((v, i) => {
+    if (v != null) w0[i] = 1e7;
+  });
   let w = [...w0], h = [...raw];
   for (let iter = 0; iter < 8; iter += 1) {
     // (W + λ D'D) h = W raw, matrice a 5 diagonali, fattorizzazione LDL'
@@ -343,7 +745,7 @@ function roadHeights(raw, kind, lambda = 60000) {
     for (let i = n - 1; i >= 0; i -= 1)
       y[i] = y[i] / d[i] - (i + 1 < n ? l1[i] * y[i + 1] : 0) - (i + 2 < n ? l2[i] * y[i + 2] : 0);
     h = Array.from(y);
-    w = w0.map((v, i) => (v >= 1e6 ? v : v / (1 + ((raw[i] - h[i]) / 5) ** 2)));
+    w = w0.map((v, i) => (v >= 1000 ? v : v / (1 + ((raw[i] - h[i]) / (REGION.outlier ?? 5)) ** 2)));
   }
   const max = MAX_GRADE * STEP;
   for (let pass = 0; pass < 4000; pass += 1) {
@@ -353,11 +755,18 @@ function roadHeights(raw, kind, lambda = 60000) {
       if (over <= 1e-3) continue;
       worst = Math.max(worst, over);
       const s = Math.sign(h[i] - h[i - 1]) * over;
-      if (i === 1) h[i] -= s;
-      else if (i === n - 1) h[i - 1] += s;
+      const stuckA = fixed[i - 1] != null, stuckB = fixed[i] != null;
+      if (stuckA && stuckB) continue;
+      if (stuckA) h[i] -= s;
+      else if (stuckB) h[i - 1] += s;
       else { h[i - 1] += s / 2; h[i] -= s / 2; }
     }
     if (worst < 0.01) break;
+  }
+  // il taglio delle pendenze lascia spigoli: sul rullo sarebbero strappi
+  for (let pass = 0; pass < 40; pass += 1) {
+    const old = [...h];
+    for (let i = 1; i < n - 1; i += 1) if (fixed[i] == null) h[i] = (old[i - 1] + 2 * old[i] + old[i + 1]) / 4;
   }
   return h;
 }
@@ -470,9 +879,6 @@ function boxes(elements, distance) {
   return out;
 }
 
-const MAIN_PEAKS = /Ortles$|Gran Zebrù|^Monte Cevedale|^Monte Zebrù$|Cima de' Piazzi|Punta San Matteo|Pizzo Tresero|^Monte Cristallo|^Monte Confinale|Cima di Solda|Monte Pasquale/;
-const PLACES = /^(Bormio|Premadio|Isolaccia|Pedenosso|Cepina|Piatta|Prato|Santa Caterina|Prad am|Stilfs|Trafoi|Gomagoi|Molina|Valdidentro)/;
-
 function places(elements) {
   const out = [], seen = new Set();
   for (const e of elements) {
@@ -480,12 +886,18 @@ function places(elements) {
     if (!t.name || !c.lon) continue;
     const type = t.natural === "peak" ? "peak" : t.place && t.place !== "hamlet" ? "town" : null;
     if (!type || seen.has(t.name)) continue;
-    if (type === "peak" ? !MAIN_PEAKS.test(t.name) : !PLACES.test(t.name)) continue;
+    if (type === "peak" ? REGION.peaks && !REGION.peaks.test(t.name) : REGION.towns && !REGION.towns.test(t.name)) continue;
     seen.add(t.name);
     const [x, z] = toLocal(c.lon, c.lat);
     out.push({ type, name: t.name.split(" - ").pop(), x: Math.round(x), z: Math.round(z), ele: Number(t.ele) || null });
   }
-  return out;
+  if (REGION.peaks) return out;
+  // senza elenco a mano: le cime più alte, ben distanziate, così i nomi non si coprono
+  const peaks = [];
+  for (const p of out.filter((q) => q.type === "peak" && q.ele).sort((q, w) => w.ele - q.ele)) {
+    if (peaks.length < 12 && peaks.every((q) => Math.hypot(q.x - p.x, q.z - p.z) > 1800)) peaks.push(p);
+  }
+  return [...out.filter((p) => p.type === "town"), ...peaks];
 }
 
 /* ---------- main ---------- */
@@ -493,27 +905,56 @@ function places(elements) {
 async function main() {
   fs.mkdirSync(CACHE, { recursive: true });
   fs.mkdirSync(OUT, { recursive: true });
-  const dem = await loadDem();
+  const rawDem = await loadDem();
+  const dem = REGION.giro ? flatten(rawDem) : rawDem;
   const nodes = buildOsmGraph(await osm("roads"));
-  const paths = ROUTES.map((r) => route(nodes, r.via));
+  const paths = ROUTES.map((r) => (TRACK ? match(nodes, TRACK) : route(nodes, r.via)));
   const graph = contract(nodes, paths);
 
-  const nodeH = (id) => {
-    const [x, z] = nodes.get(id).p;
-    let s = 0;
-    for (let a = -1; a <= 1; a += 1) for (let b = -1; b <= 1; b += 1) s += dem(x + a * 15, z + b * 15);
-    return s / 9;
-  };
   const edges = graph.edges.map((chain) => {
-    const { pts, kind, name } = resample(nodes, chain);
-    const raw = pts.map((p) => dem(...p));
-    raw[0] = nodeH(chain[0]);
-    raw[raw.length - 1] = nodeH(chain[chain.length - 1]);
-    const h = roadHeights(raw, kind);
+    const { pts, kind, floor, name } = resample(nodes, chain);
     let len = 0;
     for (let i = 1; i < pts.length; i += 1) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-    return { pts, kind, h, len, name, a: graph.junctions.indexOf(chain[0]), b: graph.junctions.indexOf(chain[chain.length - 1]) };
+    const spacing = len / (pts.length - 1);
+    const gravel = stretches(floor, "g", spacing), cobbles = stretches(floor, "c", spacing);
+    return { pts, kind, gravel, cobbles, spacing, h: new Array(pts.length).fill(null), len, name, a: graph.junctions.indexOf(chain[0]), b: graph.junctions.indexOf(chain[chain.length - 1]) };
   });
+  // Un percorso intero alla volta: i tratti già fatti restano fissi e gli altri vi si raccordano.
+  const nodeH = new Map();
+  for (const legs of graph.routes) {
+    const spots = [];
+    for (const [ei, rev] of legs) {
+      const n = edges[ei].pts.length;
+      for (let k = 0; k < n; k += 1) spots.push([ei, rev ? n - 1 - k : k, k === 0 && spots.length > 0]);
+    }
+    const line = spots.filter((p) => !p[2]);
+    const nodeOf = ([ei, i]) => (i === 0 ? edges[ei].a : i === edges[ei].pts.length - 1 ? edges[ei].b : null);
+    const fixed = line.map((p) => edges[p[0]].h[p[1]] ?? nodeH.get(nodeOf(p)) ?? null);
+    const ground = line.map(([ei, i]) => dem(...edges[ei].pts[i]));
+    const kinds = line.map(([ei, i]) => edges[ei].kind[i]);
+    let h = roadHeights(ground, kinds, fixed);
+    if (REGION.giro) {
+      // strade ripercorse: al secondo passaggio la quota è quella del primo, il resto vi si raccorda
+      const first = new Map();
+      const again = line.map(([ei, i], k) => {
+        const key = `${ei}:${i}`;
+        if (first.has(key)) return h[first.get(key)];
+        first.set(key, k);
+        return null;
+      });
+      if (again.some((v) => v != null)) h = roadHeights(ground, kinds, fixed.map((v, k) => v ?? again[k]));
+    }
+    line.forEach((p, k) => {
+      const node = nodeOf(p);
+      if (node != null && !nodeH.has(node)) nodeH.set(node, h[k]);
+      edges[p[0]].h[p[1]] ??= h[k];
+    });
+    for (const [ei] of legs) {
+      const e = edges[ei];
+      e.h[0] = nodeH.get(e.a);
+      e.h[e.h.length - 1] = nodeH.get(e.b);
+    }
+  }
 
   const [xw, zn] = toLocal(BBOX.west, BBOX.north), [xe, zs] = toLocal(BBOX.east, BBOX.south);
   const grid = { x0: Math.ceil(xw), z0: Math.ceil(zn), cols: Math.floor((xe - xw) / CELL), rows: Math.floor((zs - zn) / CELL) };
@@ -548,10 +989,18 @@ async function main() {
         z: delta(e.pts.map((p) => Math.round(p[1] * 10))),
         h: delta(e.h.map((v) => Math.round(v * 100))),
         tunnels: ranges(e.kind, "t"), bridges: ranges(e.kind, "b"),
+        ...(e.gravel.length && { gravel: e.gravel }), ...(e.cobbles.length && { cobbles: e.cobbles }),
       })),
       routes: Object.fromEntries(ROUTES.map((r, i) => [r.id, graph.routes[i]])),
     }),
   );
+  if (REGION.giro) {
+    // edifici solo lungo le strade della mappa, chiesti per numero di strada: niente coordinate nella richiesta
+    const used = new Set();
+    for (const chain of graph.edges)
+      for (let i = 1; i < chain.length; i += 1) used.add(nodes.get(chain[i - 1]).links.find((l) => l.to === chain[i]).way);
+    QUERIES.buildings = `[out:json][timeout:200];way(id:${[...used].join(",")})->.r;way(around.r:100)[building];out geom tags;`;
+  }
   const box = boxes(await osm("buildings"), roadIndex(edges));
   fs.writeFileSync(
     path.join(OUT, "places.json"),
@@ -569,10 +1018,30 @@ async function main() {
       `${r.id.padEnd(16)} ${(len / 1000).toFixed(2)} km  ${Math.round(h[0])} → ${Math.round(h[h.length - 1])} m  +${Math.round(up)} m  max ${(max * 100).toFixed(1)}% su 100 m  tratti ${graph.routes[i].map((l) => l.join(":")).join(" ")}`,
     );
   });
+  ROUTES.forEach((r, i) => {
+    const km = (field) => graph.routes[i].reduce((s, [e]) => s + edges[e][field].reduce((t, [a, b]) => t + (b - a) * edges[e].spacing, 0), 0) / 1000;
+    console.log(`fondo ${r.id}: sterrato ${km("gravel").toFixed(2)} km, pavé ${km("cobbles").toFixed(2)} km`);
+  });
+  if (TRACK) report(edges, graph.routes[0], TRACK);
+  const known = path.join(ROOT, "src/data/climbs", `${ID === "alta-valtellina" ? "stelvio" : ID}.json`);
+  if (fs.existsSync(known)) {
+    const c = JSON.parse(fs.readFileSync(known, "utf8"));
+    console.log(`profilo in app: ${(c.lengthM / 1000).toFixed(2)} km  ${Math.round(c.startElevationM)} → ${Math.round(c.summitElevationM)} m`);
+  }
   for (const f of fs.readdirSync(OUT)) console.log(`  ${f} ${(fs.statSync(path.join(OUT, f)).size / 1024).toFixed(0)} kB`);
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+if (REGIONS[ID] && process.argv.length === 3) {
+  main().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
+} else {
+  const list = process.argv.slice(2);
+  const unknown = list.filter((id) => !REGIONS[id]);
+  if (unknown.length) throw new Error(`Zone sconosciute: ${unknown.join(", ")}`);
+  for (const id of list.length ? list : Object.keys(REGIONS)) {
+    console.log(`\n== ${id}`);
+    if (spawnSync(process.execPath, [fileURLToPath(import.meta.url), id], { stdio: "inherit" }).status) process.exitCode = 1;
+  }
+}

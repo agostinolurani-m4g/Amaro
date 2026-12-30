@@ -34,10 +34,10 @@
   {
     "id": "kwaremont",
     "name": "Oude Kwaremont",
-    "km": "3.03",
-    "gain": 97,
-    "avg": 3.2,
-    "points": 247
+    "km": "1.88",
+    "gain": 83,
+    "avg": 4.4,
+    "points": 189
   },
   {
     "id": "lesima",
@@ -58,10 +58,10 @@
   {
     "id": "paterberg",
     "name": "Paterberg",
-    "km": "0.49",
-    "gain": 19,
-    "avg": 3.9,
-    "points": 39
+    "km": "0.36",
+    "gain": 42,
+    "avg": 11.6,
+    "points": 37
   },
   {
     "id": "pentema",

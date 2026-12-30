@@ -10,17 +10,37 @@ const SKIRT = 60;
 
 type Trees = { spruce: Float32Array; larch: Float32Array };
 
+/** Grana di erba e terra: solo vicino, lontano sfuma nel colore della mappa. */
+const GRAIN = `
+float gHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float gNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(gHash(i), gHash(i + vec2(1, 0)), f.x), mix(gHash(i + vec2(0, 1)), gHash(i + vec2(1, 1)), f.x), f.y);
+}`;
+
 /** Materiale del suolo con un "buco" rettangolare dove subentra una zona più fitta. */
-function groundMaterial(): { material: THREE.MeshLambertMaterial; hole: THREE.Vector4 } {
+function groundMaterial(flatShading = true): { material: THREE.MeshLambertMaterial; hole: THREE.Vector4 } {
   const hole = new THREE.Vector4(1, 1, -1, -1);
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uHole = { value: hole };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec2 vGround;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGround = position.xz;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vGround;\nuniform vec4 uHole;")
+      .replace("#include <common>", "#include <common>\nvarying vec2 vGround;\nuniform vec4 uHole;" + GRAIN)
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+        float gFar = length(vViewPosition);
+        float gBig = gNoise(vGround * 0.045) * 0.6 + gNoise(vGround * 0.17) * 0.4;
+        diffuseColor.rgb *= mix(1.0, 0.78 + 0.44 * gBig, 1.0 - smoothstep(500.0, 2500.0, gFar));
+        if (gFar < 160.0) {
+          float gFine = gNoise(vGround * 1.6) * 0.55 + gNoise(vGround * 6.5) * 0.45;
+          diffuseColor.rgb *= mix(1.0, 0.66 + 0.68 * gFine, 1.0 - smoothstep(30.0, 160.0, gFar));
+        }`,
+      )
       .replace(
         "#include <clipping_planes_fragment>",
         "#include <clipping_planes_fragment>\nif (vGround.x > uHole.x && vGround.y > uHole.y && vGround.x < uHole.z && vGround.y < uHole.w) discard;",
@@ -77,11 +97,11 @@ class PatchMesh {
   private readonly n: number;
   private readonly ring: number[];
   private readonly index: THREE.BufferAttribute;
-  constructor(half: number, step: number) {
+  constructor(half: number, private readonly step: number) {
     this.n = Math.round((half * 2) / step) + 1;
     this.ring = ringIndices(this.n);
     this.index = new THREE.BufferAttribute(gridIndex(this.n), 1);
-    const { material, hole } = groundMaterial();
+    const { material, hole } = groundMaterial(false);
     material.side = THREE.DoubleSide;
     this.hole = hole;
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), material);
@@ -95,9 +115,28 @@ class PatchMesh {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(p, 3));
     g.setAttribute("color", new THREE.BufferAttribute(c, 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(this.normals(patch.position), 3));
     g.setIndex(this.index);
     this.mesh.geometry = g;
     this.mesh.visible = true;
+  }
+  /** Normali morbide dalla griglia: da vicino i triangoli non si devono vedere. */
+  private normals(position: Float32Array): Float32Array {
+    const { n, step, ring } = this;
+    const out = new Float32Array((n * n + ring.length) * 3);
+    const h = (r: number, c: number) => position[(r * n + c) * 3 + 1];
+    for (let r = 0; r < n; r += 1) {
+      for (let c = 0; c < n; c += 1) {
+        const c0 = Math.max(0, c - 1), c1 = Math.min(n - 1, c + 1);
+        const r0 = Math.max(0, r - 1), r1 = Math.min(n - 1, r + 1);
+        const x = (h(r, c0) - h(r, c1)) / ((c1 - c0) * step);
+        const z = (h(r0, c) - h(r1, c)) / ((r1 - r0) * step);
+        const l = Math.hypot(x, 1, z);
+        out.set([x / l, 1 / l, z / l], (r * n + c) * 3);
+      }
+    }
+    ring.forEach((k, i) => out.copyWithin((n * n + i) * 3, k * 3, k * 3 + 3));
+    return out;
   }
 }
 

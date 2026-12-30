@@ -5,19 +5,19 @@ import {
   stepSpeed,
 } from "../../shared/engine/worldPhysics.mjs";
 import { CAMERA_MODES, ChaseCamera, type CameraMode } from "./camera";
-import { loadWorld, pathFor, type Place, type WorldRoute } from "./data";
-import { Ground } from "./ground";
+import { loadWorld, pathFor, VALTELLINA, type Place, type WorldRoute } from "./data";
+import { Ground, type RoadsFile } from "./ground";
 import { Rider } from "./rider";
 import { buildRoads, buildRouteDecor } from "./road";
 import type { RoadPath } from "./roadGraph";
-import { buildLakes, buildVillage } from "./scatter";
+import { buildLakes, buildVerge, buildVillage } from "./scatter";
 import { Terrain } from "./terrain";
 
 export type Light = "enrosadira" | "giorno";
 
 const LIGHTS = {
-  enrosadira: { top: 0x3b3a78, mid: 0xe07a94, low: 0xffc79a, fog: 0xc98a9c, sun: 0xffa27a, sunPower: 3.1, sky: 0xb58ac0, earth: 0x6a4a50, ambient: 1.75, elevation: 14, azimuth: 235 },
-  giorno: { top: 0x3f7fc4, mid: 0x9cc7e6, low: 0xe3eef2, fog: 0xb4cddd, sun: 0xfff0d8, sunPower: 3.2, sky: 0xcfe4f7, earth: 0x7d7a62, ambient: 1.7, elevation: 48, azimuth: 160 },
+  enrosadira: { top: 0x3b3a78, mid: 0xe07a94, low: 0xffc79a, fog: 0xc98a9c, sun: 0xffa27a, sunPower: 3.1, sky: 0xbc98cc, earth: 0x8c646c, ambient: 2.15, fill: 0x9c8ce0, fillPower: 0.8, windows: 0.9, elevation: 14, azimuth: 235 },
+  giorno: { top: 0x3f7fc4, mid: 0x9cc7e6, low: 0xe3eef2, fog: 0xb4cddd, sun: 0xfff0d8, sunPower: 3.2, sky: 0xcfe4f7, earth: 0x7d7a62, ambient: 1.8, fill: 0xbcd4f4, fillPower: 0.45, windows: 0, elevation: 48, azimuth: 160 },
 } as const;
 
 const QUALITY = [
@@ -52,13 +52,14 @@ export class WorldScene {
   running = false;
 
   private readonly renderer: THREE.WebGLRenderer;
-  private readonly scene = new THREE.Scene();
+  private readonly scene = new THREE.Scene() as THREE.Scene & { fog: THREE.FogExp2 };
   private readonly chase: ChaseCamera;
   private readonly rider = new Rider();
   private readonly terrain: Terrain;
   private readonly sun: THREE.DirectionalLight;
   private readonly labels: THREE.Sprite[] = [];
   private readonly resizer: ResizeObserver;
+  private verge: THREE.Group | null = null;
   private distance: number;
   private speed = 0;
   private climbed = 0;
@@ -71,7 +72,7 @@ export class WorldScene {
   private disposed = false;
 
   static async create(host: HTMLElement, route: WorldRoute, light: Light): Promise<WorldScene> {
-    const data = await loadWorld();
+    const data = await loadWorld(route.region);
     const ground = new Ground(data.roads, data.terrain, data.cover);
     const { path, startM } = pathFor(data.roads, route);
     let fail: (reason: Error) => void = () => undefined;
@@ -81,12 +82,14 @@ export class WorldScene {
     const terrain = new Terrain(ground, data, QUALITY[2].trees, (m) => fail(new Error(m)));
     let world: WorldScene;
     try {
-      world = new WorldScene(host, route, light, ground, path, startM, terrain);
+      world = new WorldScene(host, route, light, ground, path, startM, terrain, data.roads);
     } catch (e) {
       terrain.dispose();
       throw e;
     }
-    world.scene.add(buildRoads(data.roads), buildVillage(data.places, ground), buildLakes(data.places));
+    world.scene.add(buildRoads(data.roads), buildVillage(data.places, ground, LIGHTS[light].windows), buildLakes(data.places));
+    world.verge = buildVerge(path, startM, ground);
+    world.scene.add(world.verge);
     world.addLabels(data.places.places, ground);
     try {
       world.prepare();
@@ -107,6 +110,7 @@ export class WorldScene {
     path: RoadPath,
     startM: number,
     terrain: Terrain,
+    roads: RoadsFile,
   ) {
     this.path = path;
     this.startM = startM;
@@ -121,12 +125,18 @@ export class WorldScene {
 
     const l = LIGHTS[light];
     this.scene.fog = new THREE.FogExp2(l.fog, light === "giorno" ? 0.000045 : 0.00006);
+    // le mappe delle singole salite finiscono a 7 km: la foschia ne nasconde il bordo
+    if (route.region !== VALTELLINA) this.scene.fog.density = 0.00019;
     this.scene.add(new THREE.HemisphereLight(l.sky, l.earth, l.ambient));
     const dir = new THREE.Vector3().setFromSphericalCoords(
       1,
       THREE.MathUtils.degToRad(90 - l.elevation),
       THREE.MathUtils.degToRad(180 - l.azimuth),
     );
+    // luce di riempimento opposta al sole: i versanti in ombra e il ciclista restano leggibili
+    const fill = new THREE.DirectionalLight(l.fill, l.fillPower);
+    fill.position.set(-dir.x, 0.55, -dir.z);
+    this.scene.add(fill);
     this.sun = new THREE.DirectionalLight(l.sun, l.sunPower);
     this.sun.userData.dir = dir;
     this.sun.castShadow = true;
@@ -138,7 +148,7 @@ export class WorldScene {
     cam.far = 120;
     this.sun.shadow.normalBias = 0.05;
     this.scene.add(this.sun, this.sun.target, this.sky(l, dir), terrain.group, this.rider.group);
-    this.scene.add(buildRouteDecor(path, startM, route.finish));
+    this.scene.add(buildRouteDecor(path, startM, route.finish, roads));
 
     this.resizer = new ResizeObserver(() => this.resize());
     this.resizer.observe(host);
@@ -162,12 +172,22 @@ export class WorldScene {
         vertexShader:
           "varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); }",
         fragmentShader: `varying vec3 vDir; uniform vec3 top, mid, low, glow, sun;
+          float h2(vec2 p){ p = fract(p * vec2(0.1031, 0.1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+          float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+          float clouds(vec2 p){ return n2(p) * 0.5 + n2(p * 2.1 + 7.0) * 0.27 + n2(p * 4.3 + 3.0) * 0.15 + n2(p * 9.0) * 0.08; }
           void main(){
             vec3 d = normalize(vDir);
             vec3 c = mix(low, mid, smoothstep(-0.02, 0.2, d.y));
             c = mix(c, top, smoothstep(0.15, 0.75, d.y));
             float s = max(0.0, dot(d, sun));
             c += glow * (pow(s, 12.0) * 0.25 + pow(s, 900.0) * 2.0);
+            if (d.y > 0.02) {
+              // velature alte, stirate dal vento e accese verso il sole
+              vec2 p = d.xz / (d.y + 0.12) * vec2(1.1, 2.0) + 40.0;
+              float k = smoothstep(0.5, 0.8, clouds(p)) * smoothstep(0.03, 0.22, d.y) * 0.62;
+              c = mix(c, mix(mid, vec3(1.0), 0.55) + glow * (0.12 + 0.35 * pow(s, 4.0)), k);
+            }
             gl_FragColor = vec4(c, 1.0);
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
@@ -220,6 +240,7 @@ export class WorldScene {
     const q = QUALITY[level];
     this.sun.castShadow = q.shadows;
     this.terrain.setTreeSpacing(q.trees);
+    if (level === 0 && this.verge) this.verge.visible = false;
     this.resize();
   }
 
@@ -247,7 +268,8 @@ export class WorldScene {
   private watchSpeed(dt: number) {
     if (dt <= 0 || dt > 0.5) return;
     this.fps += (1 / dt - this.fps) * 0.03;
-    this.slowFor = this.fps < 42 ? this.slowFor + dt : 0;
+    // sotto i 30: a batteria molti portatili si fermano a 30 per scelta, non per fatica
+    this.slowFor = this.fps < 26 ? this.slowFor + dt : 0;
     if (this.slowFor > 4 && this.quality > 0) {
       this.slowFor = 0;
       this.fps = 60;
@@ -314,6 +336,13 @@ export class WorldScene {
     for (const label of this.labels) {
       const d = label.position.distanceTo(this.chase.camera.position);
       label.visible = !s.tunnel && d > 1500 && d < 24000;
+    }
+    // erba e sassi: oltre qualche centinaio di metri sono più piccoli di un pixel
+    if (this.verge) {
+      for (const o of this.verge.children) {
+        const sphere = (o as THREE.InstancedMesh).boundingSphere!;
+        o.visible = sphere.center.distanceTo(this.chase.camera.position) < sphere.radius + 260;
+      }
     }
     this.renderer.render(this.scene, this.chase.camera);
   }

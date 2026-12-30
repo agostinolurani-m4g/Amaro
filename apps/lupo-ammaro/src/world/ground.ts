@@ -13,6 +13,9 @@ export interface RawEdge {
   h: number[];
   tunnels: [number, number][];
   bridges: [number, number][];
+  /** Tratti di sterrato e di pavé, come `tunnels`: indici dei punti inclusi. */
+  gravel?: [number, number][];
+  cobbles?: [number, number][];
 }
 
 export interface RoadsFile {

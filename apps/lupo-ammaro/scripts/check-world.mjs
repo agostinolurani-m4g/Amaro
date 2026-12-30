@@ -1,13 +1,30 @@
-/** Controlla che il terreno non copra mai l'asfalto, lungo tutte le strade, come lo disegna la scena. */
+/**
+ * Controlla ogni mappa: il terreno non copre mai l'asfalto (come lo disegna la scena)
+ * e la pendenza non fa scalini lungo i percorsi. Uso: node scripts/check-world.mjs [zona …]
+ */
 import fs from "node:fs";
 import { Ground, decodeEdge, flatFor, ROAD_HALF } from "../src/world/ground.ts";
 
-const dir = new URL("../src/world/data/", import.meta.url);
+const root = new URL("../src/world/data/", import.meta.url);
+let failed = false;
+const all = fs.readdirSync(root);
+for (const region of process.argv.length > 2 ? process.argv.slice(2) : all) {
+const dir = new URL(`${region}/`, root);
 const file = JSON.parse(fs.readFileSync(new URL("roads.json", dir), "utf8"));
 const bin = fs.readFileSync(new URL("terrain.bin", dir));
 const g = new Ground(file, new Uint16Array(bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.length)), new Uint8Array(fs.readFileSync(new URL("cover.bin", dir))));
-
-let failed = false;
+for (const [id, legs] of Object.entries(file.routes)) {
+  const h = [];
+  for (const [i, rev] of legs) {
+    const e = [...decodeEdge(file.edges[i]).h];
+    h.push(...(rev ? e.reverse() : e).slice(h.length ? 1 : 0));
+  }
+  const grade = (i) => ((h[i + 4] - h[i]) / 20) * 100;
+  let jump = 0;
+  for (let i = 0; i + 8 < h.length; i += 1) jump = Math.max(jump, Math.abs(grade(i + 4) - grade(i)));
+  console.log(`${region}: ${id}, cambio di pendenza massimo in 20 m ${jump.toFixed(1)} punti`);
+  if (jump > 6) failed = true;
+}
 for (const step of [3, 6]) {
   const flat = flatFor(step), cache = new Map();
   const vertex = (i, j) => {
@@ -34,7 +51,8 @@ for (const step of [3, 6]) {
       }
     }
   });
-  console.log(`maglia ${step} m: ${bad}/${total} punti coperti, peggiore ${worst.toFixed(2)} m, ${where}`);
+  console.log(`${region}: maglia ${step} m: ${bad}/${total} punti coperti, peggiore ${worst.toFixed(2)} m, ${where}`);
   if (step === 3 && bad / total > 0.001) failed = true;
+}
 }
 process.exit(failed ? 1 : 0);

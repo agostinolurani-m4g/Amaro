@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { steadySpeed } from "../../shared/engine/worldPhysics.mjs";
-import { loadRoads, pathFor, WORLD_ROUTES, type WorldRoute } from "../world/data";
+import { hasMap, loadRoads, pathFor, profileSpan, ROUTE_GROUPS, WORLD_ROUTES, type WorldRoute } from "../world/data";
 import type { Light } from "../world/scene";
 import "../styles/world.css";
 
@@ -53,7 +53,8 @@ export function WorldPage({ connected, riderKg, onConnect, onStart }: WorldPageP
   const [prefs, setPrefs] = useState(loadPrefs);
   const [selected, setSelected] = useState(WORLD_ROUTES[0].id);
   const [info, setInfo] = useState<Record<string, RouteInfo> | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  /** Percorsi la cui mappa non si apre: si nascondono, gli altri restano. */
+  const [broken, setBroken] = useState<string[]>([]);
   const [credits, setCredits] = useState(false);
 
   useEffect(() => {
@@ -66,12 +67,15 @@ export function WorldPage({ connected, riderKg, onConnect, onStart }: WorldPageP
 
   useEffect(() => {
     let alive = true;
-    loadRoads()
-      .then((roads) => {
-        if (!alive) return;
-        const out: Record<string, RouteInfo> = {};
-        for (const route of WORLD_ROUTES) {
-          const { path, startM } = pathFor(roads, route);
+    const regions = [...new Set(WORLD_ROUTES.map((r) => r.region))].filter(hasMap);
+    void Promise.allSettled(regions.map(async (id) => [id, await loadRoads(id)] as const)).then((list) => {
+      if (!alive) return;
+      const roads = Object.fromEntries(list.flatMap((r) => (r.status === "fulfilled" ? [r.value] : [])));
+      const out: Record<string, RouteInfo> = {};
+      const bad: string[] = [];
+      for (const route of WORLD_ROUTES) {
+        try {
+          const { path, startM } = pathFor(roads[route.region], route);
           const profile = path.profile(startM, path.length);
           const low = Math.min(...profile.map((p) => p[1]));
           const top = Math.max(...profile.map((p) => p[1]));
@@ -86,58 +90,72 @@ export function WorldPage({ connected, riderKg, onConnect, onStart }: WorldPageP
             grade,
             minutes: len / speed / 60,
             shape: profile
-              .map(([d, h]) => `${(((d - startM) / len) * 100).toFixed(2)},${(38 - ((h - low) / (top - low || 1)) * 34).toFixed(2)}`)
+              .map(([d, h]) => `${(((d - startM) / len) * 100).toFixed(2)},${(38 - ((h - low) / profileSpan(low, top, len)) * 34).toFixed(2)}`)
               .join(" "),
           };
+        } catch (e) {
+          if (hasMap(route.region)) console.warn(`Amaralta: ${route.id} non disponibile`, e);
+          bad.push(route.id);
         }
-        setInfo(out);
-      })
-      .catch((e) => alive && setError(e instanceof Error ? e.message : String(e)));
+      }
+      setInfo(out);
+      setBroken(bad);
+    });
     return () => {
       alive = false;
     };
   }, [riderKg]);
 
-  const route = WORLD_ROUTES.find((r) => r.id === selected) ?? WORLD_ROUTES[0];
-  const start = (demo: boolean) => onStart({ route, light: prefs.light, realism: prefs.realism, demo });
+  const groups = ROUTE_GROUPS.map((g) => ({
+    ...g,
+    routes: g.routes.filter((r) => hasMap(r.region) && !broken.includes(r.id)),
+  })).filter((g) => g.routes.length > 0);
+  const visible = groups.flatMap((g) => g.routes);
+  const route = visible.find((r) => r.id === selected) ?? visible[0];
+  const start = (demo: boolean) => route && onStart({ route, light: prefs.light, realism: prefs.realism, demo });
 
   return (
     <section className="page world-page">
       <header className="hero">
-        <p className="eyebrow">Alta Valtellina</p>
+        <p className="eyebrow">Alta Valtellina e Salite Amaro</p>
         <h1>Amaralta</h1>
         <p className="hero__copy">
-          Le strade vere attorno a Bormio, in scala reale. I tuoi watt fanno la velocità, la salita arriva sul rullo.
+          Strade vere, in scala reale: stesse curve, stesse pendenze. I tuoi watt fanno la velocità, la salita arriva sul rullo.
         </p>
       </header>
 
-      {error && <p className="error-banner">{error}</p>}
+      {!route && <p className="error-banner">Le mappe non si sono aperte: chiudi e riapri Amaralta.</p>}
 
-      <div className="world-routes" role="radiogroup" aria-label="Percorso">
-        {WORLD_ROUTES.map((r) => {
-          const i = info?.[r.id];
-          return (
-            <button
-              key={r.id}
-              type="button"
-              role="radio"
-              aria-checked={r.id === selected}
-              className={`world-route${r.id === selected ? " world-route--on" : ""}`}
-              onClick={() => setSelected(r.id)}
-            >
-              <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden>
-                {i && <polygon points={`0,40 ${i.shape} 100,40`} />}
-              </svg>
-              <strong>{r.name}</strong>
-              <span className="world-route__data">
-                {i ? `${n1(i.km)} km · ${Math.round(i.up)} m di salita · ${n1(i.grade)}%` : "…"}
-              </span>
-              <span className="world-route__note">{r.note}</span>
-              {i && <span className="world-route__time">Circa {duration(i.minutes)} a 2,5 W/kg</span>}
-            </button>
-          );
-        })}
-      </div>
+      {groups.map((group) => (
+        <div key={group.title}>
+          <h2 className="world-routes__title">{group.title}</h2>
+          <div className="world-routes" role="radiogroup" aria-label={group.title}>
+            {group.routes.map((r) => {
+              const i = info?.[r.id];
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={r.id === route.id}
+                  className={`world-route${r.id === route.id ? " world-route--on" : ""}`}
+                  onClick={() => setSelected(r.id)}
+                >
+                  <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden>
+                    {i && <polygon points={`0,40 ${i.shape} 100,40`} />}
+                  </svg>
+                  <strong>{r.name}</strong>
+                  <span className="world-route__data">
+                    {i ? `${n1(i.km)} km · ${Math.round(i.up)} m di salita · ${n1(i.grade)}%` : "…"}
+                  </span>
+                  <span className="world-route__note">{r.note}</span>
+                  {i && <span className="world-route__time">Circa {duration(i.minutes)} a 2,5 W/kg</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
 
       <div className="world-options">
         <fieldset>

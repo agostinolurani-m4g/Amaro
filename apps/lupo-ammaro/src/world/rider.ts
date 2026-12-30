@@ -24,6 +24,31 @@ function span(mesh: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3) {
   mesh.quaternion.setFromUnitVectors(UP, dir.divideScalar(l || 1));
 }
 
+/** Scritta sulla schiena: è il lato che si guarda per tutta la salita. */
+function backPrint(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = 512;
+  c.height = 384;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#f6f1ee";
+  g.fillRect(0, 96, 512, 150);
+  g.fillStyle = "#5c1244";
+  g.fillRect(0, 84, 512, 12);
+  g.fillRect(0, 246, 512, 12);
+  g.font = '700 112px "Space Grotesk", sans-serif';
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText("AMARO", 256, 176, 400);
+  // tasche
+  g.fillRect(150, 300, 6, 84);
+  g.fillRect(356, 300, 6, 84);
+  g.fillRect(0, 296, 512, 6);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
 /** Ciclista con le gambe che girano davvero alla cadenza data. Avanti = +z, origine a terra. */
 export class Rider {
   readonly group = new THREE.Group();
@@ -31,15 +56,17 @@ export class Rider {
   private readonly wheels: THREE.Group[] = [];
   private readonly legs: { thigh: THREE.Mesh; shin: THREE.Mesh; shoe: THREE.Mesh; crank: THREE.Mesh; side: number }[] = [];
   private angle = 0;
+  private lean = 0;
+  private sway = 0;
 
   constructor(jersey = 0xff0a54, bike = 0x3a0a2a) {
     const mat = (color: number) => new THREE.MeshLambertMaterial({ color });
     const kit = mat(jersey);
     const dark = mat(0x201820);
     const skin = mat(0xc98f70);
-    const frame = mat(bike);
-    const metal = mat(0xb9b4b8);
-    const white = mat(0xf6f1ee);
+    const frame = new THREE.MeshPhongMaterial({ color: bike, shininess: 70, specular: 0x886070 });
+    const metal = new THREE.MeshPhongMaterial({ color: 0xb9b4b8, shininess: 90, specular: 0xffffff });
+    const white = new THREE.MeshPhongMaterial({ color: 0xf6f1ee, shininess: 50, specular: 0x555555 });
     this.group.add(this.body);
 
     for (const z of [-0.41, 0.59]) {
@@ -78,20 +105,46 @@ export class Rider {
     saddle.position.set(0, 0.94, -0.18);
     this.body.add(saddle);
     tube(V(-0.21, 0.92, 0.47), V(0.21, 0.92, 0.47), 0.014, dark);
+    tube(head, V(0, 0.92, 0.47), 0.02, dark);
+    // piega da corsa, borracce e guarnitura
+    for (const s of [-1, 1]) {
+      const drop = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.014, 6, 12, Math.PI).rotateY(-Math.PI / 2), dark);
+      drop.position.set(s * 0.21, 0.845, 0.5);
+      drop.rotation.x = Math.PI / 2;
+      this.body.add(drop);
+    }
+    tube(V(0, 0.42, 0.13), V(0, 0.58, 0.29), 0.036, white);
+    tube(V(0, 0.4, -0.02), V(0, 0.6, -0.08), 0.036, kit);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.008, 5, 24).rotateY(Math.PI / 2), metal);
+    ring.position.copy(BB).add(V(0.045, 0, 0));
+    this.body.add(ring);
 
     const chest = V(0, 1.36, 0.2);
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.36, 4, 10), kit);
+    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.36, 8, 20), kit);
     torso.castShadow = true;
     torso.position.copy(HIP).add(chest).multiplyScalar(0.5).add(V(0, 0.03, 0));
     torso.quaternion.setFromUnitVectors(UP, chest.clone().sub(HIP).normalize());
     torso.scale.set(1.12, 1, 0.82);
     this.body.add(torso);
-    const hips = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), dark);
+    const print = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.153, 0.153, 0.34, 20, 1, true, Math.PI * 0.62, Math.PI * 0.76),
+      new THREE.MeshLambertMaterial({ map: backPrint(), color: 0xffffff, transparent: true }),
+    );
+    torso.add(print);
+    const hips = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), dark);
     hips.position.copy(HIP).add(V(0, 0.03, 0));
     this.body.add(hips);
     for (const s of [-1, 1]) {
       const shoulder = V(s * 0.18, 1.4, 0.2);
       const elbow = V(s * 0.24, 1.14, 0.32);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.062, 12, 10), kit);
+      cap.position.copy(shoulder);
+      const joint = new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 8), skin);
+      joint.position.copy(elbow);
+      const glove = new THREE.Mesh(new THREE.SphereGeometry(0.043, 10, 8), white);
+      glove.position.set(s * 0.2, 0.97, 0.52);
+      glove.scale.set(0.85, 0.8, 1.3);
+      this.body.add(cap, joint, glove);
       tube(shoulder, elbow, 0.05, kit);
       tube(elbow, V(s * 0.2, 0.97, 0.52), 0.036, skin);
     }
@@ -104,16 +157,20 @@ export class Rider {
     helmet.rotation.x = 0.15;
     helmet.castShadow = true;
     this.body.add(face, helmet);
-    // orecchie da lupo sul casco: è pur sempre Lupo Ammaro
-    for (const s of [-1, 1]) {
-      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.09, 4), kit);
-      ear.position.set(s * 0.07, 1.765, 0.27);
-      ear.rotation.z = -s * 0.25;
-      this.body.add(ear);
-    }
+    // fascia sul casco e occhiali
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.126, 0.012, 6, 24).rotateX(Math.PI / 2), kit);
+    band.position.set(0, 1.635, 0.31);
+    band.scale.set(0.93, 1, 1.25);
+    band.rotation.x = 0.15;
+    const glasses = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.104, 0.05, 14, 1, true, -1.15, 2.3),
+      new THREE.MeshPhongMaterial({ color: 0x2a1030, shininess: 120, specular: 0xffa0b8, side: THREE.DoubleSide }),
+    );
+    glasses.position.set(0, 1.605, 0.335);
+    this.body.add(band, glasses);
 
     for (const side of [-1, 1]) {
-      const leg = { thigh: limb(0.075, dark), shin: limb(0.052, skin), shoe: new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, 0.25), white), crank: limb(0.014, metal), side };
+      const leg = { thigh: limb(0.078, dark), shin: limb(0.054, skin), shoe: new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, 0.25), white), crank: limb(0.014, metal), side };
       leg.shoe.castShadow = true;
       this.body.add(leg.thigh, leg.shin, leg.shoe, leg.crank);
       this.legs.push(leg);
@@ -144,7 +201,11 @@ export class Rider {
   update(dt: number, speedMs: number, cadenceRpm: number, lean: number) {
     for (const w of this.wheels) w.rotation.x += (speedMs / WHEEL) * dt;
     this.angle += ((cadenceRpm * Math.PI * 2) / 60) * dt;
-    this.body.rotation.z += (lean - this.body.rotation.z) * Math.min(1, dt * 4);
+    this.lean += (lean - this.lean) * Math.min(1, dt * 4);
+    // piccolo dondolio a ogni pedalata, più ampio quando si va piano in salita
+    const effort = cadenceRpm > 0 ? Math.max(0, 1 - speedMs / 12) : 0;
+    this.sway += (effort - this.sway) * Math.min(1, dt * 2);
+    this.body.rotation.z = this.lean + Math.sin(this.angle) * 0.045 * this.sway;
     if (cadenceRpm > 0) this.pose();
   }
 }
