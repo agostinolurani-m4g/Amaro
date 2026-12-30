@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import ReactDOM from "react-dom/client";
 import { WorldPage, type WorldChoice } from "../pages/WorldPage";
 import { WorldRidePage } from "../pages/WorldRidePage";
+import { transport } from "../lib/worldTogether";
 import type { Telemetry, Workout } from "../types";
 import "../styles/global.css";
 
@@ -71,6 +72,66 @@ function fakeRecord() {
   location.reload();
 }
 
+/**
+ * Server finto di "pedalare insieme": risposte con ritardi, un giro perso ogni tanto, velocità variabile,
+ * un socio che sparisce dopo 40 s e, a richiesta, la rete assente.
+ */
+const fake = { riders: 12, offline: false, close: true, calls: 0, log: [] as unknown[][] };
+(window as unknown as { __soci: typeof fake }).__soci = fake;
+const NAMES = ["Anna R.", "Marco B.", "Giulia F.", "Pippo C.", "Piga M.", "Luca T.", "Sara V.", "Davide L.", "Elena P.", "Franco S.", "Marta G.", "Nico D."];
+const JERSEY_IDS = ["amaro", "stelvio", "gavia", "fiandre", "salite", "everest", "costanza"];
+const times: { name: string; seconds: number; date: string; me: boolean }[] = [];
+let mine: number | null = null;
+let origin: { m: number; at: number; road: string } | null = null;
+
+transport.json = async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
+  const method = init.method ?? "GET";
+  const body = init.body ? (JSON.parse(String(init.body)) as { road?: string; positionM?: number; seconds?: number }) : {};
+  fake.log.push([Math.round(performance.now()), method, path, body]);
+  await new Promise((r) => setTimeout(r, 100 + Math.random() * 1200));
+  if (fake.offline) throw new TypeError("rete assente (finta)");
+  fake.calls += 1;
+  const reply = (data: unknown) => data as T;
+  if (path.endsWith("/presence") && method === "DELETE") return reply(undefined);
+  if (path.endsWith("/presence")) {
+    if (fake.calls % 7 === 0) throw new TypeError("giro perso (finto)");
+    const now = performance.now() / 1000;
+    const at = body.positionM ?? 0;
+    if (!origin || origin.road !== body.road) origin = { m: at, at: now, road: body.road ?? "" };
+    const t = now - origin.at;
+    const riders = NAMES.slice(0, fake.riders)
+      .map((name, i) => {
+        const offset = [8, -6, 3, 25, 1, -20, 40, 60, -45, 90, 150, 260][i];
+        const pace = 3.4 + (i % 5) * 0.25;
+        const wave = Math.sin(t / 7 + i);
+        // "vicini": restano attorno al ciclista (serve per misurare i fotogrammi)
+        const position = fake.close ? at + offset + wave * 4 : origin!.m + offset + pace * t + wave * 5;
+        const speed = Math.max(0, (fake.close ? 3.5 : pace) + Math.cos(t / 7 + i) * 0.8);
+        const ageS = Math.random() * 2;
+        return { id: `s${i}`, name, jersey: JERSEY_IDS[i % JERSEY_IDS.length], positionM: Math.max(0, position - speed * ageS), speedMs: speed, ageS };
+      })
+      // il terzo sparisce dopo 40 s
+      .filter((r) => !(r.id === "s2" && t > 40));
+    return reply({ riders });
+  }
+  if (path.endsWith("/online")) return reply({ roads: { "stelvio-bormio": 3, paterberg: 1 } });
+  if (path.endsWith("/times") && method === "POST") {
+    mine = body.seconds ?? null;
+    return reply(undefined);
+  }
+  if (path.endsWith("/times") && method === "DELETE") {
+    mine = null;
+    times.length = 0;
+    return reply(undefined);
+  }
+  const route = path.split("/").pop()!;
+  const base = route.startsWith("stelvio-bormio") ? 4900 : route === "paterberg" ? 70 : 1500;
+  const rows = NAMES.slice(0, 11).map((name, i) => ({ name, seconds: base * (1 + i * 0.04), date: "2026-11-02T10:00:00Z", me: false }));
+  if (mine != null) rows.push({ name: "Prova P.", seconds: mine, date: new Date().toISOString(), me: true });
+  else if (route.startsWith("stelvio")) rows.push({ name: "Prova P.", seconds: base * 1.09, date: "2026-10-01T10:00:00Z", me: true });
+  return reply({ entries: rows.sort((a, b) => a.seconds - b.seconds) });
+};
+
 function Bench() {
   const [choice, setChoice] = useState<WorldChoice | null>(null);
   const [trainer, setTrainer] = useState(false);
@@ -96,6 +157,12 @@ function Bench() {
           </label>
           <label>
             <input type="checkbox" checked={workout} onChange={(e) => setWorkout(e.target.checked)} /> Allenamento finto
+          </label>
+          <label>
+            <input type="checkbox" defaultChecked onChange={(e) => (fake.close = e.target.checked)} /> Soci vicini
+          </label>
+          <label>
+            <input type="checkbox" onChange={(e) => (fake.offline = e.target.checked)} /> Rete assente
           </label>
           <button type="button" onClick={fakeRecord}>
             Record finto (Stelvio 5 km)

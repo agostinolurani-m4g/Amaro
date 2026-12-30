@@ -346,9 +346,10 @@ export function formatDuration(secs: number): string {
 }
 
 export function formatClock(secs: number): string {
-  const m = Math.floor(secs / 60)
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60)
     .toString()
     .padStart(2, "0");
   const s = (secs % 60).toString().padStart(2, "0");
-  return `${m}:${s}`;
+  return h > 0 ? `${h}:${m}:${s}` : `${m}:${s}`;
 }

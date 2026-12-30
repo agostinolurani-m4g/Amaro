@@ -95,6 +95,7 @@ export class Rider {
   private angle = 0;
   private lean = 0;
   private sway = 0;
+  private opacity = 1;
 
   constructor({ jersey = "#ff0a54", accent = "#5c1244", bike = "#3a0a2a", ghost = false }: RiderLook = {}) {
     const mat = (color: THREE.ColorRepresentation) => new THREE.MeshLambertMaterial({ color });
@@ -218,6 +219,35 @@ export class Rider {
     merge(still, this.body);
     this.pose();
     if (ghost) this.fade();
+  }
+
+  /** Dissolvenza di chi arriva o sparisce. */
+  setOpacity(opacity: number) {
+    if (opacity === this.opacity) return;
+    this.opacity = opacity;
+    this.group.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const m = mesh.material as THREE.MeshLambertMaterial;
+      m.userData.clear ??= m.transparent;
+      const transparent = Boolean(m.userData.clear) || opacity < 1;
+      if (m.transparent !== transparent) {
+        m.transparent = transparent;
+        m.needsUpdate = true;
+      }
+      m.opacity = opacity;
+    });
+  }
+
+  dispose() {
+    this.group.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.geometry.dispose();
+      const m = mesh.material as THREE.MeshLambertMaterial;
+      m.map?.dispose();
+      m.dispose();
+    });
   }
 
   private fade() {

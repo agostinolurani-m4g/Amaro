@@ -4,6 +4,7 @@ import { ghostDistance, type WorldRecord } from "../lib/worldProgress";
 import { CAMERA_MODES, ChaseCamera, type CameraMode } from "./camera";
 import { loadWorld, pathFor, VALTELLINA, type Place, type WorldRoute } from "./data";
 import { Ground, type RoadsFile } from "./ground";
+import { Members, type NearbyMember } from "./others";
 import { Companions, cornerLimit, placeRider, SIDE_M, type PackOptions } from "./pack";
 import { Rider, type RiderLook } from "./rider";
 import { buildRoads, buildRouteDecor } from "./road";
@@ -48,6 +49,10 @@ export interface RideState {
   waiting: boolean;
   /** Distacco dal record nello stesso punto: positivo = sei in ritardo. */
   recordDeltaS: number | null;
+  /** Metri dall'inizio della strada (non del percorso): è la posizione che si manda agli altri soci. */
+  positionM: number;
+  /** I soci più vicini sulla stessa strada. */
+  members: NearbyMember[];
 }
 
 export interface SceneOptions extends PackOptions {
@@ -66,6 +71,8 @@ export class WorldScene {
   private readonly chase: ChaseCamera;
   private readonly rider: Rider;
   private readonly companions: Companions;
+  /** Gli altri soci: la pagina li aggiorna con le risposte del server. */
+  readonly members = new Members();
   private readonly record: WorldRecord | null;
   /** Parziali [metri dalla partenza, secondi] della pedalata in corso. */
   readonly splits: [number, number][] = [];
@@ -312,6 +319,8 @@ export class WorldScene {
   }
 
   private advance(dt: number) {
+    // gli altri soci pedalano anche se qui si è fermi
+    this.members.step(dt);
     if (!this.running || this.finished) {
       this.speed = this.finished ? Math.max(0, this.speed - dt * 3) : 0;
       // chi è rimasto indietro finisce di salire e arriva
@@ -331,7 +340,7 @@ export class WorldScene {
       const limit = cornerLimit(this.path, this.distance);
       // il branco e il cronometro partono con la prima pedalata
       if (this.rolling) this.companions.step(h, this.distance, this.speed, this.input.riderKg);
-      this.draft = this.companions.draft(this.distance, this.speed);
+      this.draft = Math.max(this.companions.draft(this.distance, this.speed), this.members.draft(this.distance, this.speed));
       this.speed = stepSpeed(
         this.speed,
         {
@@ -384,7 +393,8 @@ export class WorldScene {
       }
     }
     this.companions.haunt(this.clock, this.running && !this.finished ? dt : 0);
-    this.companions.draw(dt, this.distance, this.running, this.chase.camera, this.host.clientWidth, this.host.clientHeight);
+    const guests = this.members.guests(this.distance, this.path.length - 1);
+    this.companions.draw(dt, this.distance, this.running, this.chase.camera, this.host.clientWidth, this.host.clientHeight, guests);
     this.renderer.render(this.scene, this.chase.camera);
   }
 
@@ -404,6 +414,8 @@ export class WorldScene {
       draft: this.draft,
       waiting: this.companions.waiting,
       recordDeltaS: this.recordDelta(),
+      positionM: this.distance,
+      members: this.members.list(this.distance),
     };
   }
 
@@ -447,6 +459,7 @@ export class WorldScene {
     window.clearInterval(this.idle);
     this.resizer.disconnect();
     this.terrain.dispose();
+    this.members.dispose();
     this.scene.traverse((o) => {
       const mesh = o as THREE.Mesh;
       mesh.geometry?.dispose();

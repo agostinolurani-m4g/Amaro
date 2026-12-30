@@ -95,6 +95,7 @@ from .wattlab_companion import companion_login_url, router as wattlab_companion_
 from .wattlab_strava import router as wattlab_strava_router
 from .wattlab_strava_read import router as wattlab_strava_read_router
 from .wattlab_sync import router as wattlab_sync_router
+from .wattlab_world import router as wattlab_world_router
 from .wattlab_download import resolve_wattlab_installer, wattlab_installer_info
 from . import content
 from . import site_content
@@ -430,6 +431,7 @@ app.include_router(wattlab_strava_router)
 app.include_router(wattlab_strava_read_router)
 app.include_router(wattlab_coach_router)
 app.include_router(wattlab_leaderboard_router)
+app.include_router(wattlab_world_router)
 app.include_router(wattlab_companion_router)
 app.include_router(wattlab_sync_router)
 app.include_router(m4g_access_router)
@@ -560,13 +562,13 @@ async def wattlab_cors_middleware(request: Request, call_next):
                 status_code=204,
                 headers={
                     "Access-Control-Allow-Origin": "*",
-                    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+                    "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
                     "Access-Control-Allow-Headers": "Authorization, Content-Type",
                 },
             )
         response = await call_next(request)
         response.headers["Access-Control-Allow-Origin"] = "*"
-        response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST, DELETE, OPTIONS"
         response.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
         return response
     return await call_next(request)

@@ -42,8 +42,8 @@ export function placeRider(rider: Rider, path: RoadPath, distance: number, lane:
   rider.update(dt, speed, cadence, lean);
 }
 
-/** Etichetta a grandezza fissa sullo schermo, sempre leggibile. */
-function nameTag(name: string, detail: string, color: string): THREE.Sprite {
+/** Etichetta a grandezza fissa sullo schermo, sempre leggibile. Il testo va sul canvas, mai in HTML. */
+export function nameTag(name: string, detail: string, color: string): THREE.Sprite {
   const c = document.createElement("canvas");
   c.width = 256;
   c.height = 104;
@@ -71,15 +71,34 @@ function nameTag(name: string, detail: string, color: string): THREE.Sprite {
   return sprite;
 }
 
-interface Companion {
+export function disposeTag(tag: THREE.Sprite) {
+  tag.material.map?.dispose();
+  tag.material.dispose();
+}
+
+/** Quanto ci si può mettere più indietro, al disegno, quando le corsie sono tutte piene. */
+const BACK_STEPS = [0, 2.6, 5.2, 7.8, 10.4, 13];
+const MAX_TAGS = 6;
+/** Le etichette più lontane di così non si impilano: si nascondono. */
+const STACK_M = 30;
+
+export interface Companion {
   rider: Rider;
   tag: THREE.Sprite;
   distance: number;
   speed: number;
   lane: number;
   target: number;
+  /** Metri di arretramento al disegno per non compenetrarsi: voluto e attuale. */
+  back: number;
+  shift: number;
   cadence: number;
   waiting: boolean;
+  /** Si muove anche se la propria pedalata è ferma (un altro socio). */
+  live?: boolean;
+  /** Appena comparso: prende corsia e posto senza transizione. */
+  fresh?: boolean;
+  opacity?: number;
 }
 
 interface Pacer extends Companion {
@@ -121,7 +140,7 @@ export class Companions {
 
   private companion(rider: Rider, tag: THREE.Sprite): Companion {
     this.group.add(rider.group, tag);
-    return { rider, tag, distance: 0, speed: 0, lane: SIDE_M, target: SIDE_M, cadence: 0, waiting: false };
+    return { rider, tag, distance: 0, speed: 0, lane: SIDE_M, target: SIDE_M, back: 0, shift: 0, cadence: 0, waiting: false };
   }
 
   /** Il branco riparte poco davanti al ciclista, affiancato. */
@@ -131,6 +150,7 @@ export class Companions {
       p.speed = 0;
       p.waiting = false;
       p.lane = p.target = LANES[i];
+      p.back = p.shift = 0;
     }
     if (this.ghost) this.ghost.distance = playerM;
   }
@@ -187,46 +207,79 @@ export class Companions {
     g.distance = next;
   }
 
-  /** Sposta ognuno nella prima corsia libera, senza salti. */
-  private keepApart(playerM: number, dt: number) {
+  /** Sposta ognuno nella prima corsia libera, senza salti; a corsie piene, un po' più indietro. */
+  private keepApart(all: Companion[], playerM: number, dt: number) {
     const taken = [{ distance: playerM, lane: SIDE_M }];
-    const all: Companion[] = this.ghost ? [...this.pacers, this.ghost] : this.pacers;
     for (const c of all) {
-      const free = (lane: number, margin: number) =>
-        taken.every((o) => Math.abs(o.distance - c.distance) > margin || Math.abs(o.lane - lane) > 0.6);
-      if (free(SIDE_M, 5)) c.target = SIDE_M;
-      else if (!free(c.target, 3.5)) c.target = LANES.find((l) => free(l, 3.5)) ?? c.target;
+      const free = (lane: number, at: number, margin: number) =>
+        taken.every((o) => Math.abs(o.distance - at) > margin || Math.abs(o.lane - lane) > 0.6);
+      if (free(SIDE_M, c.distance, 5)) {
+        c.target = SIDE_M;
+        c.back = 0;
+      } else if (c.back > 0 || !free(c.target, c.distance, 3.5)) {
+        for (const back of BACK_STEPS) {
+          const margin = back ? 2.4 : 3.5;
+          const lane = [c.target, ...LANES].find((l) => free(l, c.distance - back, margin));
+          if (lane == null) continue;
+          c.target = lane;
+          c.back = back;
+          break;
+        }
+      }
+      if (c.fresh) {
+        c.lane = c.target;
+        c.shift = c.back;
+        c.fresh = false;
+      }
       const move = c.target - c.lane;
       c.lane += Math.sign(move) * Math.min(Math.abs(move), dt * 1.4);
-      taken.push({ distance: c.distance, lane: c.target });
+      // arretrare si vede solo se si sta andando abbastanza: nessuno torna indietro
+      const slide = c.back - c.shift;
+      const rate = slide > 0 ? Math.max(0, Math.min(1.2, c.speed - 0.8)) : 1.2;
+      c.shift += Math.sign(slide) * Math.min(Math.abs(slide), dt * rate);
+      taken.push({ distance: c.distance - c.back, lane: c.target });
     }
   }
 
-  draw(dt: number, playerM: number, moving: boolean, camera: THREE.PerspectiveCamera, width: number, height: number) {
-    this.keepApart(playerM, dt);
-    const all: Companion[] = this.ghost ? [...this.pacers, this.ghost] : this.pacers;
+  draw(dt: number, playerM: number, moving: boolean, camera: THREE.PerspectiveCamera, width: number, height: number, guests: Companion[] = []) {
+    for (const g of guests) if (!g.rider.group.parent) this.group.add(g.rider.group, g.tag);
+    // prima le persone vere, poi i lupi e il fantasma
+    const all: Companion[] = [...guests, ...this.pacers, ...(this.ghost ? [this.ghost] : [])];
+    this.keepApart(all, playerM, dt);
     const tags: { c: Companion; x: number; y: number; far: number }[] = [];
     camera.updateMatrixWorld();
     const px = height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
     for (const c of all) {
-      const near = Math.abs(c.distance - playerM) < DRAW_M;
+      const at = c.distance - c.shift;
+      const opacity = c.opacity ?? 1;
+      const near = Math.abs(c.distance - playerM) < DRAW_M && opacity > 0;
       c.rider.group.visible = near;
       c.tag.visible = false;
       if (!near) continue;
-      placeRider(c.rider, this.path, c.distance, c.lane, moving ? c.speed : 0, moving ? dt : 0, moving ? c.cadence : 0);
+      const moves = moving || Boolean(c.live);
+      placeRider(c.rider, this.path, at, c.lane, moves ? c.speed : 0, moves ? dt : 0, moves ? c.cadence : 0);
+      if (c !== this.ghost) {
+        // chi sta fra la camera e il ciclista si vede in trasparenza, per non coprire la strada
+        this.tmp.copy(c.rider.group.position);
+        this.tmp.y += 1.2;
+        const close = THREE.MathUtils.clamp((this.tmp.distanceTo(camera.position) - 2) / 2.8, 0.2, 1);
+        c.rider.setOpacity(opacity * close);
+        c.tag.material.opacity = opacity;
+      }
       c.tag.position.copy(c.rider.group.position);
       c.tag.position.y += 2.05;
       const far = c.tag.position.distanceTo(camera.position);
       // il fantasma addosso al ciclista non serve nominarlo
-      if (far > LABEL_M || this.path.sample(c.distance).tunnel || (c === this.ghost && Math.abs(c.distance - playerM) < 4)) continue;
+      if (far > LABEL_M || this.path.sample(at).tunnel || (c === this.ghost && Math.abs(at - playerM) < 4)) continue;
       this.tmp.copy(c.tag.position).project(camera);
       if (this.tmp.z > 1 || this.tmp.z < 0 || Math.abs(this.tmp.x) > 1.2) continue;
       tags.push({ c, far, x: ((this.tmp.x + 1) / 2) * width, y: ((1 - this.tmp.y) / 2) * height });
     }
-    // le etichette che si toccherebbero si impilano, la più vicina resta al suo posto
+    // solo le più vicine; da vicino si impilano, da lontano quella che si toccherebbe non si mostra
     tags.sort((a, b) => a.far - b.far);
     const placed: { x: number; bottom: number }[] = [];
     for (const t of tags) {
+      if (placed.length >= MAX_TAGS) break;
       const w = t.c.tag.scale.x * px;
       const h = t.c.tag.scale.y * px;
       let bottom = t.y;
@@ -239,6 +292,7 @@ export class Companions {
           }
         }
       }
+      if (bottom < t.y && (t.far > STACK_M || t.y - bottom > h * 3.2)) continue;
       placed.push({ x: t.x, bottom });
       t.c.tag.center.set(0.5, (bottom - t.y) / h);
       t.c.tag.visible = true;

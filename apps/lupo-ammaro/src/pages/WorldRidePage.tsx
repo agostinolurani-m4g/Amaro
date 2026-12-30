@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { applyRide } from "../../shared/engine/worldPackProgress.mjs";
 import { trainerGrade } from "../../shared/engine/worldPhysics.mjs";
+import { formatGap } from "../../shared/engine/worldTogether.mjs";
 import {
   connectTrainer,
   endSession,
@@ -13,6 +15,7 @@ import { useWBalance } from "../hooks/useLivePhysio";
 import { FINISH_CHEER, pickCheer, RECORD_CHEER } from "../lib/worldCheers";
 import { flattenWorkout, formatClock, getTimelineStepAt, MIN_TARGET_WATTS, shiftTimelineWatts } from "../lib/workoutEngine";
 import { JERSEYS, loadWorldProgress, saveWorldRide } from "../lib/worldProgress";
+import { fetchTimes, startPresence, submitTime } from "../lib/worldTogether";
 import { profileSpan } from "../world/data";
 import { css } from "../world/pack";
 import { WorldScene, type RideState } from "../world/scene";
@@ -68,6 +71,12 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
   const [skippedSecs, setSkippedSecs] = useState(0);
   const [result, setResult] = useState<SaveResult | null>(null);
   const saved = useRef(false);
+  const jerseyId = useRef(JERSEYS[0].id);
+  /** Mai in "Prova senza rullo". */
+  const together = choice.together && !choice.demo;
+  const [reachable, setReachable] = useState(true);
+  /** Posizione nella classifica del club dopo l'arrivo. */
+  const [rank, setRank] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fatal, setFatal] = useState(false);
   const [hud, setHud] = useState(true);
@@ -115,6 +124,7 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
       .then((progress) => {
         if (!alive) return null;
         const jersey = JERSEYS.find((j) => j.id === progress?.jersey) ?? JERSEYS[0];
+        jerseyId.current = jersey.id;
         return WorldScene.create(host.current!, choice.route, choice.light, {
           look: { jersey: css(jersey.color), accent: css(jersey.accent) },
           pacers: choice.pack,
@@ -154,6 +164,31 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
     if (choice.demo) return;
     return () => void setVirtualState(null).catch(() => undefined);
   }, [choice.demo]);
+
+  // presenti sulla strada dalla partenza (in pausa fermi) fino a Termina o all'uscita
+  const onRoad = together && (phase === "riding" || phase === "paused");
+  useEffect(() => {
+    const s = world.current;
+    if (!onRoad || !s) return;
+    const stop = startPresence({
+      read: () => {
+        const state = s.state;
+        return {
+          road: choice.route.path,
+          positionM: Math.round(state.positionM * 10) / 10,
+          speedMs: Math.round(state.speedMs * 100) / 100,
+          jersey: jerseyId.current,
+        };
+      },
+      onRiders: (riders) => s.members.update(riders),
+      onReach: setReachable,
+    });
+    return () => {
+      stop();
+      s.members.clear();
+      setReachable(true);
+    };
+  }, [onRoad, choice]);
 
   useEffect(() => {
     if (telemetry) lastSeen.current = Date.now();
@@ -218,22 +253,33 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
     saved.current = true;
     const splits: [number, number][] = [...s.splits];
     if (!state.finished) splits.push([state.distanceM, state.timeS]);
+    const done = {
+      routeId: choice.route.id,
+      seconds: state.timeS,
+      distanceM: state.distanceM,
+      climbedM: state.climbedM,
+      finished: state.finished,
+      splits,
+    };
     try {
-      setResult(
-        await saveWorldRide({
-          routeId: choice.route.id,
-          seconds: state.timeS,
-          distanceM: state.distanceM,
-          climbedM: state.climbedM,
-          finished: state.finished,
-          splits,
-        }),
-      );
+      setResult(await saveWorldRide(done));
     } catch (e) {
       saved.current = false;
       setError(`Progressi non salvati: ${String(e)}`);
+      return;
     }
-  }, [choice]);
+    // il tempo va in classifica solo se il percorso è stato finito dall'inizio (su progressi vuoti è un record)
+    if (together && applyRide(null, done, "-", "").newRecord) {
+      void submitTime(done.routeId, Math.round(done.seconds * 10) / 10)
+        .then(() => fetchTimes(done.routeId))
+        .then((list) => {
+          const at = list.findIndex((t) => t.me);
+          if (at >= 0) setRank(at + 1);
+        })
+        // senza rete il record resta comunque salvato qui
+        .catch(() => undefined);
+    }
+  }, [choice, together]);
 
   const pause = useCallback(async () => {
     setPhase("paused");
@@ -507,6 +553,19 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
             </div>
           )}
 
+          {together && (ride.members.length > 0 || !reachable) && (
+            <div className="world-hud world-hud--members">
+              <span className="world-members__title">Sulla strada</span>
+              {ride.members.map((m) => (
+                <span className="world-members__row" key={m.id}>
+                  <span>{m.name}</span>
+                  <b>{formatGap(m.gapM)}</b>
+                </span>
+              ))}
+              {!reachable && <span className="world-members__off">branco non raggiungibile</span>}
+            </div>
+          )}
+
           {chart && (
             <div className="world-hud world-hud--profile">
               <div className="world-profile__text">
@@ -521,7 +580,7 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
                 </clipPath>
                 <polygon className="world-profile__done" clipPath="url(#world-done)" points={`0,100 ${chart.points} 1000,100`} />
               </svg>
-              <i style={{ left: `calc(16px + (100% - 32px) * ${done})`, bottom: `${12 + (100 - markerY) * 0.56}px` }} />
+              <i style={{ left: `calc(16px + (100% - 32px) * ${done})`, bottom: `${10 + (100 - markerY) * 0.4}px` }} />
             </div>
           )}
         </>
@@ -564,6 +623,7 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
               Maglia sbloccata: <strong>{j.name}</strong>
             </p>
           ))}
+          {rank != null && <p>Sei {rank}° nella classifica del club.</p>}
           {choice.demo && <p className="muted-copy">Prova senza rullo: non si salva niente.</p>}
         </div>
       )}

@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import { WorldTogether } from "./WorldTogether";
 import { PACERS } from "../../shared/engine/worldPack.mjs";
 import { steadySpeed } from "../../shared/engine/worldPhysics.mjs";
 import { isClimbWorkout, isSimWorkout } from "../lib/climbModel";
 import { flattenWorkout, formatClock } from "../lib/workoutEngine";
 import { JERSEYS, loadWorldProgress, selectJersey, type WorldProgress } from "../lib/worldProgress";
+import { fetchOnline, leavePresence, loadTogether, saveTogether } from "../lib/worldTogether";
 import { hasMap, loadRoads, pathFor, profileSpan, ROUTE_GROUPS, WORLD_ROUTES, type WorldRoute } from "../world/data";
 import { css } from "../world/pack";
 import type { Light } from "../world/scene";
@@ -18,6 +20,8 @@ export interface WorldChoice {
   demo: boolean;
   /** Il branco di lupi da inseguire. */
   pack: boolean;
+  /** Farsi vedere dagli altri soci e vederli. */
+  together: boolean;
   /** Allenamento a watt da seguire in ERG; null = salita libera. */
   workout: Workout | null;
 }
@@ -66,6 +70,32 @@ export function WorldPage({ connected, riderKg, workout, onConnect, onStart }: W
   const [prefs, setPrefs] = useState(loadPrefs);
   const [progress, setProgress] = useState<WorldProgress | null>(null);
   const [follow, setFollow] = useState(true);
+  const [together, setTogether] = useState(loadTogether);
+  /** Quanti soci sono su ogni strada adesso. */
+  const [online, setOnline] = useState<Record<string, number>>({});
+
+  // con la scelta spenta non si chiede niente a nessuno
+  useEffect(() => {
+    if (!together) return;
+    let alive = true;
+    const load = () =>
+      void fetchOnline()
+        .then((roads) => alive && setOnline(roads))
+        .catch(() => alive && setOnline({}));
+    load();
+    const id = window.setInterval(load, 30_000);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+      setOnline({});
+    };
+  }, [together]);
+
+  function toggleTogether(on: boolean) {
+    setTogether(on);
+    saveTogether(on);
+    if (!on) void leavePresence();
+  }
   // nel mondo si seguono solo gli allenamenti a blocchi di watt
   const erg =
     workout && !isClimbWorkout(workout) && !isSimWorkout(workout) && flattenWorkout(workout, 200).length > 0 ? workout : null;
@@ -142,7 +172,7 @@ export function WorldPage({ connected, riderKg, workout, onConnect, onStart }: W
   const route = visible.find((r) => r.id === selected) ?? visible[0];
   const start = (demo: boolean) =>
     route &&
-    onStart({ route, light: prefs.light, realism: prefs.realism, demo, pack: prefs.pack, workout: follow ? erg : null });
+    onStart({ route, light: prefs.light, realism: prefs.realism, demo, pack: prefs.pack, together, workout: follow ? erg : null });
 
   return (
     <section className="page world-page">
@@ -180,6 +210,11 @@ export function WorldPage({ connected, riderKg, workout, onConnect, onStart }: W
                   </span>
                   <span className="world-route__note">{r.note}</span>
                   {i && <span className="world-route__time">Circa {duration(i.minutes)} a 2,5 W/kg</span>}
+                  {online[r.path] > 0 && (
+                    <span className="world-route__online">
+                      {online[r.path] === 1 ? "1 socio in strada" : `${online[r.path]} soci in strada`}
+                    </span>
+                  )}
                   {progress?.records[r.id] && (
                     <span className="world-route__record">
                       Tuo record {formatClock(Math.floor(progress.records[r.id].seconds))}
@@ -280,6 +315,8 @@ export function WorldPage({ connected, riderKg, workout, onConnect, onStart }: W
           Cambia solo quanto è dura la pedalata: a parità di watt velocità e tempo restano gli stessi.
         </p>
       </div>
+
+      {route && <WorldTogether on={together} onChange={toggleTogether} route={route} />}
 
       <div className="world-actions">
         {connected ? (

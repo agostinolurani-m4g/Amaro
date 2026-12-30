@@ -28,7 +28,7 @@ export class ChaseCamera {
     if (mode === "chase") {
       const back = 5.2 + Math.min(2, speedMs * 0.09);
       eye.set(s.x - s.dx * back, s.y + 2.3, s.z - s.dz * back);
-      look.set((s.x + ahead.x) / 2, (s.y + ahead.y) / 2 + 1.3, (s.z + ahead.z) / 2);
+      look.set((s.x + ahead.x) / 2, (s.y + ahead.y) / 2 + 0.95, (s.z + ahead.z) / 2);
     } else if (mode === "front") {
       eye.set(s.x + s.dx * 5 - s.dz * 2.4, s.y + 1.5, s.z + s.dz * 5 + s.dx * 2.4);
       look.set(s.x, s.y + 1.05, s.z);
