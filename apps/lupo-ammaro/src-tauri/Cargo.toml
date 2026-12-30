@@ -7,7 +7,8 @@ edition = "2021"
 
 [lib]
 name = "wattlab_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# solo desktop: staticlib e cdylib servono alle versioni telefono di Tauri e raddoppiano memoria e tempo
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
