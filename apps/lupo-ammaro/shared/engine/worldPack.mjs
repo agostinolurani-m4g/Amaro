@@ -1,10 +1,10 @@
-/** I lupi di Amaralta: tengono il passo, scia e ritmo. */
+/** I compagni di pedalata di Amaralta: ritmo costante e scia. */
 
 /** `color` è un numero RGB (come le maglie), diverso dal rosso #ff0a54 del ciclista. */
 export const PACERS = Object.freeze([
-  Object.freeze({ id: "lupetto", name: "Lupetto", wkg: 1.5, color: 0x2ecc71 }),
-  Object.freeze({ id: "lupo", name: "Lupo", wkg: 2.2, color: 0x1e90ff }),
-  Object.freeze({ id: "lupone", name: "Lupone", wkg: 3.0, color: 0xf5b301 }),
+  Object.freeze({ id: "facile", name: "Facile", wkg: 1.5, color: 0x2ecc71 }),
+  Object.freeze({ id: "medio", name: "Medio", wkg: 2.2, color: 0x1e90ff }),
+  Object.freeze({ id: "forte", name: "Forte", wkg: 3.0, color: 0xf5b301 }),
 ]);
 
 const MAX_DRAFT = 0.3;
@@ -29,7 +29,7 @@ export function draftSaving(gapM, speedMs) {
 }
 
 /**
- * Watt del lupo: ritmo costante, un poco di più in salita e meno in discesa.
+ * Watt del compagno: ritmo costante, un poco di più in salita e meno in discesa.
  * @param {{ wkg: number }} pacer
  * @param {number} gradePercent
  * @param {number} riderKg peso a cui si rapporta il wkg

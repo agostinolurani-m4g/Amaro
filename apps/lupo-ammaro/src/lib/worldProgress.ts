@@ -49,8 +49,8 @@ export interface Jersey {
 
 export const JERSEYS: Jersey[] = [
   { id: "amaro", name: "Maglia Amaro", rule: "Sempre disponibile.", color: 0xff0a54, accent: 0xffffff },
-  { id: "stelvio", name: "Lupo dello Stelvio", rule: "Finisci lo Stelvio da Bormio o da Prato.", color: 0xf4f6f8, accent: 0x1d3557 },
-  { id: "gavia", name: "Lupo del Gavia", rule: "Finisci il Gavia da Bormio o da Ponte di Legno.", color: 0x0f7c8c, accent: 0xe9f5f6 },
+  { id: "stelvio", name: "Maglia dello Stelvio", rule: "Finisci lo Stelvio da Bormio o da Prato.", color: 0xf4f6f8, accent: 0x1d3557 },
+  { id: "gavia", name: "Maglia del Gavia", rule: "Finisci il Gavia da Bormio o da Ponte di Legno.", color: 0x0f7c8c, accent: 0xe9f5f6 },
   { id: "fiandre", name: "Leone delle Fiandre", rule: "Finisci Oude Kwaremont e Paterberg.", color: 0xffd400, accent: 0x111111 },
   { id: "salite", name: "Tutte le Salite Amaro", rule: "Finisci tutte e 12 le Salite Amaro.", color: 0x5b2a86, accent: 0xf5b301 },
   { id: "everest", name: "Everesting a rate", rule: "Somma 8.848 m di dislivello.", color: 0x14213d, accent: 0x9ad1ff },

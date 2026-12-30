@@ -12,7 +12,7 @@ const LANES = [SIDE_M, 2.35, 0.65, 3.0];
 /** Più lontani di così non si disegnano. */
 const DRAW_M = 400;
 const LABEL_M = 130;
-/** I lupi rallentano oltre questo distacco e ripartono sotto il secondo. */
+/** I compagni rallentano oltre questo distacco e ripartono sotto il secondo. */
 const WAIT_FROM_M = 150;
 const WAIT_UNTIL_M = 110;
 
@@ -110,7 +110,7 @@ export interface PackOptions {
   ghost: WorldRecord | null;
 }
 
-/** I lupi e il fantasma del record: stanno sulla stessa strada del ciclista. */
+/** I compagni e il fantasma del record: stanno sulla stessa strada del ciclista. */
 export class Companions {
   readonly group = new THREE.Group();
   private readonly pacers: Pacer[] = [];
@@ -143,7 +143,7 @@ export class Companions {
     return { rider, tag, distance: 0, speed: 0, lane: SIDE_M, target: SIDE_M, back: 0, shift: 0, cadence: 0, waiting: false };
   }
 
-  /** I lupi ripartono poco davanti al ciclista, affiancati. */
+  /** I compagni ripartono poco davanti al ciclista, affiancati. */
   reset(playerM: number) {
     for (const [i, p] of this.pacers.entries()) {
       p.distance = Math.min(this.stopM(i), playerM + 6);
@@ -164,7 +164,7 @@ export class Companions {
     return this.pacers.some((p) => p.waiting);
   }
 
-  /** Quanta aria risparmia il ciclista stando a ruota di uno dei lupi. */
+  /** Quanta aria risparmia il ciclista stando a ruota di uno di loro. */
   draft(playerM: number, speedMs: number): number {
     let best = 0;
     for (const p of this.pacers) best = Math.max(best, draftSaving(p.distance - playerM, speedMs));
@@ -243,7 +243,7 @@ export class Companions {
 
   draw(dt: number, playerM: number, moving: boolean, camera: THREE.PerspectiveCamera, width: number, height: number, guests: Companion[] = []) {
     for (const g of guests) if (!g.rider.group.parent) this.group.add(g.rider.group, g.tag);
-    // prima le persone vere, poi i lupi e il fantasma
+    // prima le persone vere, poi i compagni e il fantasma
     const all: Companion[] = [...guests, ...this.pacers, ...(this.ghost ? [this.ghost] : [])];
     this.keepApart(all, playerM, dt);
     const tags: { c: Companion; x: number; y: number; far: number }[] = [];

@@ -620,7 +620,7 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
         <p className="world-note">Allenamento finito: ora salita libera.</p>
       )}
 
-      {hud && ride?.waiting && riding && !ride.finished && <p className="world-note">I lupi ti aspettano!</p>}
+      {hud && ride?.waiting && riding && !ride.finished && <p className="world-note">Ti aspettano!</p>}
 
       {ride?.finished && phase !== "loading" && (
         <div className="world__center world__center--finish">

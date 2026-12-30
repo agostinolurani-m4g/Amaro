@@ -48,7 +48,7 @@ export interface RideState {
   timeS: number;
   /** Quota di aria risparmiata a ruota, 0–0,3. */
   draft: number;
-  /** I lupi rallentano per aspettare. */
+  /** I compagni rallentano per aspettare. */
   waiting: boolean;
   /** Distacco dal record nello stesso punto: positivo = sei in ritardo. */
   recordDeltaS: number | null;
@@ -346,7 +346,7 @@ export class WorldScene {
       left -= h;
       const s = this.path.sample(this.distance);
       const limit = cornerLimit(this.path, this.distance);
-      // i lupi e il cronometro partono con la prima pedalata
+      // i compagni e il cronometro partono con la prima pedalata
       if (this.rolling) this.companions.step(h, this.distance, this.speed, this.input.riderKg);
       this.draft = Math.max(this.companions.draft(this.distance, this.speed), this.members.draft(this.distance, this.speed));
       this.speed = stepSpeed(

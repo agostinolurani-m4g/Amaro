@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { draftSaving, PACERS, pacerWatts } from "./worldPack.mjs";
 import { steadySpeed, stepSpeed } from "./worldPhysics.mjs";
 
-test("tre lupi con ritmi crescenti e colori distinti dal ciclista", () => {
-  assert.deepEqual(PACERS.map((p) => [p.name, p.wkg]), [["Lupetto", 1.5], ["Lupo", 2.2], ["Lupone", 3]]);
+test("tre compagni con ritmi crescenti e colori distinti dal ciclista", () => {
+  assert.deepEqual(PACERS.map((p) => [p.name, p.wkg]), [["Facile", 1.5], ["Medio", 2.2], ["Forte", 3]]);
   assert.equal(new Set(PACERS.map((p) => p.color)).size, 3);
   assert.ok(PACERS.every((p) => p.color !== 0xff0a54));
 });
@@ -39,10 +39,10 @@ test("la scia di stepSpeed resta tra 0 e 0,3", () => {
   assert.equal(stepSpeed(9, { ...s, draft: NaN }, 1), stepSpeed(9, s, 1));
 });
 
-test("il lupo spinge un poco di più in salita e meno in discesa", () => {
-  const lupo = PACERS[1];
-  assert.equal(pacerWatts(lupo, 0, 70), 2.2 * 70);
-  assert.ok(pacerWatts(lupo, 8, 70) > pacerWatts(lupo, 0, 70));
-  assert.ok(pacerWatts(lupo, 8, 70) < pacerWatts(lupo, 0, 70) * 1.1);
-  assert.ok(pacerWatts(lupo, -6, 70) < pacerWatts(lupo, 0, 70) * 0.8);
+test("il compagno spinge un poco di più in salita e meno in discesa", () => {
+  const medio = PACERS[1];
+  assert.equal(pacerWatts(medio, 0, 70), 2.2 * 70);
+  assert.ok(pacerWatts(medio, 8, 70) > pacerWatts(medio, 0, 70));
+  assert.ok(pacerWatts(medio, 8, 70) < pacerWatts(medio, 0, 70) * 1.1);
+  assert.ok(pacerWatts(medio, -6, 70) < pacerWatts(medio, 0, 70) * 0.8);
 });
