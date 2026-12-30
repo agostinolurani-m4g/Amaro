@@ -15,7 +15,7 @@ import { useWBalance } from "../hooks/useLivePhysio";
 import { FINISH_CHEER, pickCheer, RECORD_CHEER } from "../lib/worldCheers";
 import { flattenWorkout, formatClock, getTimelineStepAt, MIN_TARGET_WATTS, shiftTimelineWatts } from "../lib/workoutEngine";
 import { JERSEYS, loadWorldProgress, saveWorldRide } from "../lib/worldProgress";
-import { fetchTimes, startPresence, submitTime } from "../lib/worldTogether";
+import { fetchOnline, fetchTimes, startPresence, submitTime } from "../lib/worldTogether";
 import { profileSpan } from "../world/data";
 import { css } from "../world/pack";
 import { WorldScene, type RideState } from "../world/scene";
@@ -41,6 +41,9 @@ interface WorldRidePageProps {
 }
 
 type Phase = "loading" | "ready" | "riding" | "paused" | "ending";
+
+/** Chi raggiunge un altro parte poco dietro, già quasi a ruota. */
+const BEHIND_M = 12;
 
 type Command = { mode: "erg" | "sim"; value: number };
 type SaveResult = Awaited<ReturnType<typeof saveWorldRide>>;
@@ -91,6 +94,7 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
   const deviceId = useRef(connection.deviceId);
   const [lost, setLost] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
+  const [reaching, setReaching] = useState(false);
   const [cheer, setCheer] = useState<string | null>(null);
   const lastCheer = useRef<string | null>(null);
   /** secondi di pedalata prima del prossimo incitamento */
@@ -128,7 +132,9 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
         return WorldScene.create(host.current!, choice.route, choice.light, {
           look: { jersey: css(jersey.color), accent: css(jersey.accent) },
           pacers: choice.pack,
-          ghost: progress?.records[choice.route.id] ?? null,
+          // chi si unisce a metà strada non corre contro il proprio record
+          ghost: choice.join ? null : (progress?.records[choice.route.id] ?? null),
+          joinM: choice.join ? choice.join.positionM - BEHIND_M : null,
         });
       })
       .then((s) => {
@@ -239,7 +245,7 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
     const s = world.current?.state;
     if (choice.demo || !s) return;
     // se non riesce, la pedalata va avanti lo stesso
-    void setVirtualState({ speedKmh: s.speedMs * 3.6, distanceM: s.distanceM, elevationM: s.elevationM }).catch((e) =>
+    void setVirtualState({ speedKmh: s.speedMs * 3.6, distanceM: s.riddenM, elevationM: s.elevationM }).catch((e) =>
       console.warn("Amaralta: stato del mondo non salvato", e),
     );
   }, [choice.demo]);
@@ -251,14 +257,15 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
     const state = s.state;
     if (state.timeS <= 0) return;
     saved.current = true;
-    const splits: [number, number][] = [...s.splits];
-    if (!state.finished) splits.push([state.distanceM, state.timeS]);
+    // unendosi a metà strada si sommano km e dislivello, ma il percorso non conta come finito
+    const splits: [number, number][] = choice.join ? [] : [...s.splits];
+    if (!state.finished && !choice.join) splits.push([state.distanceM, state.timeS]);
     const done = {
       routeId: choice.route.id,
       seconds: state.timeS,
-      distanceM: state.distanceM,
+      distanceM: state.riddenM,
       climbedM: state.climbedM,
-      finished: state.finished,
+      finished: state.finished && !choice.join,
       splits,
     };
     try {
@@ -375,11 +382,28 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
     }
   }
 
+  /** Il socio da raggiungere intanto si è mosso: si riparte da dove è adesso. */
+  async function reach() {
+    const friend = choice.join;
+    if (!friend) return;
+    setReaching(true);
+    try {
+      const now = (await fetchOnline()).find((r) => r.id === friend.id && r.road === choice.route.path);
+      if (now) world.current?.joinAt(now.positionM + now.speedMs * now.ageS - BEHIND_M);
+      setCheer(now ? `Sei con ${friend.name}!` : `${friend.name} non è più in strada: parti tu!`);
+    } catch {
+      // senza rete si parte da dove era quando lo si è scelto
+    } finally {
+      setReaching(false);
+    }
+  }
+
   async function go() {
     if (starting.current) return;
     starting.current = true;
     setError(null);
     try {
+      if (phase === "ready") await reach();
       if (!choice.demo) {
         if (phase === "paused") await resumeSession();
         else await startSession();
@@ -411,7 +435,7 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
       const route = `Amaralta · ${choice.route.name}`;
       onSessionEnd(summary, {
         title: choice.workout ? `${choice.workout.name} · ${route}` : route,
-        distanceM: state?.distanceM ?? 0,
+        distanceM: state?.riddenM ?? 0,
         climbedM: state?.climbedM ?? 0,
         workout: choice.workout,
       });
@@ -603,7 +627,7 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
           <h2>{FINISH_CHEER}</h2>
           <p>{choice.route.finish}</p>
           <p>
-            {formatClock(Math.floor(ride.timeS))} · {n1(ride.distanceM / 1000)} km · {Math.round(ride.climbedM)} m di salita
+            {formatClock(Math.floor(ride.timeS))} · {n1(ride.riddenM / 1000)} km · {Math.round(ride.climbedM)} m di salita
           </p>
           {result?.newRecord && (
             <p className="world-finish__record">
@@ -612,7 +636,8 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
                 : `${RECORD_CHEER} ${delta(ride.timeS - result.previousSecs)}`}
             </p>
           )}
-          {result && !result.newRecord && result.previousSecs != null && (
+          {choice.join && <p>Ti sei unito a metà strada: per record e classifica si parte dall'inizio.</p>}
+          {result && !choice.join && !result.newRecord && result.previousSecs != null && (
             <p>
               Il tuo record resta {formatClock(Math.floor(result.previousSecs))} ({delta(ride.timeS - result.previousSecs)})
             </p>
@@ -659,10 +684,10 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
               <button
                 type="button"
                 className="btn btn--primary"
-                disabled={phase === "ending" || (!choice.demo && connection.status !== "connected")}
+                disabled={phase === "ending" || reaching || (!choice.demo && connection.status !== "connected")}
                 onClick={() => void go()}
               >
-                {phase === "paused" ? "Riprendi" : "Parti"}
+                {phase === "paused" ? "Riprendi" : reaching ? "Un attimo…" : choice.join ? `Raggiungi ${choice.join.name}` : "Parti"}
               </button>
             )}
             <button type="button" className="btn btn--small" title="Tasto C" onClick={() => world.current?.nextCamera()}>

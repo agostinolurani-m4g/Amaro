@@ -32,7 +32,10 @@ export interface RideInput {
 }
 
 export interface RideState {
+  /** Metri dalla partenza del percorso, anche per chi si è unito a metà strada. */
   distanceM: number;
+  /** Metri pedalati davvero. */
+  riddenM: number;
   leftM: number;
   speedMs: number;
   gradePercent: number;
@@ -57,6 +60,8 @@ export interface RideState {
 
 export interface SceneOptions extends PackOptions {
   look: RiderLook;
+  /** Metri dall'inizio della strada da cui partire, per raggiungere un altro socio. */
+  joinM?: number | null;
 }
 
 export class WorldScene {
@@ -88,6 +93,8 @@ export class WorldScene {
   private readonly resizer: ResizeObserver;
   private verge: THREE.Group | null = null;
   private distance: number;
+  /** Strada non pedalata da chi si unisce a metà. */
+  private skipped = 0;
   private speed = 0;
   private climbed = 0;
   private finished = false;
@@ -146,6 +153,7 @@ export class WorldScene {
     this.path = path;
     this.startM = startM;
     this.distance = startM + 2;
+    if (options.joinM != null) this.place(options.joinM);
     this.terrain = terrain;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, reversedDepthBuffer: true, powerPreference: "high-performance" });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -402,6 +410,7 @@ export class WorldScene {
     const s = this.path.sample(this.distance);
     return {
       distanceM: this.distance - this.startM,
+      riddenM: this.distance - this.startM - this.skipped,
       leftM: Math.max(0, this.path.length - 8 - this.distance),
       speedMs: this.speed,
       gradePercent: s.gradePercent,
@@ -438,6 +447,20 @@ export class WorldScene {
     this.chase.mode = CAMERA_MODES[(CAMERA_MODES.indexOf(this.chase.mode) + 1) % CAMERA_MODES.length];
     this.chase.reset();
     return this.chase.mode;
+  }
+
+  private place(positionM: number) {
+    const from = this.startM + 2;
+    this.distance = Math.max(from, Math.min(this.path.length - 60, positionM));
+    this.skipped = this.distance - from;
+    this.companions.reset(this.distance);
+  }
+
+  /** Prima di partire: si mette dove sta pedalando un altro socio. */
+  joinAt(positionM: number) {
+    if (this.rolling) return;
+    this.place(positionM);
+    this.chase.reset();
   }
 
   /** Solo per le prove in sviluppo: salta a un punto del percorso, volendo anche nel tempo. */

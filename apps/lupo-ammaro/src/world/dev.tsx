@@ -114,7 +114,12 @@ transport.json = async <T,>(path: string, init: RequestInit = {}): Promise<T> =>
       .filter((r) => !(r.id === "s2" && t > 40));
     return reply({ riders });
   }
-  if (path.endsWith("/online")) return reply({ roads: { "stelvio-bormio": 3, paterberg: 1 } });
+  if (path.endsWith("/online")) {
+    const t = performance.now() / 1000;
+    const at = (i: number, road: string, m: number, speedMs: number) => ({ id: `s${i}`, name: NAMES[i], road, positionM: m, speedMs, jersey: JERSEY_IDS[i], ageS: 1 });
+    // il primo si muove davvero: chi lo raggiunge deve trovarlo più avanti
+    return reply({ riders: [at(0, "stelvio-bormio", 12_000 + t * 4, 4), at(1, "stelvio-bormio", 21_050, 3), at(2, "cancano", 4200, 0)] });
+  }
   if (path.endsWith("/times") && method === "POST") {
     mine = body.seconds ?? null;
     return reply(undefined);

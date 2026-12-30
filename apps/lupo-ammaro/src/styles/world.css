@@ -166,6 +166,42 @@
   font-weight: 600;
 }
 
+.world-onroad ul {
+  display: grid;
+  gap: 8px;
+  max-width: 720px;
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+}
+
+.world-onroad li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid rgba(255, 154, 190, 0.25);
+  border-radius: 8px;
+}
+
+.world-onroad li > i {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+}
+
+.world-onroad__who {
+  display: grid;
+  flex: 1 1 260px;
+}
+
+.world-onroad__who span {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
 .world-together {
   display: grid;
   gap: 10px;

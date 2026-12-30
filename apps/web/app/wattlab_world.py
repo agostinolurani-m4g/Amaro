@@ -96,6 +96,18 @@ def _short_name(member: Member) -> str:
     return f"{first} {last[0].upper()}.".strip() if last else first
 
 
+def _public(p: _Presence, now: float) -> dict:
+    """Tutto quello che gli altri soci possono sapere."""
+    return {
+        "id": p.rider_id,
+        "name": p.name,
+        "positionM": p.position_m,
+        "speedMs": p.speed_ms,
+        "jersey": p.jersey,
+        "ageS": round(now - p.seen, 1),
+    }
+
+
 def _prune(now: float) -> None:
     """Toglie le voci scadute (da chiamare con il lock preso)."""
     for member_id in [m for m, p in _presence.items() if now - p.seen > PRESENCE_TTL_SECS]:
@@ -145,17 +157,7 @@ def update_presence(
             if member_id != member.id and p.org_id == member.organization_id and p.road == road
         ]
         others.sort(key=lambda p: abs(p.position_m - position))
-        riders = [
-            {
-                "id": p.rider_id,
-                "name": p.name,
-                "positionM": p.position_m,
-                "speedMs": p.speed_ms,
-                "jersey": p.jersey,
-                "ageS": round(now - p.seen, 1),
-            }
-            for p in others[:MAX_RIDERS]
-        ]
+        riders = [_public(p, now) for p in others[:MAX_RIDERS]]
     return {"riders": riders}
 
 
@@ -175,14 +177,19 @@ def online(
     authorization: str | None = Header(None),
     session: Session = Depends(get_session),
 ) -> dict:
+    """Chi sta pedalando e dove: serve per scegliere la strada e raggiungere qualcuno."""
     member = require_wattlab_member(authorization, session)
     roads: dict[str, int] = {}
+    riders: list[dict] = []
     with _presence_lock:
-        _prune(_clock())
+        now = _clock()
+        _prune(now)
         for member_id, p in _presence.items():
             if member_id != member.id and p.org_id == member.organization_id:
                 roads[p.road] = roads.get(p.road, 0) + 1
-    return {"roads": roads}
+                riders.append({**_public(p, now), "road": p.road})
+    riders.sort(key=lambda r: (r["name"], r["id"]))
+    return {"roads": roads, "riders": riders[:MAX_RIDERS]}
 
 
 # ---------------------------------------------------------------------------

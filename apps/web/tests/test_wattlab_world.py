@@ -119,7 +119,7 @@ class WorldTests(unittest.TestCase):
         self.ride(anna)
         self.assertEqual(self.riders(carlo), [])
         self.assertEqual(self.riders(anna), [])
-        self.assertEqual(self.client.get(f"{BASE}/online", headers=carlo).json(), {"roads": {}})
+        self.assertEqual(self.client.get(f"{BASE}/online", headers=carlo).json(), {"roads": {}, "riders": []})
         self.time(anna, 100)
         self.time(carlo, 90)
         self.assertEqual([e["name"] for e in self.entries(anna)], ["Anna R."])
@@ -128,8 +128,14 @@ class WorldTests(unittest.TestCase):
     def test_expiry_delete_and_online(self) -> None:
         anna, bea = self.member(), self.member("Bea", "Verdi")
         self.ride(anna)
-        self.assertEqual(self.client.get(f"{BASE}/online", headers=bea).json(), {"roads": {"giro": 1}})
-        self.assertEqual(self.client.get(f"{BASE}/online", headers=anna).json(), {"roads": {}})
+        online = self.client.get(f"{BASE}/online", headers=bea).json()
+        self.assertEqual(online["roads"], {"giro": 1})
+        (seen,) = online["riders"]
+        self.assertEqual(set(seen), {"id", "name", "road", "positionM", "speedMs", "jersey", "ageS"})
+        self.assertEqual((seen["name"], seen["road"], seen["positionM"]), ("Anna R.", "giro", 100))
+        self.assertEqual(seen["id"], self.riders(bea)[0]["id"])
+        self.client.delete(f"{BASE}/presence", headers=bea)
+        self.assertEqual(self.client.get(f"{BASE}/online", headers=anna).json(), {"roads": {}, "riders": []})
         self.now += 15
         self.assertEqual(len(self.riders(bea)), 1)
         self.now += 1

@@ -15,6 +15,11 @@ export interface MemberPresence {
   ageS: number;
 }
 
+/** Un socio visto dalla pagina dei percorsi. */
+export interface OnlineMember extends MemberPresence {
+  road: string;
+}
+
 export interface MyPresence {
   /** La strada, non il percorso: chi fa solo il finale incontra chi la fa intera. */
   road: string;
@@ -125,8 +130,9 @@ export function startPresence(link: {
   };
 }
 
-export async function fetchOnline(): Promise<Record<string, number>> {
-  return (await call<{ roads?: Record<string, number> }>(`${BASE}/online`)).roads ?? {};
+/** Chi sta pedalando adesso, su tutte le strade. */
+export async function fetchOnline(): Promise<OnlineMember[]> {
+  return (await call<{ riders?: OnlineMember[] }>(`${BASE}/online`)).riders ?? [];
 }
 
 export async function submitTime(routeId: string, seconds: number): Promise<void> {

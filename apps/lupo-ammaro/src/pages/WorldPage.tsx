@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { WorldTogether } from "./WorldTogether";
+import { WorldOnRoad, WorldTogether } from "./WorldTogether";
 import { PACERS } from "../../shared/engine/worldPack.mjs";
 import { steadySpeed } from "../../shared/engine/worldPhysics.mjs";
 import { isClimbWorkout, isSimWorkout } from "../lib/climbModel";
 import { flattenWorkout, formatClock } from "../lib/workoutEngine";
 import { JERSEYS, loadWorldProgress, selectJersey, type WorldProgress } from "../lib/worldProgress";
-import { fetchOnline, leavePresence, loadTogether, saveTogether } from "../lib/worldTogether";
+import { fetchOnline, leavePresence, loadTogether, saveTogether, type OnlineMember } from "../lib/worldTogether";
 import { hasMap, loadRoads, pathFor, profileSpan, ROUTE_GROUPS, WORLD_ROUTES, type WorldRoute } from "../world/data";
 import { css } from "../world/pack";
 import type { Light } from "../world/scene";
@@ -22,6 +22,8 @@ export interface WorldChoice {
   pack: boolean;
   /** Farsi vedere dagli altri soci e vederli. */
   together: boolean;
+  /** Il socio da raggiungere: si parte da dove sta pedalando lui. */
+  join: { id: string; name: string; positionM: number } | null;
   /** Allenamento a watt da seguire in ERG; null = salita libera. */
   workout: Workout | null;
 }
@@ -71,8 +73,8 @@ export function WorldPage({ connected, riderKg, workout, onConnect, onStart }: W
   const [progress, setProgress] = useState<WorldProgress | null>(null);
   const [follow, setFollow] = useState(true);
   const [together, setTogether] = useState(loadTogether);
-  /** Quanti soci sono su ogni strada adesso. */
-  const [online, setOnline] = useState<Record<string, number>>({});
+  /** Chi sta pedalando adesso; null = non si sa (sto chiedendo o manca la rete). */
+  const [online, setOnline] = useState<OnlineMember[] | null>(null);
 
   // con la scelta spenta non si chiede niente a nessuno
   useEffect(() => {
@@ -80,14 +82,14 @@ export function WorldPage({ connected, riderKg, workout, onConnect, onStart }: W
     let alive = true;
     const load = () =>
       void fetchOnline()
-        .then((roads) => alive && setOnline(roads))
-        .catch(() => alive && setOnline({}));
+        .then((list) => alive && setOnline(list))
+        .catch(() => alive && setOnline(null));
     load();
-    const id = window.setInterval(load, 30_000);
+    const id = window.setInterval(load, 10_000);
     return () => {
       alive = false;
       window.clearInterval(id);
-      setOnline({});
+      setOnline(null);
     };
   }, [together]);
 
@@ -170,9 +172,9 @@ export function WorldPage({ connected, riderKg, workout, onConnect, onStart }: W
   })).filter((g) => g.routes.length > 0);
   const visible = groups.flatMap((g) => g.routes);
   const route = visible.find((r) => r.id === selected) ?? visible[0];
-  const start = (demo: boolean) =>
-    route &&
-    onStart({ route, light: prefs.light, realism: prefs.realism, demo, pack: prefs.pack, together, workout: follow ? erg : null });
+  const start = (demo: boolean, on: WorldRoute | undefined = route, join: WorldChoice["join"] = null) =>
+    on &&
+    onStart({ route: on, join, light: prefs.light, realism: prefs.realism, demo, pack: prefs.pack, together, workout: follow ? erg : null });
 
   return (
     <section className="page world-page">
@@ -186,12 +188,26 @@ export function WorldPage({ connected, riderKg, workout, onConnect, onStart }: W
 
       {!route && <p className="error-banner">Le mappe non si sono aperte: chiudi e riapri Amaralta.</p>}
 
+      {route && (
+        <WorldOnRoad
+          on={together}
+          connected={connected}
+          members={online}
+          // sulla strada intera, così ci si incontra anche con chi fa solo il finale
+          routeOf={(road) => visible.find((r) => r.path === road && !r.lastM)}
+          lengthOf={(r) => (info?.[r.id]?.km ?? 0) * 1000}
+          onConnect={onConnect}
+          onRide={(r, join) => start(false, r, join)}
+        />
+      )}
+
       {groups.map((group) => (
         <div key={group.title}>
           <h2 className="world-routes__title">{group.title}</h2>
           <div className="world-routes" role="radiogroup" aria-label={group.title}>
             {group.routes.map((r) => {
               const i = info?.[r.id];
+              const here = online?.filter((m) => m.road === r.path).length ?? 0;
               return (
                 <button
                   key={r.id}
@@ -210,10 +226,8 @@ export function WorldPage({ connected, riderKg, workout, onConnect, onStart }: W
                   </span>
                   <span className="world-route__note">{r.note}</span>
                   {i && <span className="world-route__time">Circa {duration(i.minutes)} a 2,5 W/kg</span>}
-                  {online[r.path] > 0 && (
-                    <span className="world-route__online">
-                      {online[r.path] === 1 ? "1 socio in strada" : `${online[r.path]} soci in strada`}
-                    </span>
+                  {here > 0 && (
+                    <span className="world-route__online">{here === 1 ? "1 socio in strada" : `${here} soci in strada`}</span>
                   )}
                   {progress?.records[r.id] && (
                     <span className="world-route__record">
