@@ -34,12 +34,8 @@ body {
 
 .num,
 .metric__value,
-.summary-grid,
 .history-table,
-.cal-week-total,
-.session-timer,
-.eval-strip strong,
-.leaderboard-table {
+.cal-week-total {
   font-variant-numeric: tabular-nums;
 }
 
@@ -105,24 +101,6 @@ h3 {
 }
 
 /* intestazione storica delle pagine non ancora rifatte */
-.hero {
-  margin-bottom: 20px;
-}
-
-.hero__copy {
-  margin: 6px 0 0;
-  max-width: 560px;
-  color: var(--muted);
-}
-
-.eyebrow {
-  margin: 0 0 4px;
-  color: var(--faint);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
 
 .muted-copy {
   color: var(--muted);
@@ -130,12 +108,7 @@ h3 {
 
 /* ---------- Schede ---------- */
 
-.card,
-.panel,
-.connect-panel,
-.control-panel,
-.form-panel,
-.glass-surface {
+.card {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -143,8 +116,7 @@ h3 {
   min-width: 0;
 }
 
-.card,
-.panel {
+.card {
   margin-bottom: 16px;
 }
 
@@ -167,13 +139,8 @@ h3 {
 }
 
 .card__head h2,
-.card__head h3,
-.panel h3 {
+.card__head h3 {
   margin: 0;
-}
-
-.panel h3 {
-  margin-bottom: 10px;
 }
 
 .card__head h3 {
@@ -291,8 +258,7 @@ h3 {
 /* ---------- Chip ---------- */
 
 .chip,
-.chip-toggle,
-.quick-btn {
+.chip-toggle {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -309,15 +275,13 @@ h3 {
 }
 
 button.chip,
-.chip-toggle,
-.quick-btn {
+.chip-toggle {
   min-height: 34px;
   cursor: pointer;
 }
 
 button.chip:hover,
-.chip-toggle:hover,
-.quick-btn:hover:not(:disabled) {
+.chip-toggle:hover {
   color: var(--text);
   border-color: var(--faint);
 }
@@ -365,9 +329,7 @@ button.chip:hover,
 
 /* ---------- Tab sottolineate ---------- */
 
-.tabs,
-.builder-tabs,
-.mode-tabs {
+.tabs {
   display: flex;
   gap: 4px;
   margin-bottom: 16px;
@@ -376,9 +338,7 @@ button.chip:hover,
   border-bottom: 1px solid var(--border);
 }
 
-.tab,
-.builder-tab,
-.mode-tab {
+.tab {
   flex: 0 0 auto;
   min-height: 40px;
   margin-bottom: -1px;
@@ -393,48 +353,32 @@ button.chip:hover,
   cursor: pointer;
 }
 
-.tab:hover,
-.builder-tab:hover,
-.mode-tab:hover {
+.tab:hover {
   color: var(--text);
 }
 
 .tab--active,
 .tab[aria-current="page"],
-.tab[aria-selected="true"],
-.builder-tab--active,
-.mode-tab--active {
+.tab[aria-selected="true"] {
   color: var(--text);
   font-weight: 600;
   border-bottom-color: var(--accent);
 }
 
-.tab:focus-visible,
-.builder-tab:focus-visible,
-.mode-tab:focus-visible {
+.tab:focus-visible {
   outline-offset: -3px;
-}
-
-.tabs-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 16px;
 }
 
 /* ---------- Campi ---------- */
 
-.field,
-.form-row {
+.field {
   display: grid;
   gap: 6px;
   margin-bottom: 14px;
   min-width: 0;
 }
 
-.field > span,
-.form-row > span,
-.field__label {
+.field > span {
   color: var(--muted);
   font-size: 0.82rem;
   font-weight: 500;
@@ -456,9 +400,7 @@ textarea {
 
 .field input,
 .field select,
-.field textarea,
-.form-row input,
-.form-row select {
+.field textarea {
   width: 100%;
 }
 
@@ -478,16 +420,6 @@ input[type="checkbox"],
 input[type="radio"],
 input[type="range"] {
   accent-color: var(--accent);
-}
-
-.form-row--checkbox {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.form-row--checkbox input {
-  width: auto;
 }
 
 /* ---------- Interruttore ---------- */
@@ -561,9 +493,9 @@ input[type="range"] {
 
 .seg button,
 .scale-row button {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 32px;
-  min-width: 0;
+  min-width: min-content;
   padding: 4px 10px;
   border: 0;
   border-radius: 6px;
@@ -580,23 +512,6 @@ input[type="range"] {
   background: var(--accent-dim);
   color: var(--accent);
   font-weight: 600;
-}
-
-.rpe-picker button {
-  min-width: 40px;
-  min-height: 40px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.rpe-picker button.is-on {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
 }
 
 /* ---------- Elenco ---------- */
@@ -647,11 +562,6 @@ input[type="range"] {
 }
 
 .device-list__empty {
-  color: var(--muted);
-}
-
-.connected-label {
-  margin: 0;
   color: var(--muted);
 }
 
@@ -706,8 +616,7 @@ input[type="range"] {
 /* ---------- Avviso / errore ---------- */
 
 .alert,
-.error-banner,
-.success-banner {
+.error-banner {
   margin: 12px 0 0;
   padding: 10px 14px;
   border: 1px solid color-mix(in srgb, var(--alert-color, var(--accent)) 40%, transparent);
@@ -727,8 +636,7 @@ input[type="range"] {
   --alert-color: var(--warn);
 }
 
-.alert--ok,
-.success-banner {
+.alert--ok {
   --alert-color: var(--ok);
 }
 
@@ -964,11 +872,8 @@ input[type="range"] {
   .btn,
   .btn--small,
   .tab,
-  .builder-tab,
-  .mode-tab,
   button.chip,
   .chip-toggle,
-  .quick-btn,
   .seg button,
   .scale-row button,
   .icon-btn {

@@ -1,8 +1,26 @@
-const CACHE = "lupo-shell-v2";
+const CACHE = "amaro-lab-shell-v3";
 const BASE = new URL("./", self.location);
+const SHELL = [
+  "./",
+  "manifest.webmanifest",
+  "icon.svg",
+  "favicon-32.png",
+  "apple-touch-icon.png",
+  "icon-192.png",
+  "icon-512.png",
+  "icon-maskable-512.png",
+];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(self.skipWaiting());
+  // "reload": salta la cache HTTP, cosi' nome e icone nuovi arrivano subito.
+  const files = SHELL.map((file) => new Request(new URL(file, BASE), { cache: "reload" }));
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) => cache.addAll(files))
+      .catch(() => undefined)
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener("activate", (event) => {

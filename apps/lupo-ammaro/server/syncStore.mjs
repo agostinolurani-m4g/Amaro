@@ -1,3 +1,4 @@
+import { mergeChat } from "../shared/engine/chatMerge.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -127,11 +128,6 @@ export function mergeMemberSync(memberId, incoming) {
   return { ...next, serverTime: new Date().toISOString() };
 }
 
-function mergeChat(a, b) {
-  const list = [...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])];
-  if (list.length === 0) return [];
-  return list.slice(-30);
-}
 
 function pickNewerDoc(a, b) {
   if (!b) return a ?? null;

@@ -155,5 +155,41 @@ class WattlabSyncTests(unittest.TestCase):
             self.assertEqual(merge_member_sync(10, {"worldProgress": a}, root)["worldProgress"], first)
 
 
+class MergeChatTest(unittest.TestCase):
+    """Gemello di apps/lupo-ammaro/shared/engine/chatMerge.test.mjs."""
+
+    @staticmethod
+    def _m(content, at=None, role="user"):
+        return {"role": role, "content": content, **({"at": at} if at else {})}
+
+    def test_stessa_chat_due_volte_senza_doppioni(self):
+        from app.wattlab_sync import merge_chat
+
+        chat = [self._m("vecchio"), self._m("ciao", "2026-12-30T10:00:00.000Z")]
+        self.assertEqual(merge_chat(merge_chat(chat, chat), chat), chat)
+
+    def test_vince_la_risposta_completa(self):
+        from app.wattlab_sync import merge_chat
+
+        at = "2026-12-30T10:00:00.001Z"
+        merged = merge_chat([self._m("Risposta", at, "assistant")], [self._m("Ris", at, "assistant")])
+        self.assertEqual([m["content"] for m in merged], ["Risposta"])
+
+    def test_pulisci_vale_su_tutti_i_dispositivi(self):
+        from app.wattlab_sync import merge_chat
+
+        mark = {"role": "assistant", "content": "", "at": "2026-12-30T11:00:00.000Z", "cleared": True}
+        after = self._m("dopo", "2026-12-30T12:00:00.000Z")
+        old = [self._m("senza ora"), self._m("uno", "2026-12-30T10:00:00.000Z"), after]
+        self.assertEqual(merge_chat(old, [mark]), [mark, after])
+        self.assertEqual(merge_chat([mark], old), [mark, after])
+
+    def test_al_massimo_trenta(self):
+        from app.wattlab_sync import merge_chat
+
+        many = [self._m(f"n{i}", f"2026-12-30T10:00:{i:02d}.000Z") for i in range(40)]
+        self.assertEqual([m["content"] for m in merge_chat(many, [])], [f"n{i}" for i in range(10, 40)])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -30,10 +30,6 @@
   text-transform: capitalize;
 }
 
-.cal-view-tabs {
-  margin: 0 0 0 auto;
-}
-
 .cal-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr)) 120px;
@@ -292,20 +288,6 @@
 
 /* ---------- Storico / Laboratorio ---------- */
 
-.panel-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 16px;
-}
-
-.history-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin-bottom: 12px;
-}
-
 .history-table {
   width: 100%;
   border-collapse: collapse;
@@ -336,12 +318,6 @@
 
 .history-table tbody tr:hover td {
   background: var(--elev);
-}
-
-.table-scroll {
-  overflow-x: auto;
-  max-height: 420px;
-  overflow-y: auto;
 }
 
 .kv-list {
@@ -383,113 +359,7 @@
   border-color: color-mix(in srgb, var(--danger) 50%, transparent);
 }
 
-.zone-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.85rem;
-}
-
-.zone-table td {
-  padding: 4px 6px;
-  border-bottom: 1px solid var(--border);
-}
-
-.zone-swatch {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-right: 6px;
-}
-
-.lab-form {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: end;
-  margin: 10px 0;
-}
-
-.lab-form label {
-  display: grid;
-  gap: 4px;
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-
-.warning-list {
-  margin: 0;
-  padding-left: 18px;
-  color: var(--warn);
-  font-size: 0.85rem;
-}
-
-.bar-row {
-  display: grid;
-  grid-template-columns: 110px 1fr 60px;
-  gap: 8px;
-  align-items: center;
-  font-size: 0.8rem;
-  margin-bottom: 4px;
-}
-
-.bar-row__track {
-  height: 10px;
-  background: var(--elev);
-}
-
-.bar-row__fill {
-  height: 100%;
-}
-
 /* ---------- Coach ---------- */
-
-.onboard-form {
-  display: grid;
-  gap: 14px;
-}
-
-.onboard-form fieldset {
-  border: 1px solid var(--border);
-  padding: 12px;
-  margin: 0;
-  display: grid;
-  gap: 10px;
-}
-
-.onboard-form legend {
-  color: var(--accent);
-  font-size: 0.8rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding: 0 6px;
-}
-
-.onboard-form label {
-  display: grid;
-  gap: 4px;
-  font-size: 0.85rem;
-  color: var(--muted);
-}
-
-.onboard-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: end;
-}
-
-.avail-grid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.avail-grid input {
-  width: 100%;
-  min-width: 0;
-  padding-inline: 2px !important;
-  text-align: center;
-}
 
 .checkin-grid {
   display: grid;
@@ -497,35 +367,10 @@
   gap: 10px;
 }
 
-.readiness-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 8px;
-}
-
 .readiness {
   display: flex;
   align-items: center;
   gap: 12px;
-}
-
-.readiness__value {
-  font-size: 2rem;
-  font-weight: 700;
-}
-
-.readiness--low .readiness__value {
-  color: var(--danger);
-}
-
-.readiness--mid .readiness__value {
-  color: var(--warn);
-}
-
-.readiness--high .readiness__value {
-  color: var(--ok);
 }
 
 .phase-strip {
@@ -575,52 +420,6 @@
   background: var(--danger);
 }
 
-.chat-log {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  max-height: 460px;
-  overflow-y: auto;
-  padding-right: 4px;
-  margin-bottom: 10px;
-}
-
-.chat-msg {
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  line-height: 1.55;
-  font-size: 0.95rem;
-}
-
-.chat-msg--user {
-  align-self: flex-end;
-  max-width: 80%;
-  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-}
-
-.chat-msg--assistant {
-  align-self: flex-start;
-  max-width: 92%;
-  background: var(--elev);
-}
-
-.chat-tool-status {
-  font-size: 0.85rem;
-  color: var(--text-2);
-}
-
-.chat-msg--streaming {
-  border-color: var(--accent);
-}
-
-.chat-msg__tools {
-  margin-top: 8px;
-  font-size: 0.82rem;
-  color: var(--muted);
-}
-
 .rich-text--prose {
   max-width: 70ch;
 }
@@ -659,17 +458,6 @@
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
-}
-
-.chat-msg .rich-text__p {
-  margin: 0;
-}
-
-.quick-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 10px;
 }
 
 .coach-layout {
@@ -712,11 +500,4 @@
   height: 100%;
   background: var(--accent);
   transition: width 0.4s ease;
-}
-
-.rpe-picker {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-  margin: 8px 0;
 }

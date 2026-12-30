@@ -1,3 +1,4 @@
+import { mergeChat } from "../../shared/engine/chatMerge.mjs";
 import type { CalendarEntry, CoachMemory, CoachNote, GymWorkout, LifeBlock, PainEntry, SessionAnalysisRecord, Workout } from "../types";
 import { mergeWorldProgress } from "../../shared/engine/worldPackProgress.mjs";
 import type { WorldProgress } from "./worldProgress";
@@ -90,11 +91,6 @@ export function mergeCheckins<T extends { date: string }>(a: T[], b: T[]): T[] {
   return [...map.values()].sort((x, y) => x.date.localeCompare(y.date)).slice(-90);
 }
 
-export function mergeChatMessages<T>(a: T[], b: T[]): T[] {
-  const list = [...a, ...b];
-  return list.slice(-30);
-}
-
 export interface SyncBundle {
   calendar: CalendarEntry[];
   lifeBlocks: LifeBlock[];
@@ -113,7 +109,7 @@ export function mergeSyncBundles(local: SyncBundle, remote: SyncBundle): SyncBun
   return {
     calendar: mergeCalendarEntries(local.calendar ?? [], remote.calendar ?? []),
     lifeBlocks: mergeLifeBlocks(local.lifeBlocks ?? [], remote.lifeBlocks ?? []),
-    chat: mergeChatMessages(local.chat ?? [], remote.chat ?? []),
+    chat: mergeChat(local.chat ?? [], remote.chat ?? []),
     checkins: mergeCheckins(
       (local.checkins ?? []) as { date: string }[],
       (remote.checkins ?? []) as { date: string }[],

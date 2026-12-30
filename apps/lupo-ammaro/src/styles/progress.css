@@ -342,15 +342,6 @@
   margin-top: 12px;
 }
 
-/* ui.css: la regola dei 44 px per gli input perde per specificità contro quella base. */
-@media (max-width: 720px) {
-  .lab-page input,
-  .profile-page input,
-  .profile-page select {
-    min-height: 44px !important;
-    font-size: 16px !important;
-  }
-}
 
 /* .seg divide in parti uguali: con etichette lunghe il testo esce dal segmento. */
 .leaderboard-page .seg button {

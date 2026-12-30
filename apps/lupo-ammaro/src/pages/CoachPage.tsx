@@ -11,7 +11,7 @@ import {
   type AthleteModel,
 } from "../lib/coachBriefing";
 import { adjustPlanByRules, calendarToPlanSessions } from "../lib/coachPlanAdjust";
-import { loadChatMessages, saveChatMessages, type ChatMessage } from "../lib/chatStore";
+import { clearedChat, loadChatMessages, newMessage, saveChatMessages, type ChatMessage } from "../lib/chatStore";
 import { saveLifeBlock, upsertLifeBlockFromMessage } from "../lib/lifeBlockStore";
 import { workoutFromCoachDraft } from "../lib/coachWorkouts";
 import { detectDirectIntent } from "../lib/coachCharts";
@@ -137,7 +137,8 @@ export function CoachPage({ onStartWorkout, onOpenProfile, compact }: CoachPageP
   const [health, setHealth] = useState<CoachHealth | null>(null);
   const [strava, setStrava] = useState<StravaStatus | null>(null);
   const [artifacts, setArtifacts] = useState<CoachArtifact[]>([]);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [chat, setMessages] = useState<ChatMessage[]>([]);
+  const messages = useMemo(() => chat.filter((m) => !m.cleared), [chat]);
   const [input, setInput] = useState("");
   const [chatBusy, setChatBusy] = useState(false);
   const [toolStatus, setToolStatus] = useState<string | null>(null);
@@ -234,8 +235,8 @@ export function CoachPage({ onStartWorkout, onOpenProfile, compact }: CoachPageP
   }, []);
 
   useEffect(() => {
-    if (messages.length) void saveChatMessages(messages);
-  }, [messages]);
+    if (chat.length) void saveChatMessages(chat);
+  }, [chat]);
 
   async function applyLifeBlocks(blocks?: { id: string; label: string; date?: string; weekday?: string; slot: string; kind: string }[]) {
     if (!blocks?.length) return;
@@ -325,7 +326,7 @@ export function CoachPage({ onStartWorkout, onOpenProfile, compact }: CoachPageP
     const message = text.trim();
     if (!message || chatBusy) return;
     const history = messages.slice(-10).map((m) => ({ role: m.role, content: m.content }));
-    setMessages((prev) => [...prev, { role: "user", content: message }, { role: "assistant", content: "" }]);
+    setMessages((prev) => [...prev, newMessage("user", message), newMessage("assistant", "")]);
     setInput("");
     setNote(null);
     setChatBusy(true);
@@ -345,7 +346,7 @@ export function CoachPage({ onStartWorkout, onOpenProfile, compact }: CoachPageP
       setMessages((prev) => {
         const next = [...prev];
         const last = next[next.length - 1];
-        if (last?.role === "assistant") next[next.length - 1] = { role: "assistant", content: res.reply || last.content || "(nessuna risposta)", tools: res.toolsUsed };
+        if (last?.role === "assistant") next[next.length - 1] = { ...last, content: res.reply || last.content || "(nessuna risposta)", tools: res.toolsUsed };
         return next;
       });
     };
@@ -383,7 +384,7 @@ export function CoachPage({ onStartWorkout, onOpenProfile, compact }: CoachPageP
         const last = next[next.length - 1];
         const msg = `Coach non disponibile: ${String(e instanceof Error ? e.message : e)}`;
         if (last?.role === "assistant") next[next.length - 1] = { ...last, content: msg };
-        else next.push({ role: "assistant", content: msg });
+        else next.push(newMessage("assistant", msg));
         return next;
       });
     } finally {
@@ -397,7 +398,7 @@ export function CoachPage({ onStartWorkout, onOpenProfile, compact }: CoachPageP
     if (chatBusy) return;
     setNote(null);
     setChatBusy(true);
-    setMessages((prev) => [...prev, { role: "user", content: text }]);
+    setMessages((prev) => [...prev, newMessage("user", text)]);
     try {
       const context = await buildCoachContext(settings?.goal);
       let reply: string;
@@ -416,7 +417,7 @@ export function CoachPage({ onStartWorkout, onOpenProfile, compact }: CoachPageP
         const changed = fallback.plan.filter((s) => s.date >= today);
         if (changed.length) await applyPlanPatch(changed);
       }
-      setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
+      setMessages((prev) => [...prev, newMessage("assistant", reply)]);
       await refreshState();
     } finally {
       setChatBusy(false);
@@ -615,7 +616,10 @@ export function CoachPage({ onStartWorkout, onOpenProfile, compact }: CoachPageP
             )}
             {(messages.length > 0 || chatArtifacts.length > 0) && (
               <div className="coach-composer__chips" aria-label="Richieste rapide">
-                <button type="button" className="chip-toggle" disabled={chatBusy} onClick={() => setMessages([])}>
+                <button type="button" className="chip-toggle" disabled={chatBusy} onClick={() => {
+                    setMessages(clearedChat());
+                    setChatArtifacts([]);
+                  }}>
                   Pulisci
                 </button>
                 {prompts}

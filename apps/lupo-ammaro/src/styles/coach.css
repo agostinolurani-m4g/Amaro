@@ -614,11 +614,3 @@
     bottom: calc(var(--tabbar) + var(--safe-bottom));
   }
 }
-
-/* ui.css: la regola dei 44 px per gli input perde per specificità contro quella base. */
-@media (max-width: 720px) {
-  .coach-page input:not([type="checkbox"]) {
-    min-height: 44px !important;
-    font-size: 16px !important;
-  }
-}

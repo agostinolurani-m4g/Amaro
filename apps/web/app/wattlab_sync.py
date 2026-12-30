@@ -69,9 +69,32 @@ def merge_by_id(local, remote) -> list:
     return list(found.values())
 
 
+CHAT_LIMIT = 30
+
+
 def merge_chat(left, right) -> list:
-    items = [*(left or []), *(right or [])]
-    return items[-30:]
+    """Chat del coach senza doppioni. Gemello di apps/lupo-ammaro/shared/engine/chatMerge.mjs."""
+
+    def at(item) -> str:
+        return item["at"] if isinstance(item.get("at"), str) else ""
+
+    found: dict[tuple, dict] = {}
+    mark = None
+    for item in [*(left or []), *(right or [])]:
+        if not isinstance(item, dict):
+            continue
+        if item.get("cleared"):
+            if at(item) and (mark is None or at(item) > at(mark)):
+                mark = item
+            continue
+        text = str(item.get("content") or "")
+        key = (at(item), item.get("role"), "" if at(item) else text)
+        prev = found.get(key)
+        # la risposta che stava ancora arrivando perde contro quella completa
+        if prev is None or len(text) > len(str(prev.get("content") or "")):
+            found[key] = item
+    items = sorted((m for m in found.values() if mark is None or at(m) > at(mark)), key=at)
+    return [mark, *items[-(CHAT_LIMIT - 1):]] if mark else items[-CHAT_LIMIT:]
 
 
 def pick_newer_doc(current, incoming):
