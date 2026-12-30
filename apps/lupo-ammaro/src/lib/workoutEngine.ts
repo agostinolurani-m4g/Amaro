@@ -37,6 +37,7 @@ function appendStep(
     targetPctFtp: step.targetPctFtp,
     startOffsetSecs: offset,
     gradePercent: step.gradePercent,
+    blockEndSecs: offset + step.durationSecs,
   });
   return offset + step.durationSecs;
 }
@@ -74,6 +75,7 @@ function appendRamp(
       targetPctFtp: Math.round(pct),
       startOffsetSecs: cursor,
       gradePercent: grade != null ? Math.round(grade * 10) / 10 : undefined,
+      blockEndSecs: offset + duration,
     });
     cursor += stepDuration;
   }
@@ -154,6 +156,23 @@ export function flattenWorkout(workout: Workout, ftp: number): TimelineStep[] {
   });
 
   return timeline;
+}
+
+/** Sotto questa soglia il rullo in ERG non regola più bene. */
+export const MIN_TARGET_WATTS = 30;
+
+/** Alza o abbassa i watt di tutti i passi (frecce nella sessione live). */
+export function shiftTimelineWatts(
+  timeline: TimelineStep[],
+  offsetWatts: number,
+  ftp: number,
+): TimelineStep[] {
+  if (offsetWatts === 0) return timeline;
+  return timeline.map((step) => {
+    const floor = Math.min(MIN_TARGET_WATTS, step.targetWatts);
+    const targetWatts = Math.max(floor, step.targetWatts + offsetWatts);
+    return { ...step, targetWatts, targetPctFtp: Math.round((targetWatts / ftp) * 100) };
+  });
 }
 
 export function workoutProfile(

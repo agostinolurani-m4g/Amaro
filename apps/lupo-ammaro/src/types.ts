@@ -721,6 +721,8 @@ export interface TimelineStep {
   targetPctFtp: number;
   startOffsetSecs: number;
   gradePercent?: number;
+  /** Fine del blocco intero: una rampa è fatta di tanti passi da 10 s, ma si salta tutta insieme. */
+  blockEndSecs: number;
 }
 
 export interface ProfilePoint {

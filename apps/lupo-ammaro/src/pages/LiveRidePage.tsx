@@ -22,6 +22,8 @@ import {
   flattenWorkout,
   formatClock,
   getTimelineStepAt,
+  MIN_TARGET_WATTS,
+  shiftTimelineWatts,
 } from "../lib/workoutEngine";
 import { getPersonalRecords, listCalendar, todayIso } from "../hooks/useStorage";
 import { athleteModel, lactateAfter, substrateAt } from "../../shared/engine/physiology.mjs";
@@ -34,6 +36,9 @@ import type {
   UserProfile,
   Workout,
 } from "../types";
+
+const WATT_STEP = 5;
+const MAX_TARGET_WATTS = 2000;
 
 interface LiveRidePageProps {
   connection: ConnectionState;
@@ -63,6 +68,9 @@ export function LiveRidePage({
   const [error, setError] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [sessionStart, setSessionStart] = useState<number | null>(null);
+  const [wattOffset, setWattOffset] = useState(0);
+  const [skippedSecs, setSkippedSecs] = useState(0);
+  const [confirmSkip, setConfirmSkip] = useState(false);
   const lastStepKey = useRef<string | null>(null);
   const lastTelemetryMs = useRef<number | null>(null);
   const lastSentGrade = useRef<number | null>(null);
@@ -122,14 +130,32 @@ export function LiveRidePage({
   const climbWorkout = Boolean(activeWorkout && isClimbWorkout(activeWorkout) && climbProfile);
 
   const timeline = useMemo(
-    () => (activeWorkout ? flattenWorkout(activeWorkout, profile.ftpWatts) : []),
-    [activeWorkout, profile.ftpWatts],
+    () =>
+      activeWorkout
+        ? shiftTimelineWatts(
+            flattenWorkout(activeWorkout, profile.ftpWatts),
+            wattOffset,
+            profile.ftpWatts,
+          )
+        : [],
+    [activeWorkout, profile.ftpWatts, wattOffset],
   );
 
+  // Posizione nell'allenamento: tempo pedalato più i blocchi saltati.
+  const workoutElapsed = elapsed + skippedSecs;
+  const workoutDone =
+    timeline.length > 0 && workoutElapsed >= timeline[timeline.length - 1].blockEndSecs;
+
   const { current, next, progress } = useMemo(
-    () => getTimelineStepAt(timeline, elapsed),
-    [timeline, elapsed],
+    () => getTimelineStepAt(timeline, workoutElapsed),
+    [timeline, workoutElapsed],
   );
+
+  useEffect(() => {
+    if (!confirmSkip) return;
+    const id = window.setTimeout(() => setConfirmSkip(false), 4000);
+    return () => window.clearTimeout(id);
+  }, [confirmSkip]);
 
   useEffect(() => {
     if (connection.status === "disconnected" && sessionState !== "idle") {
@@ -198,7 +224,7 @@ export function LiveRidePage({
   useEffect(() => {
     if (climbWorkout) return;
     if (!activeWorkout || sessionState !== "active" || !current) return;
-    const key = `${current.startOffsetSecs}-${current.label}`;
+    const key = `${current.startOffsetSecs}-${current.label}-${current.targetWatts}`;
     if (lastStepKey.current === key) return;
     lastStepKey.current = key;
 
@@ -243,8 +269,38 @@ export function LiveRidePage({
     }
   }
 
+  const shownTarget = activeWorkout && current ? current.targetWatts : targetPower;
+  const ergTarget = activeWorkout ? !climbWorkout && !simWorkout : mode === "erg";
+
+  function nudgeWatts(delta: number) {
+    // Con un allenamento lo scarto vale per tutti i blocchi che restano: l'invio al rullo lo fa l'effetto sul passo.
+    if (activeWorkout) setWattOffset((w) => w + delta);
+    else
+      void handleTargetChange(
+        Math.min(MAX_TARGET_WATTS, Math.max(MIN_TARGET_WATTS, targetPower + delta)),
+      );
+  }
+
+  function handleSkipBlock() {
+    if (!current || workoutDone) return;
+    setSkippedSecs(current.blockEndSecs - elapsed);
+  }
+
+  /** Lascia l'allenamento e continua la stessa sessione in modalità libera. */
+  function handleSkipWorkout() {
+    if (!confirmSkip) {
+      setConfirmSkip(true);
+      return;
+    }
+    setConfirmSkip(false);
+    setWattOffset(0);
+    setSkippedSecs(0);
+    onClearWorkout();
+  }
+
   async function handleStart() {
     setError(null);
+    setSkippedSecs(0);
     lastStepKey.current = null;
     try {
       await startSession();
@@ -292,6 +348,8 @@ export function LiveRidePage({
         setSessionState("paused");
       } else if (sessionState === "paused") {
         await resumeSession();
+        // La pausa non deve far avanzare né il cronometro né l'allenamento.
+        setSessionStart(Date.now() - elapsed * 1000);
         setSessionState("active");
       }
     } catch (e) {
@@ -349,7 +407,7 @@ export function LiveRidePage({
         <WorkoutTimeline
           workoutName={activeWorkout.name}
           timeline={timeline}
-          elapsedSecs={elapsed}
+          elapsedSecs={workoutElapsed}
           current={current}
           next={next}
           stepProgress={progress}
@@ -359,6 +417,65 @@ export function LiveRidePage({
         <p className="muted-copy live-free-note">
           Modalità libera — seleziona un allenamento dalla tab Allenamenti per guidare la sessione.
         </p>
+      )}
+
+      {(ergTarget || (activeWorkout && sessionState !== "idle")) && (
+        <div className="live-controls">
+          {ergTarget && (
+            <div className="watt-stepper">
+              <button
+                type="button"
+                className="btn watt-stepper__btn"
+                aria-label={`Abbassa di ${WATT_STEP} watt`}
+                disabled={shownTarget <= MIN_TARGET_WATTS}
+                onClick={() => nudgeWatts(-WATT_STEP)}
+              >
+                ▼
+              </button>
+              <div className="watt-stepper__value" aria-live="polite">
+                <strong>{shownTarget} W</strong>
+                {activeWorkout && wattOffset !== 0 ? (
+                  <button type="button" onClick={() => setWattOffset(0)}>
+                    {wattOffset > 0 ? "+" : "−"}
+                    {Math.abs(wattOffset)} W · azzera
+                  </button>
+                ) : (
+                  <small>target</small>
+                )}
+              </div>
+              <button
+                type="button"
+                className="btn watt-stepper__btn"
+                aria-label={`Alza di ${WATT_STEP} watt`}
+                disabled={shownTarget >= MAX_TARGET_WATTS}
+                onClick={() => nudgeWatts(WATT_STEP)}
+              >
+                ▲
+              </button>
+            </div>
+          )}
+          {activeWorkout && sessionState !== "idle" && (
+            <div className="live-controls__skip">
+              {!climbWorkout && (
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  disabled={workoutDone}
+                  onClick={handleSkipBlock}
+                >
+                  Salta blocco
+                </button>
+              )}
+              <button
+                type="button"
+                className={`btn ${confirmSkip ? "btn--danger" : "btn--ghost"}`}
+                onClick={handleSkipWorkout}
+              >
+                {confirmSkip ? "Tocca ancora per saltarlo" : "Salta allenamento"}
+              </button>
+            </div>
+          )}
+        </div>
       )}
 
       <div className="metrics-grid">
@@ -375,7 +492,7 @@ export function LiveRidePage({
         ) : simWorkout && activeWorkout ? (
           <Metric label="Pendenza" value={currentGrade.toFixed(1)} unit="%" />
         ) : (
-          <Metric label="Target" value={targetPower.toString()} unit="W" />
+          <Metric label="Target" value={shownTarget.toString()} unit="W" />
         )}
         <Metric label="Cadenza" value={telemetry?.cadence?.toFixed(0) ?? "—"} unit="rpm" />
         <Metric label="Velocità" value={telemetry?.speedKmh?.toFixed(1) ?? "—"} unit="km/h" />
@@ -415,9 +532,7 @@ export function LiveRidePage({
 
       <PowerChart
         telemetry={telemetry}
-        targetPower={climbWorkout ? (climbingNow ? climbWatts : undefined) : targetPower}
-        timeline={timeline}
-        elapsedSecs={elapsed}
+        targetPower={climbWorkout ? (climbingNow ? climbWatts : undefined) : shownTarget}
       />
 
       {climbWorkout && climbProfile ? (
@@ -439,7 +554,7 @@ export function LiveRidePage({
               timeline={timeline}
               ftp={profile.ftpWatts}
               height={120}
-              elapsedSecs={elapsed}
+              elapsedSecs={workoutElapsed}
               showCursor
               showGrade={simWorkout}
             />

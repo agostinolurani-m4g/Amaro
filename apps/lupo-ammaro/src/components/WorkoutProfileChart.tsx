@@ -115,8 +115,8 @@ export function WorkoutProfileChart({
           },
         ],
         scales: {
-          x: { time: false, min: 0, max: Math.max(total, 60) },
-          y: { min: 0, max: chartData.yMax },
+          x: { time: false, range: [0, Math.max(total, 60)] },
+          y: { range: [0, chartData.yMax] },
         },
         legend: { show: false },
         hooks: {
