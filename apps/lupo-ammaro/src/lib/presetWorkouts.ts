@@ -225,18 +225,18 @@ const CLASSIC_PRESETS: Workout[] = [
 ];
 
 const CLIMB_PRESETS: Workout[] = [
-  climbPreset("climb-lesima", "lesima", "Monte Lesima", "Tracciato OSM + DEM: 15.5 km, +766 m, 5.0% medio. Il rullo simula la pendenza; i watt li scegli tu."),
-  climbPreset("climb-finestre", "finestre", "Colle delle Finestre", "Tracciato OSM + DEM: 19.8 km, +1675 m, 8.5% medio. Sterrato dopo ~8 km."),
-  climbPreset("climb-nivolet", "nivolet", "Col del Nivolet", "Ceresole Reale -> colle, OSM + DEM: 18.0 km, +1004 m, 5.6% medio."),
-  climbPreset("climb-alpe-huez", "alpe-huez", "Alpe d'Huez", "D211 da Bourg-d'Oisans, OSM + DEM: 14.4 km, +1096 m, 7.6% medio."),
-  climbPreset("climb-giau", "giau", "Passo Giau", "Selva di Cadore -> passo, OSM + DEM: 10.4 km, +894 m, 8.6% medio."),
-  climbPreset("climb-kwaremont", "kwaremont", "Oude Kwaremont", "Pavé vero, da Broektestraat: 1.9 km, +83 m, 4.4% medio."),
-  climbPreset("climb-pentema", "pentema", "Passo Pentema", "Torriglia -> Colletto, OSM + DEM: 9.7 km, +340 m, 3.5% medio."),
-  climbPreset("climb-stelvio", "stelvio", "Stelvio (da Prato)", "SS38 Prato -> passo, OSM + DEM: 25.4 km, +1849 m, 7.3% medio."),
-  climbPreset("climb-gavia", "gavia", "Gavia (Ponte di Legno)", "Ponte di Legno -> passo, OSM + DEM: 18.2 km, +1377 m, 7.6% medio."),
-  climbPreset("climb-petersberg", "paterberg", "Paterberg", "Paterbergstraat, tutto pavé: 365 m, +42 m, 11.6% medio. Le punte vere sono più dure: le quote disponibili le smussano."),
-  climbPreset("climb-zibidino", "zibidino", "Zibidino", "Giro Amaro verso Zibido, dal GPX del club: 39.7 km, +79 m."),
-  climbPreset("climb-robecchino", "robecchino", "Robecchino", "Giro Amaro verso Robecco, dal GPX del club: 57.3 km, +86 m."),
+  climbPreset("climb-lesima", "lesima", "Monte Lesima", "15,5 km, +766 m, 5,0% medio."),
+  climbPreset("climb-finestre", "finestre", "Colle delle Finestre", "19,8 km, +1675 m, 8,5% medio. Sterrato dopo ~8 km."),
+  climbPreset("climb-nivolet", "nivolet", "Col del Nivolet", "Ceresole Reale → colle: 18,0 km, +1004 m, 5,6% medio."),
+  climbPreset("climb-alpe-huez", "alpe-huez", "Alpe d'Huez", "D211 da Bourg-d'Oisans: 14,4 km, +1096 m, 7,6% medio."),
+  climbPreset("climb-giau", "giau", "Passo Giau", "Selva di Cadore → passo: 10,4 km, +894 m, 8,6% medio."),
+  climbPreset("climb-kwaremont", "kwaremont", "Oude Kwaremont", "Pavé vero, da Broektestraat: 1,9 km, +83 m, 4,4% medio."),
+  climbPreset("climb-pentema", "pentema", "Passo Pentema", "Torriglia → Colletto: 9,7 km, +340 m, 3,5% medio."),
+  climbPreset("climb-stelvio", "stelvio", "Stelvio (da Prato)", "SS38 Prato → passo: 25,4 km, +1849 m, 7,3% medio."),
+  climbPreset("climb-gavia", "gavia", "Gavia (Ponte di Legno)", "Ponte di Legno → passo: 18,2 km, +1377 m, 7,6% medio."),
+  climbPreset("climb-petersberg", "paterberg", "Paterberg", "Paterbergstraat, tutto pavé: 365 m, +42 m, 11,6% medio. Le punte vere sono più dure: le quote disponibili le smussano."),
+  climbPreset("climb-zibidino", "zibidino", "Zibidino", "Giro Amaro verso Zibido, dal GPX del club: 39,7 km, +79 m."),
+  climbPreset("climb-robecchino", "robecchino", "Robecchino", "Giro Amaro verso Robecco, dal GPX del club: 57,3 km, +86 m."),
 ];
 
 export const PRESET_WORKOUTS: Workout[] = [...CLASSIC_PRESETS, ...CLIMB_PRESETS];

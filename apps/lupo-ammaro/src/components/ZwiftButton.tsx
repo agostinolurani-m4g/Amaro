@@ -47,7 +47,7 @@ export function ZwiftButton({ workout, className }: ZwiftButtonProps) {
       const res = await downloadZwo(workout);
       if (res === null) return;
       if (res === "download") {
-        show("Scaricato. Mettilo in Documenti/Zwift/Workouts/<il tuo id> e lo trovi tra gli allenamenti personalizzati.");
+        show("Scaricato: copialo in Documenti/Zwift/Workouts/<il tuo id>.");
       } else {
         show(`Salvato: ${res}`);
       }
@@ -84,7 +84,7 @@ export function RoadSheet({ text, title = "Scheda strada" }: { text: string; tit
   const lines = text.split(/\r?\n/);
   return (
     <div className="road-sheet">
-      <p className="eyebrow">{title}</p>
+      <p className="road-sheet__title"><strong>{title}</strong></p>
       <div className="road-sheet__body">
         {lines.map((l, i) => (l.trim() ? <p key={i}>{l}</p> : <br key={i} />))}
       </div>

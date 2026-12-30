@@ -1,13 +1,35 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { getPersonalRecords, getProfile, listCalendar, saveProfile, todayIso } from "../hooks/useStorage";
 import { CoachChart } from "../components/CoachChart";
+import { Alert, Card, PageHeader, Skeleton } from "../components/ui";
 import { emptyPersonalRecords } from "../lib/sessionStats";
 import { athleteModel, fuelingPlan, lactateAfter, substrateAt } from "../../shared/engine/physiology.mjs";
 import type { CalendarEntry, CoachChartData, LactateTestPoint, PersonalRecords, UserProfile } from "../types";
+import "../styles/progress.css";
 
 function Confidence({ level }: { level: string }) {
-  return <span className={`confidence confidence--${level}`}>{level}</span>;
+  return (
+    <span className={`lab-confidence lab-confidence--${level}`} title={`Affidabilità della stima: ${level}`}>
+      {level}
+    </span>
+  );
 }
+
+function Stat({ label, level, value, unit, sub, accent }: { label: string; level?: string; value: ReactNode; unit?: string; sub?: ReactNode; accent?: boolean }) {
+  return (
+    <div className={accent ? "metric metric--accent" : "metric"}>
+      <span className="metric__label">{label}</span>
+      <div className="metric__row">
+        <strong className="metric__value">{value}</strong>
+        {unit && <span className="metric__unit">{unit}</span>}
+      </div>
+      {sub && <span className="lab-stat__sub num">{sub}</span>}
+      {level && <Confidence level={level} />}
+    </div>
+  );
+}
+
+type ZoneView = "power" | "three" | "hr";
 
 export function LabPage() {
   const today = todayIso();
@@ -18,6 +40,7 @@ export function LabPage() {
   const [simWatts, setSimWatts] = useState(200);
   const [simMin, setSimMin] = useState(60);
   const [saving, setSaving] = useState(false);
+  const [zoneView, setZoneView] = useState<ZoneView>("power");
 
   useEffect(() => {
     void Promise.all([getProfile(), listCalendar().catch(() => []), getPersonalRecords().catch(() => emptyPersonalRecords())]).then(
@@ -82,8 +105,9 @@ export function LabPage() {
 
   if (!profile || !model) {
     return (
-      <section className="page">
-        <p className="muted-copy">Caricamento modello fisiologico…</p>
+      <section className="page lab-page">
+        <PageHeader title="Analisi" />
+        <Skeleton rows={4} />
       </section>
     );
   }
@@ -94,219 +118,193 @@ export function LabPage() {
     fuel: fuelingPlan(model, { durationMin: simMin, avgWatts: simWatts }),
   };
 
+  const zoneTabs: { id: ZoneView; label: string }[] = [
+    { id: "power", label: "Potenza" },
+    { id: "three", label: "3 zone" },
+    ...(model.zones.hr.length > 0 ? [{ id: "hr" as const, label: "FC" }] : []),
+  ];
+  const view = zoneTabs.some((t) => t.id === zoneView) ? zoneView : "power";
+  const zoneRows: { label: string | number | null; range: string; note?: string | number | null }[] =
+    view === "power"
+      ? model.zones.coggan.map((z) => ({ label: z.label, range: `${z.fromW}–${z.toW ?? "max"} W`, note: z.pct }))
+      : view === "three"
+        ? model.zones.three.map((z) => ({ label: z.label, range: `${z.fromW}–${z.toW ?? "max"} W`, note: z.note }))
+        : model.zones.hr.map((z) => ({ label: z.label, range: `${z.fromBpm}–${z.toBpm ?? "max"} bpm` }));
+
   return (
     <section className="page lab-page">
-      <header className="hero hero--compact">
-        <p className="eyebrow">Fisiologia</p>
-        <h1>Analisi</h1>
-        <p className="muted-copy">
-          Stime indirette dai tuoi dati di potenza ({entries.length} sessioni). Con un test del lattato reale la curva viene calibrata.
-        </p>
-      </header>
+      <PageHeader title="Analisi" sub={`Stime dai tuoi dati di potenza · ${entries.length} sessioni`} />
 
-      <div className="metrics-grid">
-        <div className="metric metric--accent">
-          <span className="metric__label">FTP</span>
-          <strong className="metric__value">{model.ftp} W</strong>
-          <span className="muted-copy">
-            {(model.ftp / model.weightKg).toFixed(2)} W/kg{model.ftpEstimated ? ` · dati ${model.ftpEstimated} W` : ""}
-          </span>
-        </div>
-        <div className="metric">
-          <span className="metric__label">
-            CP / W' <Confidence level={model.confidence.cp} />
-          </span>
-          <strong className="metric__value">{model.cp} W</strong>
-          <span className="muted-copy">W' {(model.wPrime / 1000).toFixed(1)} kJ</span>
-        </div>
-        <div className="metric">
-          <span className="metric__label">
-            VO2max <Confidence level={model.confidence.vo2max} />
-          </span>
-          <strong className="metric__value">{model.vo2max}</strong>
-          <span className="muted-copy">ml/kg/min · MAP {model.mapWatts} W</span>
-        </div>
-        <div className="metric">
-          <span className="metric__label">
-            VLamax <Confidence level={model.confidence.vlamax} />
-          </span>
-          <strong className="metric__value">{model.vlamax}</strong>
-          <span className="muted-copy">mmol/l/s</span>
-        </div>
-        <div className="metric">
-          <span className="metric__label">
-            LT1 · LT2 <Confidence level={model.confidence.lactate} />
-          </span>
-          <strong className="metric__value">
-            {model.lt1} · {model.lt2} W
-          </strong>
-          <span className="muted-copy">MLSS {model.mlss} W</span>
-        </div>
-        <div className="metric">
-          <span className="metric__label">FatMax</span>
-          <strong className="metric__value">{model.fatMax.watts} W</strong>
-          <span className="muted-copy">{model.fatMax.fatGh} g/h di grassi</span>
-        </div>
-        <div className="metric">
-          <span className="metric__label">Pmax</span>
-          <strong className="metric__value">{model.pmax ?? "–"} W</strong>
-        </div>
+      <div className="lab-metrics">
+        <Stat
+          label="FTP"
+          accent
+          value={model.ftp}
+          unit="W"
+          sub={`${(model.ftp / model.weightKg).toFixed(2)} W/kg${model.ftpEstimated ? ` · dati ${model.ftpEstimated} W` : ""}`}
+        />
+        <Stat label="CP" level={model.confidence.cp} value={model.cp} unit="W" sub={`W' ${(model.wPrime / 1000).toFixed(1)} kJ`} />
+        <Stat label="VO2max" level={model.confidence.vo2max} value={model.vo2max} unit="ml/kg/min" sub={`MAP ${model.mapWatts} W`} />
+        <Stat label="LT1" level={model.confidence.lactate} value={model.lt1} unit="W" />
+        <Stat label="LT2" level={model.confidence.lactate} value={model.lt2} unit="W" sub={`MLSS ${model.mlss} W`} />
+        <Stat label="VLamax" level={model.confidence.vlamax} value={model.vlamax} unit="mmol/l/s" />
+        <Stat label="FatMax" value={model.fatMax.watts} unit="W" sub={`${model.fatMax.fatGh} g/h di grassi`} />
+        <Stat label="Pmax" value={model.pmax ?? "–"} unit="W" />
       </div>
 
       {model.warnings.length > 0 && (
-        <ul className="warning-list">
-          {model.warnings.map((w) => (
-            <li key={w}>{w}</li>
-          ))}
-        </ul>
+        <Alert tone="warn">
+          <ul className="lab-warnings">
+            {model.warnings.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        </Alert>
       )}
 
-      <div className="panel">{lactateChart && <CoachChart chart={lactateChart} height={300} />}</div>
+      {lactateChart && (
+        <Card className="lab-chart">
+          <CoachChart chart={lactateChart} height={300} />
+        </Card>
+      )}
 
-      <div className="panel-grid">
-        <div className="panel">
-          <h3>Zone di potenza (Coggan)</h3>
-          <table className="zone-table">
-            <tbody>
-              {model.zones.coggan.map((z) => (
-                <tr key={z.label}>
-                  <td>{z.label}</td>
-                  <td>{z.pct}</td>
-                  <td>
-                    {z.fromW}–{z.toW ?? "max"} W
-                  </td>
-                </tr>
+      <div className="lab-grid">
+        <Card
+          title="Zone"
+          actions={
+            <div className="seg" role="group" aria-label="Tipo di zone">
+              {zoneTabs.map((t) => (
+                <button key={t.id} type="button" aria-pressed={view === t.id} onClick={() => setZoneView(t.id)}>
+                  {t.label}
+                </button>
               ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="panel">
-          <h3>Modello a 3 zone (soglie lattato)</h3>
-          <table className="zone-table">
-            <tbody>
-              {model.zones.three.map((z) => (
-                <tr key={z.label}>
-                  <td>{z.label}</td>
-                  <td>
-                    {z.fromW}–{z.toW ?? "max"} W
-                  </td>
-                  <td className="muted-copy">{z.note}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {model.zones.hr.length > 0 && (
-            <>
-              <h3 style={{ marginTop: 14 }}>Zone FC (LTHR {profile.lthr})</h3>
-              <table className="zone-table">
-                <tbody>
-                  {model.zones.hr.map((z) => (
-                    <tr key={z.label}>
-                      <td>{z.label}</td>
-                      <td>
-                        {z.fromBpm}–{z.toBpm ?? "max"} bpm
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </>
-          )}
-        </div>
-      </div>
+            </div>
+          }
+        >
+          {view === "hr" && <p className="lab-note">LTHR {profile.lthr} bpm</p>}
+          <ul className="lab-rows">
+            {zoneRows.map((z) => (
+              <li key={String(z.label)}>
+                <span>
+                  {z.label}
+                  {z.note && <small>{z.note}</small>}
+                </span>
+                <strong className="num">{z.range}</strong>
+              </li>
+            ))}
+          </ul>
+        </Card>
 
-      <div className="panel-grid">
-        <div className="panel">
-          <h3>Test del lattato</h3>
-          <p className="muted-copy">
-            Protocollo: step da 4' (+20–30 W), prelievo a fine step. Servono almeno 3 punti, idealmente da sotto LT1 a sopra LT2.
-          </p>
-          <div className="lab-form">
-            <label>
-              Watt
-              <input type="number" value={draft.watts} onChange={(e) => setDraft({ ...draft, watts: e.target.value })} />
+        <Card title="Simulatore">
+          <div className="lab-fields lab-fields--two">
+            <label className="field">
+              <span>Watt</span>
+              <input type="number" inputMode="numeric" value={simWatts} onChange={(e) => setSimWatts(Math.max(30, Number(e.target.value) || 0))} />
             </label>
-            <label>
-              mmol/l
-              <input type="text" inputMode="decimal" value={draft.mmol} onChange={(e) => setDraft({ ...draft, mmol: e.target.value })} />
-            </label>
-            <label>
-              FC
-              <input type="number" value={draft.hr} onChange={(e) => setDraft({ ...draft, hr: e.target.value })} />
-            </label>
-            <label>
-              Data
-              <input type="date" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} />
-            </label>
-            <button type="button" className="btn btn--primary btn--small" disabled={saving} onClick={addPoint}>
-              Aggiungi
-            </button>
-          </div>
-          {tests.length > 0 && (
-            <table className="zone-table">
-              <tbody>
-                {tests.map((t, i) => (
-                  <tr key={`${t.date}-${t.watts}-${i}`}>
-                    <td>{t.date ?? "–"}</td>
-                    <td>{t.watts} W</td>
-                    <td>{t.mmol} mmol/l</td>
-                    <td>{t.hr ? `${t.hr} bpm` : ""}</td>
-                    <td className="muted-copy">modello {lactateAfter(t.watts, 240, model.params).toFixed(1)}</td>
-                    <td>
-                      <button type="button" className="btn btn--ghost btn--small" onClick={() => void persistTests(tests.filter((_, k) => k !== i))}>
-                        ✕
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          {model.calibration && (
-            <p className="muted-copy">
-              Calibrazione su {model.calibration.points} punti · errore medio {model.calibration.rmse} mmol/l
-            </p>
-          )}
-        </div>
-
-        <div className="panel">
-          <h3>Simulatore intensità</h3>
-          <div className="lab-form">
-            <label>
-              Watt
-              <input type="number" value={simWatts} onChange={(e) => setSimWatts(Math.max(30, Number(e.target.value) || 0))} />
-            </label>
-            <label>
-              Minuti
-              <input type="number" value={simMin} onChange={(e) => setSimMin(Math.max(1, Number(e.target.value) || 0))} />
+            <label className="field">
+              <span>Minuti</span>
+              <input type="number" inputMode="numeric" value={simMin} onChange={(e) => setSimMin(Math.max(1, Number(e.target.value) || 0))} />
             </label>
           </div>
-          <dl className="kv-list">
-            <dt>% FTP</dt>
-            <dd>{Math.round((simWatts / model.ftp) * 100)}%</dd>
-            <dt>Lattato stimato</dt>
-            <dd>{sim.lactate.toFixed(1)} mmol/l{simWatts > model.mlss ? " (sopra MLSS: accumulo)" : ""}</dd>
-            <dt>Carboidrati ossidati</dt>
-            <dd>{sim.sub.choGh} g/h</dd>
-            <dt>Grassi ossidati</dt>
-            <dd>{sim.sub.fatGh} g/h</dd>
-            <dt>Spesa energetica</dt>
-            <dd>{sim.sub.kcalH} kcal/h</dd>
-            <dt>Da assumere</dt>
-            <dd>
-              {sim.fuel.intakeGh ? `${sim.fuel.intakeGh} g/h CHO (${sim.fuel.totalIntake} g totali)` : "non necessario sotto 75'"}
-              {sim.fuel.fluidsMlH ? ` · ${sim.fuel.fluidsMlH} ml/h liquidi` : ""}
-              {sim.fuel.sodiumMgH ? ` · ${sim.fuel.sodiumMgH} mg/h sodio` : ""}
-            </dd>
+          <ul className="lab-rows">
+            <li>
+              <span>% FTP</span>
+              <strong className="num">{Math.round((simWatts / model.ftp) * 100)}%</strong>
+            </li>
+            <li>
+              <span>
+                Lattato stimato
+                {simWatts > model.mlss && <small>sopra MLSS: accumulo</small>}
+              </span>
+              <strong className="num">{sim.lactate.toFixed(1)} mmol/l</strong>
+            </li>
+            <li>
+              <span>Carboidrati ossidati</span>
+              <strong className="num">{sim.sub.choGh} g/h</strong>
+            </li>
+            <li>
+              <span>Grassi ossidati</span>
+              <strong className="num">{sim.sub.fatGh} g/h</strong>
+            </li>
+            <li>
+              <span>Spesa energetica</span>
+              <strong className="num">{sim.sub.kcalH} kcal/h</strong>
+            </li>
+            <li>
+              <span>Da assumere</span>
+              <strong className="num">
+                {sim.fuel.intakeGh ? `${sim.fuel.intakeGh} g/h CHO (${sim.fuel.totalIntake} g totali)` : "non necessario sotto 75'"}
+                {sim.fuel.fluidsMlH ? ` · ${sim.fuel.fluidsMlH} ml/h liquidi` : ""}
+                {sim.fuel.sodiumMgH ? ` · ${sim.fuel.sodiumMgH} mg/h sodio` : ""}
+              </strong>
+            </li>
             {simWatts > model.cp && (
-              <>
-                <dt>Tempo limite stimato</dt>
-                <dd>{Math.round(model.wPrime / (simWatts - model.cp) / 6) / 10} min (W' / (P − CP))</dd>
-              </>
+              <li>
+                <span>Tempo limite stimato</span>
+                <strong className="num">{Math.round(model.wPrime / (simWatts - model.cp) / 6) / 10} min</strong>
+              </li>
             )}
-          </dl>
-        </div>
+          </ul>
+        </Card>
       </div>
+
+      <Card title="Test del lattato">
+        <div className="lab-fields">
+          <label className="field">
+            <span>Watt</span>
+            <input type="number" inputMode="numeric" value={draft.watts} onChange={(e) => setDraft({ ...draft, watts: e.target.value })} />
+          </label>
+          <label className="field">
+            <span>mmol/l</span>
+            <input type="text" inputMode="decimal" value={draft.mmol} onChange={(e) => setDraft({ ...draft, mmol: e.target.value })} />
+          </label>
+          <label className="field">
+            <span>FC</span>
+            <input type="number" inputMode="numeric" value={draft.hr} onChange={(e) => setDraft({ ...draft, hr: e.target.value })} />
+          </label>
+          <label className="field">
+            <span>Data</span>
+            <input type="date" value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} />
+          </label>
+          <button type="button" className="btn btn--primary" disabled={saving} onClick={addPoint}>
+            Aggiungi
+          </button>
+        </div>
+        {tests.length > 0 && (
+          <ul className="list">
+            {tests.map((t, i) => (
+              <li key={`${t.date}-${t.watts}-${i}`} className="list__item lab-test">
+                <div className="list__main num">
+                  <strong>
+                    {t.watts} W · {t.mmol} mmol/l
+                  </strong>
+                  <span className="list__sub">
+                    {t.date ?? "–"}
+                    {t.hr ? ` · ${t.hr} bpm` : ""} · modello {lactateAfter(t.watts, 240, model.params).toFixed(1)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label={`Togli il punto a ${t.watts} W`}
+                  onClick={() => void persistTests(tests.filter((_, k) => k !== i))}
+                >
+                  ✕
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {model.calibration && (
+          <p className="lab-note">
+            Calibrazione su {model.calibration.points} punti · errore medio {model.calibration.rmse} mmol/l
+          </p>
+        )}
+        <details className="lab-more">
+          <summary>Come fare il test</summary>
+          <p>Step da 4' (+20–30 W), prelievo a fine step. Servono almeno 3 punti, idealmente da sotto LT1 a sopra LT2: la curva viene calibrata sui tuoi valori.</p>
+        </details>
+      </Card>
     </section>
   );
 }

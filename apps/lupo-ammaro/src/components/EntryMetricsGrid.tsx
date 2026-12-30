@@ -38,7 +38,7 @@ export function EntryMetricsGrid({ entry, profile }: { entry: CalendarEntry; pro
       {cell("Tipo", type ? SESSION_TYPE_META[type].label : entry.sport ? sportLabel(entry.sport) : null)}
       {entry.compliance != null && (
         <div className={`metric metric--compliance metric--${level}`}>
-          <span className="metric__label">Compliance</span>
+          <span className="metric__label">Sul piano</span>
           <strong className="metric__value">{entry.compliance}%</strong>
         </div>
       )}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { buildCoachContext, chatWithCoach, fetchCoachAdjust, fetchCoachHealth, streamCoachChat } from "../hooks/useCoach";
 import { getProfile, listCalendar, listWorkouts, saveWorkout, todayIso } from "../hooks/useStorage";
 import {
@@ -26,7 +26,7 @@ import {
   saveCheckin,
 } from "../lib/athleteStore";
 import { SESSION_TYPE_META } from "../lib/sessionTypes";
-import { CoachArtifactCanvas, GymArtifact } from "../components/CoachArtifactCanvas";
+import { CoachArtifactCanvas } from "../components/CoachArtifactCanvas";
 import { AthleteSettingsForm } from "../components/AthleteSettingsForm";
 import { DailyCheckinCard } from "../components/DailyCheckinCard";
 import { LimitersCard } from "../components/LimitersCard";
@@ -34,6 +34,8 @@ import { CoachMemoryCard } from "../components/CoachMemoryCard";
 import { ZwiftButton } from "../components/ZwiftButton";
 import { ZoneBars } from "../components/ZoneBars";
 import { RichText } from "../components/RichText";
+import { Alert, Card, PageHeader, Skeleton } from "../components/ui";
+import { isTauri } from "../lib/runtime";
 import { coachHealthLabel, toolsUsedLabel } from "../lib/coachLabels";
 import { getStravaStatus, type StravaStatus } from "../hooks/useStrava";
 import { adaptSession, readinessScore } from "../../shared/engine/planner.mjs";
@@ -53,6 +55,7 @@ import type {
   SessionType,
   Workout,
 } from "../types";
+import "../styles/coach.css";
 
 interface CoachPageProps {
   onStartWorkout?: (workout: Workout) => void;
@@ -88,6 +91,36 @@ const QUICK_PROMPTS = [
 
 const QUICK_ADJUST = ["Oggi non posso allenarmi", "Sono stanco, alleggerisci oggi", "Ho solo 45 minuti oggi", "Sposta il lungo a domenica"];
 
+/** La conversazione riempie lo schermo: il campo resta in vista, anche con la tastiera del telefono. */
+function useFillHeight(active: boolean) {
+  const [node, setNode] = useState<HTMLElement | null>(null);
+  const [keyboard, setKeyboard] = useState(false);
+  useLayoutEffect(() => {
+    if (!node || !active) return;
+    const viewport = window.visualViewport;
+    const fit = () => {
+      const visible = viewport?.height ?? window.innerHeight;
+      const open = window.innerHeight - visible > 150;
+      const main = node.parentElement;
+      const reserve = main ? parseFloat(getComputedStyle(main).paddingBottom) || 0 : 0;
+      const top = node.getBoundingClientRect().top + window.scrollY;
+      setKeyboard(open);
+      node.style.height = `${Math.max(260, Math.floor(open ? visible - 16 : visible - top - reserve))}px`;
+      if (open) node.scrollIntoView({ block: "start" });
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    viewport?.addEventListener("resize", fit);
+    return () => {
+      window.removeEventListener("resize", fit);
+      viewport?.removeEventListener("resize", fit);
+      node.style.height = "";
+      setKeyboard(false);
+    };
+  }, [node, active]);
+  return { ref: setNode, keyboard };
+}
+
 export function CoachPage({ onStartWorkout, onOpenProfile, compact }: CoachPageProps) {
   const today = todayIso();
   const [settings, setSettings] = useState<AthletePlanSettings | null>(null);
@@ -115,7 +148,11 @@ export function CoachPage({ onStartWorkout, onOpenProfile, compact }: CoachPageP
   const [profileFtp, setProfileFtp] = useState(200);
   const [savedWorkouts, setSavedWorkouts] = useState<Map<string, Workout>>(new Map());
   const pendingPlans = useRef(new WeakMap<CoachPlanSession[], PendingPlan>());
-  const chatEnd = useRef<HTMLDivElement>(null);
+  const logRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const [view, setView] = useState<"chat" | "piano">("chat");
+  /** Schede nate nella conversazione: stanno sotto i messaggi; quelle del piano nella vista Piano. */
+  const [chatArtifacts, setChatArtifacts] = useState<CoachArtifact[]>([]);
 
   const savedWorkoutNames = useMemo(() => new Set([...savedWorkouts.keys()]), [savedWorkouts]);
 
@@ -198,7 +235,6 @@ export function CoachPage({ onStartWorkout, onOpenProfile, compact }: CoachPageP
 
   useEffect(() => {
     if (messages.length) void saveChatMessages(messages);
-    chatEnd.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [messages]);
 
   async function applyLifeBlocks(blocks?: { id: string; label: string; date?: string; weekday?: string; slot: string; kind: string }[]) {
@@ -291,6 +327,7 @@ export function CoachPage({ onStartWorkout, onOpenProfile, compact }: CoachPageP
     const history = messages.slice(-10).map((m) => ({ role: m.role, content: m.content }));
     setMessages((prev) => [...prev, { role: "user", content: message }, { role: "assistant", content: "" }]);
     setInput("");
+    setNote(null);
     setChatBusy(true);
     setToolStatus(null);
     setError(null);
@@ -302,7 +339,7 @@ export function CoachPage({ onStartWorkout, onOpenProfile, compact }: CoachPageP
           pendingPlans.current.set(a.sessions, { mode: res.planMode ?? "merge", workouts: res.workouts ?? [], phases: res.phases });
         }
       }
-      if (res.artifacts?.length) setArtifacts((prev) => [...prev, ...res.artifacts!]);
+      if (res.artifacts?.length) setChatArtifacts((prev) => [...prev, ...res.artifacts!]);
       await rememberConstraint(res.persistentConstraint);
       await applyLifeBlocks(res.lifeBlocks);
       setMessages((prev) => {
@@ -358,6 +395,7 @@ export function CoachPage({ onStartWorkout, onOpenProfile, compact }: CoachPageP
 
   async function quickAdjust(text: string) {
     if (chatBusy) return;
+    setNote(null);
     setChatBusy(true);
     setMessages((prev) => [...prev, { role: "user", content: text }]);
     try {
@@ -389,414 +427,442 @@ export function CoachPage({ onStartWorkout, onOpenProfile, compact }: CoachPageP
   const athleteProfile = briefing?.athleteProfile ?? loadAthleteProfile();
   const currentWeek = mondayOfIso(today);
   const nextEvent = settings?.events.filter((e) => e.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
+  const loading = !settings && !error;
+  const configuring = !!settings && (editingSettings || (!settings.onboarded && !settings.goal));
+  // Sul telefono (web) il rullo non c'è: niente "Avvia".
+  const startRide = compact && !isTauri() ? undefined : onStartWorkout;
+  const fill = useFillHeight(view === "chat" && !loading && !configuring);
 
-  if (compact && !settings) {
+  // La conversazione segue l'ultimo messaggio.
+  useEffect(() => {
+    const log = logRef.current;
+    if (log) log.scrollTop = messages.length ? log.scrollHeight : 0;
+  }, [messages, chatArtifacts, chatBusy, view, fill.keyboard]);
+
+  // Il campo cresce con il testo.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    if (input) el.style.height = `${Math.min(140, el.scrollHeight + 2)}px`;
+  }, [input, view]);
+
+  if (loading) {
     return (
-      <section className="page mobile-page">
-        <header className="mobile-page__header">
-          <h1>Coach</h1>
-        </header>
-        {error ? <p className="error-banner">{error}</p> : <p className="muted-copy">Caricamento…</p>}
+      <section className="page page--narrow coach-page">
+        <PageHeader title="Coach" />
+        <Skeleton rows={4} />
       </section>
     );
   }
 
-  if (compact && settings && (editingSettings || (!settings.onboarded && !settings.goal))) {
+  if (configuring && settings) {
     return (
-      <section className="page mobile-page">
-        <header className="mobile-page__header">
-          <h1>{settings.onboarded ? "Preferenze" : "Il tuo coach"}</h1>
-          <p className="muted-copy">Obiettivo, giorni e tempo disponibile. Da qui parte il piano.</p>
-        </header>
+      <section className="page page--narrow coach-page">
+        <PageHeader title={settings.onboarded ? "Obiettivi" : "Il tuo coach"} sub="Da qui parte il piano." />
         <AthleteSettingsForm
           initial={settings}
           busy={busy}
           onSave={(s) => void handleSaveSettings(s)}
           onCancel={settings.onboarded ? () => setEditingSettings(false) : undefined}
         />
-        {error && <p className="error-banner">{error}</p>}
+        {error && <Alert>{error}</Alert>}
       </section>
     );
   }
 
-  if (compact) {
-    return (
-      <section className="page coach-page coach-page--compact">
-        <header className="mobile-page__header">
-          <h1>Coach</h1>
-          <p className="muted-copy">Scrivi come parleresti al preparatore.</p>
-          <button type="button" className="btn btn--ghost btn--small" onClick={() => setEditingSettings(true)}>
-            Obiettivi
-          </button>
-        </header>
-        <LimitersCard context={coachCtx} disabled={chatBusy} onAsk={(t) => void send(t)} />
-        <CoachMemoryCard />
-        <div className="panel coach-chat-panel">
-          <div className="quick-row">
-            {QUICK_ADJUST.map((q) => (
-              <button key={q} type="button" className="chip-toggle" disabled={chatBusy} onClick={() => void quickAdjust(q)}>
-                {q}
-              </button>
-            ))}
-          </div>
-          <div className="chat-log chat-log--mobile">
-            {messages.map((m, i) => (
-              <div key={i} className={`chat-msg chat-msg--${m.role}`}>
-                {m.role === "assistant" ? <RichText text={m.content} /> : <p className="rich-text__p">{m.content}</p>}
-              </div>
-            ))}
-            {chatBusy && <div className="chat-msg chat-msg--assistant muted-copy">Il coach sta analizzando…</div>}
-            {artifacts.map((a, i) => (a.type === "gym" ? <GymArtifact key={`gym-${i}`} artifact={a} /> : null))}
-            <div ref={chatEnd} />
-          </div>
-          <form
-            className="chat-input chat-input--mobile"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void send(input);
-            }}
-          >
-            <textarea
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="Es. giovedì sono fuori, sposta la soglia"
-              maxLength={2000}
-            />
-            <button type="submit" className="btn btn--primary" disabled={chatBusy || !input.trim()}>
-              Invia
-            </button>
-          </form>
-        </div>
-        {error && <p className="error-banner">{error}</p>}
-      </section>
-    );
-  }
+  const stravaBlocked = !!strava?.connected && !strava.canRead;
+  const sessionWorkout = todaySession?.workoutId
+    ? [...savedWorkouts.values()].find((w) => w.id === todaySession.workoutId)
+    : undefined;
+  const focusNote = phases.find((p) => p.weekStart === currentWeek)?.focusNote;
+  const sub = [settings?.goal || "Nessun obiettivo", nextEvent ? `${nextEvent.name} il ${nextEvent.date.slice(8)}/${nextEvent.date.slice(5, 7)}` : ""]
+    .filter(Boolean)
+    .join(" · ");
 
-  if (editingSettings && settings) {
-    return (
-      <section className="page coach-page">
-        <header className="hero hero--compact">
-          <p className="eyebrow">Coach</p>
-          <h1>{settings.onboarded ? "Preferenze e obiettivi" : "Configuriamo il tuo coach"}</h1>
-          <p className="hero__copy">
-            Il piano viene calcolato dal motore di Amaro Lab su obiettivo, eventi, disponibilità e preferenze; il coach AI lo spiega e
-            lo adatta ogni giorno.
-          </p>
-        </header>
-        <AthleteSettingsForm initial={settings} busy={busy} onSave={(s) => void handleSaveSettings(s)} onCancel={settings.onboarded ? () => setEditingSettings(false) : undefined} />
-        {error && <p className="error-banner">{error}</p>}
-      </section>
-    );
-  }
+  const artifactProps = {
+    profileFtp,
+    savedWorkoutNames,
+    savedWorkouts,
+    applied: false,
+    onSaveWorkout: handleSaveWorkout,
+    onStartWorkout: startRide,
+    onSavePlan: (sessions: CoachPlanSession[]) => handleSavePlan(sessions),
+  };
 
-  return (
-    <section className="page coach-page">
-      <header className="hero hero--compact">
-        <p className="eyebrow">Coach</p>
-        <h1>Coach adattivo</h1>
-        <p className="hero__copy">
-          {settings?.goal ? `Obiettivo: ${settings.goal}` : "Imposta un obiettivo per generare il piano."}
-          {nextEvent ? ` · ${nextEvent.name} il ${nextEvent.date}` : ""}
-        </p>
-        <div className="onboard-row">
-          <button type="button" className="btn btn--ghost btn--small" onClick={() => setEditingSettings(true)}>
-            Preferenze e obiettivi
-          </button>
-          <button type="button" className="btn btn--ghost btn--small" disabled={busy} onClick={() => void regenerate(settings?.goal)}>
-            {busy ? "Calcolo piano…" : "Rigenera piano"}
-          </button>
-          {health && (
-            <span className={`coach-health coach-health--${health.ok ? "ok" : "ko"}`}>
-              {coachHealthLabel(health.activeModel, health.provider, health.ok)}
-              {health.error ? ` · ${health.error}` : ""}
-            </span>
-          )}
-        </div>
-        {strava?.connected && !strava.canRead && (
-          <p className="error-banner">
-            Strava non è collegato in lettura. Vai su Profilo → Strava → Ricollega.{" "}
-            {onOpenProfile && (
-              <button type="button" className="btn btn--ghost btn--small" onClick={onOpenProfile}>
-                Apri Profilo
-              </button>
-            )}
-          </p>
-        )}
-        {strava?.canRead && (
-          <p className="muted-copy">
-            Strava: {strava.imported ?? 0} attività sincronizzate
-            {strava.lastSyncAt ? ` · ultimo sync ${strava.lastSyncAt.slice(11, 16)}` : ""}
-          </p>
-        )}
-      </header>
-
-      {load && (
-        <div className="eval-strip">
-          <div>
-            <span>Focus</span>
-            <strong>{briefing ? focusLabel(briefing.focus) : "–"}</strong>
-          </div>
-          <div>
-            <span>CTL / ATL / TSB</span>
-            <strong>
-              {load.ctl} / {load.atl} / {load.tsb}
-            </strong>
-          </div>
-          <div>
-            <span>Ramp · ACWR</span>
-            <strong>
-              {load.rampRate} · {load.acwr}
-            </strong>
-          </div>
-          <div>
-            <span>Stato</span>
-            <strong>{load.status}</strong>
-          </div>
-          {model && (
-            <div>
-              <span>FTP · CP · LT1</span>
-              <strong>
-                {model.ftp} · {model.cp} · {model.lt1} W
-              </strong>
-            </div>
-          )}
-        </div>
-      )}
-
-      <div className="coach-layout">
-        <div>
-          <DailyCheckinCard date={today} initial={checkin} readiness={readiness} onSave={(c) => void handleCheckin(c)} />
-
-          <div className="eval-card eval-card--today">
-            <p className="eyebrow">Oggi</p>
-            {todaySession ? (
-              <>
-                <h2>{todaySession.name}</h2>
-                <p>
-                  {todaySession.durationMin} min
-                  {todaySession.plannedTss ? ` · ${Math.round(todaySession.plannedTss)} TSS previsti` : ""}
-                  {todaySession.sessionType && todaySession.sessionType in SESSION_TYPE_META
-                    ? ` · ${SESSION_TYPE_META[todaySession.sessionType as SessionType].label}`
-                    : ""}
-                </p>
-                {todaySession.description && <p className="artifact__meta">{todaySession.description.replace(/^Coach WattLab · /, "")}</p>}
-                {adaptation && <p className={adaptation.changed ? "success-banner" : "muted-copy"}>{adaptation.reason}</p>}
-                <div className="onboard-row">
-                  {adaptation?.changed && (
-                    <button type="button" className="btn btn--primary btn--small" onClick={() => void applyAdaptation()}>
-                      Applica: {adaptation.session?.name}
-                    </button>
-                  )}
-                  {todaySession.workoutId && onStartWorkout && [...savedWorkouts.values()].find((w) => w.id === todaySession.workoutId) && (
-                    <button
-                      type="button"
-                      className="btn btn--ghost btn--small"
-                      onClick={() => {
-                        const w = [...savedWorkouts.values()].find((x) => x.id === todaySession.workoutId);
-                        if (w) onStartWorkout(w);
-                      }}
-                    >
-                      Avvia
-                    </button>
-                  )}
-                  {todaySession.workoutId && (
-                    <ZwiftButton workout={[...savedWorkouts.values()].find((x) => x.id === todaySession.workoutId)} />
-                  )}
-                </div>
-              </>
-            ) : (
-              <p className="muted-copy">Riposo o giornata libera. Fai il check-in per un consiglio personalizzato.</p>
-            )}
-          </div>
-        </div>
-
-        <div>
-          <LimitersCard context={coachCtx} disabled={chatBusy} onAsk={(t) => void send(t)} />
-          <CoachMemoryCard />
-          <div className="panel">
-            <h3>Macrociclo</h3>
-            {phases.length ? (
-              <div className="phase-strip">
-                {phases.map((p) => (
-                  <div
-                    key={p.weekStart}
-                    className={`phase-week${p.weekStart === currentWeek ? " phase-week--current" : ""}`}
-                    style={{ ["--phase-color" as string]: PHASE_COLORS[p.phase] }}
-                    title={p.focusNote}
-                  >
-                    <strong>{p.label}</strong>
-                    {p.weekStart.slice(8)}/{p.weekStart.slice(5, 7)}
-                    <br />
-                    {p.plannedTss} / {p.targetTss} TSS
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="muted-copy">Nessun piano ancora generato.</p>
-            )}
-            {briefing?.planSummary && <p className="muted-copy">{briefing.planSummary}</p>}
-            {phases.find((p) => p.weekStart === currentWeek)?.focusNote && (
-              <p className="muted-copy">Questa settimana: {phases.find((p) => p.weekStart === currentWeek)?.focusNote}</p>
-            )}
-          </div>
-
-          {briefing && (
-            <ul className="eval-recs">
-              {briefing.recommendations.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          )}
-
-          {briefing?.weekReview && (
-            <div className="eval-card">
-              <p className="eyebrow">Bilancio settimanale</p>
-              <RichText text={briefing.weekReview} className="rich-text--prose" />
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="coach-layout">
-        <div className="panel">
-          <h3>Chiedi al coach</h3>
-          <div className="quick-row">
-            {QUICK_PROMPTS.map((q) => (
-              <button key={q} type="button" className="btn btn--ghost btn--small" disabled={chatBusy} onClick={() => void send(q)}>
-                {q}
-              </button>
-            ))}
-          </div>
-          <div className="quick-row">
-            {QUICK_ADJUST.map((q) => (
-              <button key={q} type="button" className="chip-toggle" disabled={chatBusy} onClick={() => void quickAdjust(q)}>
-                {q}
-              </button>
-            ))}
-          </div>
-          <div className="chat-log">
-            {messages.length === 0 && (
-              <p className="muted-copy">
-                Chiedi analisi, workout, piani, lattato, alimentazione. I numeri arrivano dal motore di Amaro Lab, il coach li spiega.
-              </p>
-            )}
-            {messages.map((m, i) => (
-              <div key={i} className={`chat-msg chat-msg--${m.role}`}>
-                {m.role === "assistant" ? <RichText text={m.content} /> : <p className="rich-text__p">{m.content}</p>}
-                {toolsUsedLabel(m.tools) ? (
-                  <span className="chat-msg__tools">Dati usati: {toolsUsedLabel(m.tools)}</span>
-                ) : null}
-              </div>
-            ))}
-            {chatBusy && toolStatus && <div className="chat-tool-status">{toolStatus}…</div>}
-            {chatBusy && !toolStatus && <div className="chat-msg chat-msg--assistant muted-copy">Il coach sta analizzando i tuoi dati…</div>}
-            <div ref={chatEnd} />
-          </div>
-          <form
-            className="chat-input"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void send(input);
-            }}
-          >
-            <textarea
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  void send(input);
-                }
-              }}
-              placeholder="Es. martedì non posso, sposta la soglia · quanto lattato a 280 W? · preparami per la Maratona delle Dolomiti"
-              maxLength={2000}
-            />
-            <div className="onboard-form">
-              <button type="submit" className="btn btn--primary" disabled={chatBusy || !input.trim()}>
-                Invia
-              </button>
-              {chatBusy && (
-                <button type="button" className="btn btn--ghost btn--small" onClick={() => chatAbort.current?.abort()}>
-                  Stop
-                </button>
-              )}
-              {messages.length > 0 && (
-                <button type="button" className="btn btn--ghost btn--small" onClick={() => setMessages([])}>
-                  Pulisci
-                </button>
-              )}
-            </div>
-          </form>
-        </div>
-
-        <div className="coach-workspace">
-          <CoachArtifactCanvas
-            artifacts={artifacts}
-            profileFtp={profileFtp}
-            savedWorkoutNames={savedWorkoutNames}
-            savedWorkouts={savedWorkouts}
-            applied={false}
-            onSaveWorkout={handleSaveWorkout}
-            onStartWorkout={onStartWorkout}
-            onSavePlan={(sessions) => handleSavePlan(sessions)}
-          />
-        </div>
-      </div>
-
-      {lastEval && (
-        <div className="eval-card">
-          <p className="eyebrow">Ultima sessione</p>
-          <h2>{lastEval.title}</h2>
-          <p>
-            IF {lastEval.intensityFactor.toFixed(2)} · TSS {lastEval.tss} · {lastEval.verdict}
-          </p>
-          <RichText text={lastEval.summary} className="rich-text--prose" />
-          <div className="zone-grid">
-            <ZoneBars title="Zone potenza (Coggan)" zones={lastEval.powerZones} />
-            <ZoneBars title="Zone cardiache" zones={lastEval.hrZones} />
-          </div>
-        </div>
-      )}
-
-      {athleteProfile && (
-        <div className="eval-card">
-          <p className="eyebrow">Profilo atleta</p>
-          {athleteProfile.strengths.length > 0 && (
-            <p>
-              <strong>Punti forti:</strong> {athleteProfile.strengths.join(", ")}
-            </p>
-          )}
-          {athleteProfile.weaknesses.length > 0 && (
-            <p>
-              <strong>Da migliorare:</strong> {athleteProfile.weaknesses.join(", ")}
-            </p>
-          )}
-          {athleteProfile.consistency && <p>{athleteProfile.consistency}</p>}
-        </div>
-      )}
-
-      {briefing?.docs?.length ? (
-        <details className="eval-docs">
-          <summary>Knowledge: schede scientifiche per il tuo focus</summary>
-          {briefing.docs.map((doc) => (
-            <article key={doc.id} className="doc-card">
-              <h3>{doc.title}</h3>
-              <p className="artifact__meta">{doc.source}</p>
-              <RichText text={doc.body} className="rich-text--prose" />
-            </article>
-          ))}
-        </details>
-      ) : null}
-
+  const feedback = (
+    <>
       {note && (
-        <p className="success-banner" onClick={() => setNote(null)}>
+        <button type="button" className="coach-note coach-note--ok" onClick={() => setNote(null)} title="Chiudi">
           {note}
-        </p>
+        </button>
       )}
       {error && (
-        <p className="error-banner" onClick={() => setError(null)}>
+        <button type="button" className="coach-note coach-note--error" onClick={() => setError(null)} title="Chiudi">
           {error}
-        </p>
+        </button>
+      )}
+    </>
+  );
+
+  const adaptationCard = adaptation?.changed ? (
+    <div className="card card--accent coach-adapt" role="group" aria-label="Proposta del coach">
+      <h3>Oggi: {adaptation.session?.name}</h3>
+      <p className="muted-copy">{adaptation.reason}</p>
+      <button type="button" className="btn btn--tonal btn--small" onClick={() => void applyAdaptation()}>
+        Applica
+      </button>
+    </div>
+  ) : null;
+
+  const prompts = (
+    <>
+      {QUICK_ADJUST.map((q) => (
+        <button key={q} type="button" className="chip-toggle" disabled={chatBusy} onClick={() => void quickAdjust(q)}>
+          {q}
+        </button>
+      ))}
+      {QUICK_PROMPTS.map((q) => (
+        <button key={q} type="button" className="chip-toggle" disabled={chatBusy} onClick={() => void send(q)}>
+          {q}
+        </button>
+      ))}
+    </>
+  );
+
+  return (
+    <section
+      ref={fill.ref}
+      className={`page coach-page${view === "chat" ? " coach-page--chat" : ""}${fill.keyboard ? " coach-page--keyboard" : ""}`}
+    >
+      <PageHeader
+        title="Coach"
+        sub={<span className="coach-sub" title={sub}>{sub}</span>}
+        actions={
+          <>
+            <div className="seg coach-views" role="group" aria-label="Vista">
+              <button type="button" aria-pressed={view === "chat"} onClick={() => setView("chat")}>
+                Chat
+              </button>
+              <button type="button" aria-pressed={view === "piano"} onClick={() => setView("piano")}>
+                Piano
+              </button>
+            </div>
+            <button type="button" className="btn btn--ghost btn--small" onClick={() => setEditingSettings(true)}>
+              Obiettivi
+            </button>
+          </>
+        }
+      />
+
+      {stravaBlocked && (
+        <div className="coach-strava alert alert--error" role="alert">
+          <span>Strava non è collegato in lettura. Vai su Profilo → Strava → Ricollega.</span>
+          {onOpenProfile && (
+            <button type="button" className="btn btn--ghost btn--small" onClick={onOpenProfile}>
+              Apri Profilo
+            </button>
+          )}
+        </div>
+      )}
+
+      {view === "chat" ? (
+        <div className="coach-chat">
+          {health && !health.ok && (
+            <p className="coach-health coach-health--ko">
+              {coachHealthLabel(health.activeModel, health.provider, health.ok)}
+              {health.error ? ` · ${health.error}` : ""}
+            </p>
+          )}
+          <div className="coach-chat__log" ref={logRef} role="log" aria-label="Conversazione con il coach">
+            {messages.length === 0 && chatArtifacts.length === 0 && (
+              <div className="coach-welcome">
+                <h2>Come posso aiutarti?</h2>
+                <div className="coach-welcome__list">{prompts}</div>
+              </div>
+            )}
+            {messages.map((m, i) => {
+              const tools = toolsUsedLabel(m.tools);
+              // la risposta ancora vuota è sostituita dall'indicatore di attesa
+              if (!m.content && m.role === "assistant") return null;
+              return (
+                <div key={i} className={`cc-msg cc-msg--${m.role}`}>
+                  {m.role === "assistant" ? <RichText text={m.content} /> : <p className="rich-text__p">{m.content}</p>}
+                  {tools ? (
+                    <details className="cc-tools">
+                      <summary>Dati usati</summary>
+                      <p>{tools}</p>
+                    </details>
+                  ) : null}
+                </div>
+              );
+            })}
+            {chatBusy && (
+              <p className="cc-status" role="status">
+                {toolStatus ? `${toolStatus}…` : "Il coach sta analizzando i tuoi dati…"}
+              </p>
+            )}
+            {chatArtifacts.length > 0 && <CoachArtifactCanvas artifacts={chatArtifacts} {...artifactProps} />}
+            {adaptationCard}
+          </div>
+
+          <div className="coach-composer">
+            {feedback}
+            {!checkin && messages.length === 0 && (
+              <button type="button" className="btn btn--ghost btn--small coach-composer__checkin" onClick={() => setView("piano")}>
+                Fai il check-in di oggi
+              </button>
+            )}
+            {(messages.length > 0 || chatArtifacts.length > 0) && (
+              <div className="coach-composer__chips" aria-label="Richieste rapide">
+                <button type="button" className="chip-toggle" disabled={chatBusy} onClick={() => setMessages([])}>
+                  Pulisci
+                </button>
+                {prompts}
+              </div>
+            )}
+            <form
+              className="coach-composer__form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void send(input);
+              }}
+            >
+              <textarea
+                ref={inputRef}
+                rows={1}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (!compact && e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void send(input);
+                  }
+                }}
+                aria-label="Scrivi al coach"
+                placeholder="Scrivi al coach…"
+                maxLength={2000}
+              />
+              {chatBusy && chatAbort.current ? (
+                <button type="button" className="btn" onClick={() => chatAbort.current?.abort()}>
+                  Stop
+                </button>
+              ) : (
+                <button type="submit" className="btn btn--primary" disabled={chatBusy || !input.trim()}>
+                  Invia
+                </button>
+              )}
+            </form>
+          </div>
+        </div>
+      ) : (
+        <>
+          {feedback}
+          <div className="coach-plan">
+            <div>
+              <Card title="Oggi" tone={todaySession ? "accent" : undefined}>
+                {todaySession ? (
+                  <>
+                    <p className="coach-today__title">{todaySession.name}</p>
+                    <p className="coach-today__meta num">
+                      {todaySession.durationMin} min
+                      {todaySession.plannedTss ? ` · ${Math.round(todaySession.plannedTss)} TSS previsti` : ""}
+                      {todaySession.sessionType && todaySession.sessionType in SESSION_TYPE_META
+                        ? ` · ${SESSION_TYPE_META[todaySession.sessionType as SessionType].label}`
+                        : ""}
+                    </p>
+                    {todaySession.description && (
+                      <details className="coach-more">
+                        <summary>Dettagli</summary>
+                        <p>{todaySession.description.replace(/^Coach WattLab · /, "")}</p>
+                      </details>
+                    )}
+                    {adaptation && <p className={adaptation.changed ? "coach-adapt__why" : "muted-copy"}>{adaptation.reason}</p>}
+                    <div className="coach-actions">
+                      {adaptation?.changed && (
+                        <button type="button" className="btn btn--primary" onClick={() => void applyAdaptation()}>
+                          Applica: {adaptation.session?.name}
+                        </button>
+                      )}
+                      {sessionWorkout && startRide && (
+                        <button type="button" className="btn" onClick={() => startRide(sessionWorkout)}>
+                          Avvia
+                        </button>
+                      )}
+                      {todaySession.workoutId && <ZwiftButton workout={sessionWorkout} />}
+                    </div>
+                  </>
+                ) : (
+                  <p className="muted-copy">Riposo o giornata libera.</p>
+                )}
+              </Card>
+
+              <DailyCheckinCard date={today} initial={checkin} readiness={readiness} onSave={(c) => void handleCheckin(c)} />
+
+              {load && (
+                <Card title="Carico">
+                  <dl className="coach-stats">
+                    {[
+                      ["Focus", briefing ? focusLabel(briefing.focus) : "–"],
+                      ["Stato", load.status],
+                      ["CTL", load.ctl],
+                      ["ATL", load.atl],
+                      ["TSB", load.tsb],
+                      ["Ramp", load.rampRate],
+                      ["ACWR", load.acwr],
+                      ...(model
+                        ? [
+                            ["FTP", `${model.ftp} W`],
+                            ["CP", `${model.cp} W`],
+                            ["LT1", `${model.lt1} W`],
+                          ]
+                        : []),
+                    ].map(([label, value]) => (
+                      <div key={label}>
+                        <dt>{label}</dt>
+                        <dd className="num">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </Card>
+              )}
+
+              <CoachMemoryCard />
+            </div>
+
+            <div>
+              <LimitersCard
+                context={coachCtx}
+                disabled={chatBusy}
+                onAsk={(t) => {
+                  setView("chat");
+                  void send(t);
+                }}
+              />
+
+              <Card
+                title="Macrociclo"
+                actions={
+                  <button type="button" className="btn btn--small" disabled={busy} onClick={() => void regenerate(settings?.goal)}>
+                    {busy ? "Calcolo piano…" : "Rigenera piano"}
+                  </button>
+                }
+              >
+                {phases.length ? (
+                  <div className="coach-phases">
+                    {phases.map((p) => (
+                      <div
+                        key={p.weekStart}
+                        className={`coach-phase${p.weekStart === currentWeek ? " coach-phase--current" : ""}`}
+                        style={{ ["--phase-color" as string]: PHASE_COLORS[p.phase] }}
+                        title={p.focusNote}
+                      >
+                        <strong>{p.label}</strong>
+                        <span className="num">
+                          {p.weekStart.slice(8)}/{p.weekStart.slice(5, 7)}
+                        </span>
+                        <span className="num">
+                          {p.plannedTss} / {p.targetTss} TSS
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="muted-copy">Nessun piano ancora generato.</p>
+                )}
+                {focusNote && <p className="coach-phase__note">Questa settimana: {focusNote}</p>}
+                {briefing?.planSummary && (
+                  <details className="coach-more">
+                    <summary>Riassunto del piano</summary>
+                    <p>{briefing.planSummary}</p>
+                  </details>
+                )}
+              </Card>
+
+              {briefing && (briefing.recommendations.length > 0 || briefing.weekReview) && (
+                <Card title="Consigli">
+                  <ul className="coach-recs">
+                    {briefing.recommendations.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                  {briefing.weekReview && (
+                    <details className="coach-more">
+                      <summary>Bilancio settimanale</summary>
+                      <RichText text={briefing.weekReview} className="rich-text--prose" />
+                    </details>
+                  )}
+                </Card>
+              )}
+
+              {artifacts.length > 0 && (
+                <details className="card coach-briefing">
+                  <summary>Piano sul calendario e schede · {artifacts.length}</summary>
+                  <CoachArtifactCanvas artifacts={artifacts} {...artifactProps} />
+                </details>
+              )}
+
+              {lastEval && (
+                <Card title="Ultima sessione">
+                  <p className="coach-today__title">{lastEval.title}</p>
+                  <p className="coach-today__meta num">
+                    IF {lastEval.intensityFactor.toFixed(2)} · TSS {lastEval.tss} · {lastEval.verdict}
+                  </p>
+                  <details className="coach-more">
+                    <summary>Analisi e zone</summary>
+                    <RichText text={lastEval.summary} className="rich-text--prose" />
+                    <div className="coach-zones">
+                      <ZoneBars title="Zone potenza (Coggan)" zones={lastEval.powerZones} />
+                      <ZoneBars title="Zone cardiache" zones={lastEval.hrZones} />
+                    </div>
+                  </details>
+                </Card>
+              )}
+
+              {athleteProfile && (athleteProfile.strengths.length > 0 || athleteProfile.weaknesses.length > 0 || athleteProfile.consistency) && (
+                <Card title="Profilo atleta">
+                  {athleteProfile.strengths.length > 0 && (
+                    <p>
+                      <strong>Punti forti:</strong> {athleteProfile.strengths.join(", ")}
+                    </p>
+                  )}
+                  {athleteProfile.weaknesses.length > 0 && (
+                    <p>
+                      <strong>Da migliorare:</strong> {athleteProfile.weaknesses.join(", ")}
+                    </p>
+                  )}
+                  {athleteProfile.consistency && <p>{athleteProfile.consistency}</p>}
+                </Card>
+              )}
+
+              {briefing?.docs?.length ? (
+                <Card title="Schede scientifiche">
+                  {briefing.docs.map((doc) => (
+                    <details key={doc.id} className="coach-more">
+                      <summary>{doc.title}</summary>
+                      <p className="muted-copy">{doc.source}</p>
+                      <RichText text={doc.body} className="rich-text--prose" />
+                    </details>
+                  ))}
+                </Card>
+              ) : null}
+            </div>
+          </div>
+          <p className="coach-foot">
+            {health && (
+              <span className={`coach-health coach-health--${health.ok ? "ok" : "ko"}`}>
+                {coachHealthLabel(health.activeModel, health.provider, health.ok)}
+                {health.error ? ` · ${health.error}` : ""}
+              </span>
+            )}
+            {strava?.canRead && (
+              <span>
+                Strava: {strava.imported ?? 0} attività sincronizzate
+                {strava.lastSyncAt ? ` · ultimo sync ${strava.lastSyncAt.slice(11, 16)}` : ""}
+              </span>
+            )}
+          </p>
+        </>
       )}
     </section>
   );

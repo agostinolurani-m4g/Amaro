@@ -4,11 +4,10 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  max-width: 760px;
 }
 
 .gym-figure {
-  color: var(--text-2);
+  color: var(--text);
   flex: none;
 }
 
@@ -25,13 +24,24 @@
   stroke: none;
 }
 
+.gym-page--player {
+  max-width: 720px;
+}
+
+.gym-page .page-head {
+  margin-bottom: 4px;
+}
+
+.gym-page .card {
+  margin-bottom: 0;
+}
+
 .gym-flash {
-  margin: 0;
-  padding: 10px 14px;
-  border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--ok) 50%, transparent);
-  background: color-mix(in srgb, var(--ok) 12%, transparent);
   cursor: pointer;
+}
+
+.gym-flash .alert {
+  margin: 0;
 }
 
 .gym-resume {
@@ -40,7 +50,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  border-color: var(--accent);
 }
 
 .gym-resume p {
@@ -50,23 +59,26 @@
 .gym-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
 }
 
 .gym-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  padding: 12px;
 }
 
-.gym-card .muted-copy {
-  margin: 0;
+.gym-card__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .gym-card__head {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: 12px;
+  min-width: 0;
+  min-height: 48px;
   padding: 0;
   border: 0;
   background: none;
@@ -83,16 +95,29 @@
   min-width: 0;
 }
 
-.gym-card__title strong {
-  font-size: 1.05rem;
-}
-
 .gym-card__title small {
   color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.gym-card__start {
+  flex: none;
+}
+
+.gym-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.gym-card__body > .muted-copy {
+  margin: 0;
 }
 
 .gym-card__actions,
-.gym-card__plan,
 .gym-editor__actions,
 .gym-player__actions,
 .gym-player__nav,
@@ -103,18 +128,13 @@
   gap: 8px;
 }
 
-.gym-card__plan input,
-.gym-editor__add select,
-.gym-edit-ex input,
-.gym-edit-ex select,
-.gym-edit-ex textarea {
-  padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--bg-2);
-  color: var(--text);
-  font: inherit;
-  min-width: 0;
+.gym-card__manage {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.gym-card__manage .btn--danger {
+  margin-left: auto;
 }
 
 .gym-exlist {
@@ -148,12 +168,12 @@
   line-height: 1.45;
 }
 
-.gym-exlist .rich-text__link {
+.gym-video {
   align-self: flex-start;
 }
 
 .gym-exlist__dose {
-  color: var(--accent-2);
+  color: var(--muted);
   font-weight: 600;
   font-size: 0.92rem;
 }
@@ -166,14 +186,15 @@
   gap: 12px;
 }
 
+.gym-editor > .field {
+  margin-bottom: 0;
+}
+
 .gym-edit-ex {
   display: flex;
   flex-direction: column;
   gap: 10px;
   padding: 12px;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--surface);
 }
 
 .gym-edit-ex__head {
@@ -184,17 +205,18 @@
 
 .gym-edit-ex__name {
   flex: 1;
+  width: 100%;
+  min-width: 0;
   font-weight: 600;
 }
 
 .gym-edit-ex__order {
   display: flex;
-  gap: 4px;
 }
 
 .gym-edit-ex__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(116px, 1fr));
   gap: 8px;
   align-items: end;
 }
@@ -203,15 +225,27 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
   font-size: 0.82rem;
   color: var(--muted);
+}
+
+.gym-edit-ex__grid input,
+.gym-edit-ex__grid select {
+  width: 100%;
+  min-width: 0;
 }
 
 .gym-edit-ex label.gym-edit-ex__check {
   flex-direction: row;
   align-items: center;
-  gap: 6px;
-  padding-bottom: 8px;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.gym-edit-ex__check input {
+  width: 20px;
+  height: 20px;
 }
 
 .gym-edit-ex__more {
@@ -219,8 +253,10 @@
 }
 
 .gym-edit-ex__more summary {
+  min-height: 44px;
+  padding: 11px 0;
   cursor: pointer;
-  color: var(--accent-2);
+  color: var(--muted);
 }
 
 .gym-edit-ex__more label {
@@ -231,7 +267,7 @@
   width: 100%;
 }
 
-/* ---------- sessione guidata ---------- */
+/* ---------- sessione guidata: si legge da lontano ---------- */
 
 .gym-player {
   display: flex;
@@ -239,10 +275,6 @@
   align-items: center;
   gap: 12px;
   text-align: center;
-  padding: 16px;
-  border-radius: 16px;
-  border: 1px solid var(--border);
-  background: var(--surface);
 }
 
 .gym-player--work {
@@ -263,14 +295,15 @@
 
 .gym-player__progress {
   color: var(--muted);
-  font-variant-numeric: tabular-nums;
+  font-size: 1.1rem;
+  font-weight: 600;
 }
 
 .gym-player__bar {
   width: 100%;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--surface-raised);
+  height: 8px;
+  border-radius: 4px;
+  background: var(--elev);
   overflow: hidden;
 }
 
@@ -282,11 +315,10 @@
 }
 
 .gym-player__phase {
-  margin: 6px 0 0;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  font-size: 0.8rem;
-  color: var(--accent-2);
+  margin: 4px 0 0;
+  color: var(--accent);
+  font-size: 1.35rem;
+  font-weight: 700;
 }
 
 .gym-player--rest .gym-player__phase {
@@ -295,14 +327,16 @@
 
 .gym-player__name {
   margin: 0;
-  font-size: clamp(1.5rem, 6vw, 2.2rem);
-  line-height: 1.15;
+  font-size: clamp(2rem, 8vw, 3rem);
+  font-weight: 700;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
 }
 
 .gym-player__set {
   margin: 0;
-  font-size: 1.1rem;
-  color: var(--text-2);
+  font-size: 1.4rem;
+  font-weight: 500;
 }
 
 .gym-player__stage {
@@ -310,38 +344,41 @@
   align-items: center;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 8px 24px;
+  gap: 0 32px;
   min-height: 150px;
 }
 
 .gym-player__clock {
-  font-size: clamp(3.4rem, 18vw, 5.5rem);
+  font-size: clamp(5.5rem, 28vw, 9rem);
   font-weight: 700;
+  letter-spacing: -0.03em;
   line-height: 1;
-  font-variant-numeric: tabular-nums;
 }
 
 .gym-player__clock--hot {
-  color: var(--accent);
+  color: var(--warn);
 }
 
-.gym-player__clock--reps {
-  color: var(--accent-2);
-}
-
-.gym-player__main {
+.gym-player .gym-player__main {
   width: 100%;
-  max-width: 420px;
-  padding: 18px 20px;
-  font-size: 1.2rem;
+  max-width: 480px;
+  min-height: 72px;
+  font-size: 1.5rem;
 }
 
 .gym-player__actions {
   justify-content: center;
+  width: 100%;
 }
 
 .gym-player__actions .btn {
-  padding: 12px 18px;
+  min-height: 56px;
+  padding: 12px 22px;
+  font-size: 1.1rem;
+}
+
+.gym-player__actions .btn--primary {
+  min-width: 160px;
 }
 
 .gym-tweaks {
@@ -355,44 +392,44 @@
   display: flex;
   align-items: center;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   overflow: hidden;
 }
 
 .gym-stepper button {
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
   border: 0;
-  background: var(--surface-raised);
+  background: var(--elev);
   color: var(--text);
-  font-size: 1.2rem;
+  font-size: 1.4rem;
   cursor: pointer;
 }
 
 .gym-stepper span {
-  min-width: 92px;
+  min-width: 96px;
   padding: 0 8px;
-  font-variant-numeric: tabular-nums;
+  font-size: 1.05rem;
+  font-weight: 600;
 }
 
 .gym-player__how {
   margin: 0;
   max-width: 560px;
-  color: var(--text-2);
-  line-height: 1.5;
+  color: var(--muted);
+  font-size: 1rem;
   text-align: left;
 }
 
-.gym-player__links {
+.gym-player__links,
+.gym-player__nav {
   justify-content: center;
-  gap: 16px;
 }
 
 .gym-player__nav {
-  justify-content: center;
+  width: 100%;
   padding-top: 8px;
   border-top: 1px solid var(--border);
-  width: 100%;
 }
 
 .gym-checklist {
@@ -412,7 +449,7 @@
   justify-content: space-between;
   gap: 10px;
   padding: 8px 10px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
 }
 
@@ -422,8 +459,12 @@
 
 .gym-checklist__name {
   display: flex;
+  flex: 1;
   flex-direction: column;
+  justify-content: center;
   gap: 2px;
+  min-width: 0;
+  min-height: 44px;
   padding: 0;
   border: 0;
   background: none;
@@ -431,7 +472,6 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  min-width: 0;
 }
 
 .gym-checklist__name span {
@@ -447,26 +487,27 @@
 }
 
 .gym-check {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: 1px solid var(--border);
   background: none;
   color: var(--muted);
+  font: inherit;
   cursor: pointer;
 }
 
 .gym-check--on {
   background: var(--ok);
   border-color: var(--ok);
-  color: var(--accent-ink);
+  color: var(--bg);
   font-weight: 700;
 }
 
 .gym-finish-stats {
   display: flex;
   justify-content: center;
-  gap: 28px;
+  gap: 32px;
 }
 
 .gym-finish-stats div {
@@ -475,43 +516,68 @@
 }
 
 .gym-finish-stats strong {
-  font-size: 2rem;
+  font-size: 2.6rem;
+  line-height: 1.15;
 }
 
 .gym-finish-stats span,
 .gym-label {
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: 0.9rem;
   margin: 0;
 }
 
 .gym-rpe {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(10, 44px);
   justify-content: center;
   gap: 6px;
 }
 
 .gym-rpe__btn {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  height: 44px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: none;
   color: var(--text);
+  font: inherit;
   cursor: pointer;
 }
 
 .gym-rpe__btn--on {
   background: var(--accent);
   border-color: var(--accent);
+  color: var(--accent-ink);
   font-weight: 700;
 }
 
-.gym-player--finished .form-row {
+.gym-player--finished .field {
   width: 100%;
   max-width: 420px;
   text-align: left;
+}
+
+@media (max-width: 720px) {
+  .gym-rpe {
+    grid-template-columns: repeat(5, 48px);
+  }
+
+  .gym-edit-ex__order .icon-btn {
+    width: 44px;
+  }
+
+  .gym-edit-ex__head {
+    flex-wrap: wrap;
+  }
+
+  .gym-edit-ex__order {
+    margin-left: auto;
+  }
+
+  .gym-edit-ex__name {
+    order: 3;
+    flex-basis: 100%;
+  }
 }
 
 /* ---------- scheda proposta dal coach ---------- */
@@ -519,3 +585,4 @@
 .artifact--gym .gym-exlist li {
   padding-top: 8px;
 }
+

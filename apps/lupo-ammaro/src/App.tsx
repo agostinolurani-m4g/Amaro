@@ -26,7 +26,7 @@ import { loadAthleteProfile, loadCoachGoal, saveLastEval } from "./lib/coachStor
 import { ensureWeeklyReview } from "./lib/coachBriefing";
 import { submitClubSession } from "./hooks/useLeaderboard";
 import { AppNav, SectionTabs } from "./components/AppNav";
-import { Card, Skeleton, ThemeSwitch } from "./components/ui";
+import { Skeleton } from "./components/ui";
 import { ConnectPage } from "./pages/ConnectPage";
 import { LiveRidePage } from "./pages/LiveRidePage";
 import { LoginPage } from "./pages/LoginPage";
@@ -445,12 +445,7 @@ function App() {
         )}
 
         {screen === "profile" && (
-          <>
-            <ProfilePage member={auth.member} onLogout={() => void handleLogout()} />
-            <Card title="Aspetto" className="page">
-              <ThemeSwitch />
-            </Card>
-          </>
+          <ProfilePage member={auth.member} onLogout={() => void handleLogout()} />
         )}
 
         {screen === "workouts" && (

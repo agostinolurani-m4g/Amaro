@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { DailyCheckin } from "../types";
+import "../styles/coach-today.css";
 
 const SCALES: { key: keyof Pick<DailyCheckin, "sleep" | "fatigue" | "soreness" | "stress" | "motivation">; label: string; low: string; high: string }[] = [
   { key: "sleep", label: "Sonno", low: "pessimo", high: "ottimo" },
@@ -32,28 +33,32 @@ export function DailyCheckinCard({ date, initial, readiness, onSave }: Props) {
   const level = readiness == null ? "" : readiness < 35 ? "low" : readiness < 55 ? "mid" : "high";
 
   return (
-    <div className="panel">
-      <div className="readiness-head">
+    <div className="card checkin">
+      <div className="card__head">
         <h3>Check-in di oggi</h3>
         {readiness != null && (
-          <div className={`readiness readiness--${level}`}>
-            <span className="readiness__value">{readiness}</span>
-            <span className="muted-copy">prontezza /100</span>
-          </div>
+          <p className={`checkin__readiness checkin__readiness--${level}`}>
+            <strong className="num">{readiness}</strong>
+            <span>prontezza /100</span>
+          </p>
         )}
       </div>
-      <div className="checkin-grid">
+      <div className="checkin__scales">
         {SCALES.map((s) => (
-          <div key={s.key}>
-            <span className="metric__label">
-              {s.label} <small className="muted-copy">({s.low} → {s.high})</small>
-            </span>
+          <div key={s.key} role="group" aria-label={`${s.label}: 1 ${s.low}, 5 ${s.high}`}>
+            <p className="checkin__label">
+              <span>{s.label}</span>
+              <small>
+                {s.low} → {s.high}
+              </small>
+            </p>
             <div className="scale-row">
               {[1, 2, 3, 4, 5].map((v) => (
                 <button
                   key={v}
                   type="button"
                   className={c[s.key] === v ? "is-on" : ""}
+                  aria-pressed={c[s.key] === v}
                   onClick={() => {
                     setC({ ...c, [s.key]: v });
                     setDirty(true);
@@ -65,10 +70,11 @@ export function DailyCheckinCard({ date, initial, readiness, onSave }: Props) {
             </div>
           </div>
         ))}
-        <label className="onboard-form">
-          <span className="metric__label">FC a riposo</span>
+        <label className="checkin__hr">
+          <span className="checkin__label">FC a riposo</span>
           <input
             type="number"
+            inputMode="numeric"
             min={30}
             max={110}
             value={c.restingHr ?? ""}
@@ -82,7 +88,8 @@ export function DailyCheckinCard({ date, initial, readiness, onSave }: Props) {
       <div className="checkin-note">
         <textarea
           rows={1}
-          placeholder="Note (es. raffreddore, viaggio, gambe pesanti)…"
+          aria-label="Note"
+          placeholder="Note: viaggio, raffreddore…"
           value={c.note ?? ""}
           onChange={(e) => {
             setC({ ...c, note: e.target.value || undefined });

@@ -27,11 +27,16 @@ export function ClimbProfileChart({
 
   const data = useMemo(() => {
     const samples = chartPoints(profile, 20);
+    const watts = samples.map((s) => wattsForClimb(riderKg, s.gradePercent));
     return {
       x: samples.map((s) => s.distanceM / 1000),
       elev: samples.map((s) => s.elevationM),
       grade: samples.map((s) => s.gradePercent),
-      watts: samples.map((s) => wattsForClimb(riderKg, s.gradePercent)),
+      // Media mobile su ~400 m, solo per la lettura: campione per campione la linea è illeggibile.
+      watts: watts.map((_, i) => {
+        const near = watts.slice(Math.max(0, i - 10), i + 11);
+        return Math.round(near.reduce((sum, w) => sum + w, 0) / near.length);
+      }),
     };
   }, [profile, riderKg]);
 
@@ -52,7 +57,7 @@ export function ClimbProfileChart({
         width,
         height,
         series: [
-          {},
+          { label: "km", value: (_u, v) => (v == null ? "--" : v.toFixed(1)) },
           {
             label: "Quota",
             stroke: chartTheme.elevation,
@@ -90,9 +95,10 @@ export function ClimbProfileChart({
           },
         ],
         scales: {
-          x: { time: false, min: 0, max: profile.lengthM / 1000 },
-          elev: { min: elevMin, max: elevMax },
-          w: { min: 0, max: wattMax },
+          // `range` e non `min`/`max`: con questi uPlot non disegnava né asse x né serie.
+          x: { time: false, range: [0, profile.lengthM / 1000] },
+          elev: { range: [elevMin, elevMax] },
+          w: { range: [0, wattMax] },
         },
         legend: { show: true },
         hooks: {

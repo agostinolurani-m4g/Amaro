@@ -8,8 +8,8 @@ import {
   startSession,
 } from "../hooks/useBle";
 import { ClimbProfileChart } from "../components/ClimbProfileChart";
-import { Metric } from "../components/Metric";
 import { PowerChart } from "../components/PowerChart";
+import { Alert, Card, Metric, PageHeader } from "../components/ui";
 import { WorkoutProfileChart } from "../components/WorkoutProfileChart";
 import { WorkoutTimeline } from "../components/WorkoutTimeline";
 import { isClimbWorkout, isSimWorkout, pctFtpToGrade } from "../lib/climbModel";
@@ -36,6 +36,7 @@ import type {
   UserProfile,
   Workout,
 } from "../types";
+import "../styles/live.css";
 
 const WATT_STEP = 5;
 const MAX_TARGET_WATTS = 2000;
@@ -367,219 +368,184 @@ export function LiveRidePage({
     }
   }
 
+  // Solo aspetto: cosa mostrare grande accanto ai watt.
+  const climbLeftKm = climbProfile ? Math.max(0, climbProfile.lengthM - climbDistanceM) / 1000 : 0;
+  const blockLeft = current
+    ? Math.max(0, current.durationSecs - Math.round(progress * current.durationSecs))
+    : 0;
+  const showGradeTarget =
+    climbWorkout || (simWorkout && Boolean(activeWorkout)) || (!activeWorkout && mode === "sim");
+  const goal = showGradeTarget
+    ? { label: "Pendenza", value: (activeWorkout ? currentGrade : grade).toFixed(1), unit: "%" }
+    : !activeWorkout && mode === "resistance"
+      ? { label: "Resistenza", value: String(resistance), unit: "%" }
+      : { label: "Obiettivo", value: String(shownTarget), unit: "W" };
+  const remaining = climbWorkout
+    ? { label: "Mancano", value: climbLeftKm.toFixed(2), unit: "km" }
+    : activeWorkout
+      ? { label: "Fine blocco", value: current ? formatClock(blockLeft) : "—", unit: "" }
+      : { label: "Tempo", value: formatClock(elapsed), unit: "" };
+  const nextText =
+    !climbWorkout && activeWorkout && next
+      ? `Poi ${simWorkout && next.gradePercent != null ? `${next.gradePercent.toFixed(1)}%` : `${next.targetWatts} W`} · ${next.label}`
+      : null;
+  const power = telemetry?.power;
+
   return (
     <section className="page live-page">
-      <header className="live-header">
-        <button type="button" className="btn btn--ghost btn--small" onClick={onBack}>
-          ← Indietro
-        </button>
-        <div>
-          <p className="eyebrow">Sessione live</p>
-          <h2>{connection.deviceName ?? "Rullo"}</h2>
-        </div>
-        <div className="session-timer">{formatClock(elapsed)}</div>
-      </header>
-
-      {climbWorkout && climbProfile ? (
-        <div className="workout-timeline">
-          <div className="workout-timeline__head">
-            <div>
-              <p className="eyebrow">Salita · SIM (pendenza al rullo)</p>
-              <h3>{climbProfile.name}</h3>
-            </div>
-            <div className="workout-timeline__timer">
-              <span>{(climbDistanceM / 1000).toFixed(2)} km</span>
-              <small>/ {(climbProfile.lengthM / 1000).toFixed(1)} km</small>
-            </div>
-          </div>
-          <div className="progress-bar progress-bar--overall">
-            <div style={{ width: `${Math.min(100, (climbDistanceM / climbProfile.lengthM) * 100)}%` }} />
-          </div>
-          <p className="muted-copy">
-            {climbSample?.elevationM.toFixed(0)} m · {currentGrade.toFixed(1)}%
-            {climbingNow
-              ? ` · stima ${climbWatts} W a ${profile.weightKg} kg in salita (non è un target).`
-              : " · discesa/pianura: i watt li scegli tu, la stima non ha senso qui."}{" "}
-            Più spingi, più avanzi.
-          </p>
-        </div>
-      ) : activeWorkout ? (
-        <WorkoutTimeline
-          workoutName={activeWorkout.name}
-          timeline={timeline}
-          elapsedSecs={workoutElapsed}
-          current={current}
-          next={next}
-          stepProgress={progress}
-          simMode={simWorkout}
-        />
-      ) : (
-        <p className="muted-copy live-free-note">
-          Modalità libera — seleziona un allenamento dalla tab Allenamenti per guidare la sessione.
-        </p>
-      )}
-
-      {(ergTarget || (activeWorkout && sessionState !== "idle")) && (
-        <div className="live-controls">
-          {ergTarget && (
-            <div className="watt-stepper">
-              <button
-                type="button"
-                className="btn watt-stepper__btn"
-                aria-label={`Abbassa di ${WATT_STEP} watt`}
-                disabled={shownTarget <= MIN_TARGET_WATTS}
-                onClick={() => nudgeWatts(-WATT_STEP)}
-              >
-                ▼
-              </button>
-              <div className="watt-stepper__value" aria-live="polite">
-                <strong>{shownTarget} W</strong>
-                {activeWorkout && wattOffset !== 0 ? (
-                  <button type="button" onClick={() => setWattOffset(0)}>
-                    {wattOffset > 0 ? "+" : "−"}
-                    {Math.abs(wattOffset)} W · azzera
-                  </button>
-                ) : (
-                  <small>target</small>
-                )}
-              </div>
-              <button
-                type="button"
-                className="btn watt-stepper__btn"
-                aria-label={`Alza di ${WATT_STEP} watt`}
-                disabled={shownTarget >= MAX_TARGET_WATTS}
-                onClick={() => nudgeWatts(WATT_STEP)}
-              >
-                ▲
-              </button>
-            </div>
-          )}
-          {activeWorkout && sessionState !== "idle" && (
-            <div className="live-controls__skip">
-              {!climbWorkout && (
-                <button
-                  type="button"
-                  className="btn btn--ghost"
-                  disabled={workoutDone}
-                  onClick={handleSkipBlock}
-                >
-                  Salta blocco
-                </button>
-              )}
-              <button
-                type="button"
-                className={`btn ${confirmSkip ? "btn--danger" : "btn--ghost"}`}
-                onClick={handleSkipWorkout}
-              >
-                {confirmSkip ? "Tocca ancora per saltarlo" : "Salta allenamento"}
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      <div className="metrics-grid">
-        <Metric label="Potenza" value={telemetry?.power?.toString() ?? "—"} unit="W" accent />
-        {climbWorkout ? (
-          <>
-            <Metric label="Pendenza" value={currentGrade.toFixed(1)} unit="%" />
-            <Metric
-              label="Stima"
-              value={climbingNow ? String(climbWatts) : "—"}
-              unit={climbingNow ? "W" : ""}
-            />
-          </>
-        ) : simWorkout && activeWorkout ? (
-          <Metric label="Pendenza" value={currentGrade.toFixed(1)} unit="%" />
-        ) : (
-          <Metric label="Target" value={shownTarget.toString()} unit="W" />
-        )}
-        <Metric label="Cadenza" value={telemetry?.cadence?.toFixed(0) ?? "—"} unit="rpm" />
-        <Metric label="Velocità" value={telemetry?.speedKmh?.toFixed(1) ?? "—"} unit="km/h" />
-        <Metric label="FC" value={telemetry?.heartRate?.toString() ?? "—"} unit="bpm" />
-      </div>
-
-      {model && (
-        <div className="live-physio">
-          <div className="summary-stat">
-            <span>W' residuo</span>
-            <strong>
-              {physio ? `${(physio.wbal / 1000).toFixed(1)} / ${(model.wPrime / 1000).toFixed(1)} kJ` : `${(model.wPrime / 1000).toFixed(1)} kJ`}
-            </strong>
-            <div className="wbal-bar">
-              <div
-                className="wbal-bar__fill"
-                style={{ width: `${physio ? Math.round((physio.wbal / model.wPrime) * 100) : 100}%` }}
-              />
-            </div>
-          </div>
-          <div className="summary-stat">
-            <span>Lattato stimato (3')</span>
-            <strong>{physio ? `${physio.lactate.toFixed(1)} mmol/l` : "—"}</strong>
-          </div>
-          <div className="summary-stat">
-            <span>Carboidrati ora · totali</span>
-            <strong>{physio ? `${physio.choGh} g/h · ${Math.round(physio.choG)} g` : "—"}</strong>
-          </div>
-          <div className="summary-stat">
-            <span>CP · LT1 · LT2</span>
-            <strong>
-              {model.cp} · {model.lt1} · {model.lt2} W
-            </strong>
-          </div>
-        </div>
-      )}
-
-      <PowerChart
-        telemetry={telemetry}
-        targetPower={climbWorkout ? (climbingNow ? climbWatts : undefined) : shownTarget}
+      <PageHeader
+        title={climbWorkout && climbProfile ? climbProfile.name : (activeWorkout?.name ?? "Pedalata libera")}
+        sub={connection.deviceName ?? "Rullo"}
+        actions={
+          <button type="button" className="btn btn--ghost btn--small" onClick={onBack}>
+            ← Indietro
+          </button>
+        }
       />
 
-      {climbWorkout && climbProfile ? (
-        <div className="live-profile-overlay">
-          <p className="eyebrow">Profilo salita</p>
-          <ClimbProfileChart
-            profile={climbProfile}
-            riderKg={profile.weightKg}
-            height={160}
-            distanceM={climbDistanceM}
-          />
+      {error && <Alert>{error}</Alert>}
+
+      <div className="card live-hero">
+        <div className="live-hero__cell live-hero__cell--power">
+          <span className="live-label">Potenza</span>
+          <strong>
+            {power ?? "—"}
+            <small>W</small>
+          </strong>
         </div>
-      ) : (
-        activeWorkout &&
-        timeline.length > 0 && (
-          <div className="live-profile-overlay">
-            <p className="eyebrow">Profilo allenamento</p>
-            <WorkoutProfileChart
-              timeline={timeline}
-              ftp={profile.ftpWatts}
-              height={120}
-              elapsedSecs={workoutElapsed}
-              showCursor
-              showGrade={simWorkout}
-            />
+        <div className="live-hero__cell">
+          <span className="live-label">
+            {goal.label}
+            {current && activeWorkout && !climbWorkout ? ` · ${current.label}` : ""}
+          </span>
+          <strong>
+            {goal.value}
+            <small>{goal.unit}</small>
+          </strong>
+          {!showGradeTarget && activeWorkout && current && (
+            <span className="live-label">{current.targetPctFtp}% FTP</span>
+          )}
+        </div>
+        <div className="live-hero__cell">
+          <span className="live-label">{remaining.label}</span>
+          <strong>
+            {remaining.value}
+            <small>{remaining.unit}</small>
+          </strong>
+          {nextText && <span className="live-label">{nextText}</span>}
+        </div>
+        {!climbWorkout && activeWorkout && current && (
+          <div className="live-hero__bar">
+            <div style={{ width: `${progress * 100}%` }} />
           </div>
-        )
-      )}
+        )}
+      </div>
+
+      <div className="live-secondary">
+        <Metric label="Cadenza" value={telemetry?.cadence?.toFixed(0) ?? "—"} unit="rpm" />
+        <Metric label="Battito" value={telemetry?.heartRate?.toString() ?? "—"} unit="bpm" />
+        <Metric
+          label="W/kg"
+          value={power != null ? (power / Math.max(35, profile.weightKg)).toFixed(1) : "—"}
+          unit=""
+        />
+        <Metric label="Velocità" value={telemetry?.speedKmh?.toFixed(1) ?? "—"} unit="km/h" />
+        {climbWorkout && (
+          <Metric label="Stima per salire" value={climbingNow ? String(climbWatts) : "—"} unit={climbingNow ? "W" : ""} />
+        )}
+        {activeWorkout && <Metric label="Tempo" value={formatClock(elapsed)} unit="" />}
+      </div>
+
+      <div className="live-bar">
+        {ergTarget && (
+          <div className="live-stepper">
+            <button
+              type="button"
+              className="btn live-stepper__btn"
+              aria-label={`Abbassa di ${WATT_STEP} watt`}
+              disabled={shownTarget <= MIN_TARGET_WATTS}
+              onClick={() => nudgeWatts(-WATT_STEP)}
+            >
+              −{WATT_STEP}
+            </button>
+            <div className="live-stepper__value" aria-live="polite">
+              <strong>{shownTarget} W</strong>
+              {activeWorkout && wattOffset !== 0 ? (
+                <button type="button" onClick={() => setWattOffset(0)}>
+                  {wattOffset > 0 ? "+" : "−"}
+                  {Math.abs(wattOffset)} W · azzera
+                </button>
+              ) : (
+                <small>obiettivo</small>
+              )}
+            </div>
+            <button
+              type="button"
+              className="btn live-stepper__btn"
+              aria-label={`Alza di ${WATT_STEP} watt`}
+              disabled={shownTarget >= MAX_TARGET_WATTS}
+              onClick={() => nudgeWatts(WATT_STEP)}
+            >
+              +{WATT_STEP}
+            </button>
+          </div>
+        )}
+        {activeWorkout && sessionState !== "idle" && (
+          <div className="live-bar__group">
+            {!climbWorkout && (
+              <button type="button" className="btn btn--ghost btn--large" disabled={workoutDone} onClick={handleSkipBlock}>
+                Salta blocco
+              </button>
+            )}
+            <button
+              type="button"
+              className={`btn btn--large ${confirmSkip ? "btn--danger" : "btn--ghost"}`}
+              onClick={handleSkipWorkout}
+            >
+              {confirmSkip ? "Tocca ancora per saltarlo" : "Salta allenamento"}
+            </button>
+          </div>
+        )}
+        <div className="live-bar__group live-bar__session">
+          {activeWorkout && sessionState === "idle" && (
+            <button type="button" className="btn btn--ghost btn--large" onClick={onClearWorkout}>
+              Rimuovi allenamento
+            </button>
+          )}
+          {sessionState === "idle" ? (
+            <button type="button" className="btn btn--primary btn--large" onClick={() => void handleStart()}>
+              Avvia sessione
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                className={`btn btn--large ${sessionState === "paused" ? "btn--primary" : ""}`}
+                onClick={() => void handlePauseResume()}
+              >
+                {sessionState === "active" ? "Pausa" : "Riprendi"}
+              </button>
+              <button type="button" className="btn btn--danger btn--large" onClick={() => void handleEnd()}>
+                Termina
+              </button>
+            </>
+          )}
+        </div>
+      </div>
 
       {!activeWorkout && (
-        <div className="control-panel">
-          <div className="mode-tabs">
+        <Card className="live-mode">
+          <div className="seg live-mode__seg" role="group" aria-label="Modalità del rullo">
             {(["erg", "resistance", "sim"] as ControlMode[]).map((m) => (
-              <button
-                key={m}
-                type="button"
-                className={`mode-tab ${mode === m ? "mode-tab--active" : ""}`}
-                onClick={() => void applyMode(m)}
-              >
+              <button key={m} type="button" aria-pressed={mode === m} onClick={() => void applyMode(m)}>
                 {m === "erg" ? "ERG" : m === "resistance" ? "Resistenza" : "Sim"}
               </button>
             ))}
           </div>
 
           {mode === "erg" && (
-            <label className="control-field">
-              <span>Target power (W)</span>
+            <label className="live-slider">
+              <span>Potenza</span>
               <input
                 type="range"
                 min={50}
@@ -593,8 +559,8 @@ export function LiveRidePage({
           )}
 
           {mode === "resistance" && (
-            <label className="control-field">
-              <span>Resistenza (%)</span>
+            <label className="live-slider">
+              <span>Resistenza</span>
               <input
                 type="range"
                 min={0}
@@ -610,9 +576,9 @@ export function LiveRidePage({
           )}
 
           {mode === "sim" && (
-            <div className="sim-controls">
-              <label className="control-field">
-                <span>Pendenza (%)</span>
+            <>
+              <label className="live-slider">
+                <span>Pendenza</span>
                 <input
                   type="range"
                   min={-10}
@@ -625,8 +591,8 @@ export function LiveRidePage({
                 />
                 <strong>{grade.toFixed(1)}%</strong>
               </label>
-              <label className="control-field">
-                <span>Vento (m/s)</span>
+              <label className="live-slider">
+                <span>Vento</span>
                 <input
                   type="range"
                   min={0}
@@ -639,34 +605,89 @@ export function LiveRidePage({
                 />
                 <strong>{wind.toFixed(1)} m/s</strong>
               </label>
-            </div>
+            </>
           )}
-        </div>
+        </Card>
       )}
 
-      <div className="session-actions">
-        {activeWorkout && sessionState === "idle" && (
-          <button type="button" className="btn btn--ghost" onClick={onClearWorkout}>
-            Rimuovi allenamento
-          </button>
-        )}
-        {sessionState === "idle" ? (
-          <button type="button" className="btn btn--primary" onClick={() => void handleStart()}>
-            Avvia sessione
-          </button>
-        ) : (
-          <>
-            <button type="button" className="btn btn--ghost" onClick={() => void handlePauseResume()}>
-              {sessionState === "active" ? "Pausa" : "Riprendi"}
-            </button>
-            <button type="button" className="btn btn--danger" onClick={() => void handleEnd()}>
-              Termina
-            </button>
-          </>
-        )}
-      </div>
+      {climbWorkout && climbProfile ? (
+        <Card
+          title="Salita"
+          actions={
+            <span className="muted-copy num">
+              {(climbDistanceM / 1000).toFixed(2)} / {(climbProfile.lengthM / 1000).toFixed(1)} km ·{" "}
+              {climbSample?.elevationM.toFixed(0)} m
+            </span>
+          }
+        >
+          <ClimbProfileChart
+            profile={climbProfile}
+            riderKg={profile.weightKg}
+            height={160}
+            distanceM={climbDistanceM}
+          />
+        </Card>
+      ) : (
+        activeWorkout && (
+          <Card className="live-workout">
+            <WorkoutTimeline
+              workoutName={activeWorkout.name}
+              timeline={timeline}
+              elapsedSecs={workoutElapsed}
+              current={current}
+              next={next}
+              stepProgress={progress}
+              simMode={simWorkout}
+            />
+            {timeline.length > 0 && (
+              <WorkoutProfileChart
+                timeline={timeline}
+                ftp={profile.ftpWatts}
+                height={110}
+                elapsedSecs={workoutElapsed}
+                showCursor
+                showGrade={simWorkout}
+              />
+            )}
+          </Card>
+        )
+      )}
 
-      {error && <p className="error-banner">{error}</p>}
+      <PowerChart
+        telemetry={telemetry}
+        targetPower={climbWorkout ? (climbingNow ? climbWatts : undefined) : shownTarget}
+      />
+
+      {model && (
+        <dl className="live-physio">
+          <div>
+            <dt>W' residuo</dt>
+            <dd>
+              {physio ? `${(physio.wbal / 1000).toFixed(1)} / ${(model.wPrime / 1000).toFixed(1)} kJ` : `${(model.wPrime / 1000).toFixed(1)} kJ`}
+            </dd>
+            <div className="wbal-bar">
+              <div
+                className="wbal-bar__fill"
+                style={{ width: `${physio ? Math.round((physio.wbal / model.wPrime) * 100) : 100}%` }}
+              />
+            </div>
+          </div>
+          <div>
+            <dt>Lattato stimato (3')</dt>
+            <dd>{physio ? `${physio.lactate.toFixed(1)} mmol/l` : "—"}</dd>
+          </div>
+          <div>
+            <dt>Carboidrati ora · totali</dt>
+            <dd>{physio ? `${physio.choGh} g/h · ${Math.round(physio.choG)} g` : "—"}</dd>
+          </div>
+          <div>
+            <dt>CP · LT1 · LT2</dt>
+            <dd>
+              {model.cp} · {model.lt1} · {model.lt2} W
+            </dd>
+          </div>
+        </dl>
+      )}
     </section>
   );
 }

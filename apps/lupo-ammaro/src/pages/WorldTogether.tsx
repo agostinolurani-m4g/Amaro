@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Card, Switch } from "../components/ui";
 import { formatClock } from "../lib/workoutEngine";
 import { JERSEYS } from "../lib/worldProgress";
 import { deleteTimes, fetchTimes, type OnlineMember, type TimeEntry } from "../lib/worldTogether";
@@ -37,60 +38,58 @@ export function WorldOnRoad({ on, connected, members, routeOf, lengthOf, onConne
     const route = routeOf(m.road);
     return route ? [{ m, route, length: lengthOf(route) }] : [];
   });
+  const toSwitch = () => document.getElementById("pedalare-insieme")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   return (
     <div className="world-onroad">
-      <h2 className="world-routes__title">In strada adesso</h2>
       {!on && (
-        <p className="muted-copy">
-          Vuoi vedere chi sta pedalando e unirti?{" "}
-          <button
-            type="button"
-            className="btn btn--small"
-            onClick={() => document.getElementById("pedalare-insieme")?.scrollIntoView({ behavior: "smooth" })}
-          >
-            Vai a "Fatti vedere dagli altri soci"
+        <p>
+          Chi sta pedalando adesso?{" "}
+          <button type="button" className="btn btn--ghost btn--small" onClick={toSwitch}>
+            Fatti vedere
           </button>
         </p>
       )}
-      {on && !members && <p className="muted-copy">Cerco gli altri soci…</p>}
-      {on && members && !rows.length && (
-        <p className="muted-copy">Nessun socio in strada. Parti tu: chi apre Percorsi ti vede e può raggiungerti.</p>
-      )}
+      {on && !members && <p>Cerco gli altri soci…</p>}
+      {on && members && !rows.length && <p>Nessun socio in strada.</p>}
       {on && rows.length > 0 && (
-        <ul>
-          {rows.map(({ m, route, length }) => (
-            <li key={m.id}>
-              <i style={{ background: css((JERSEYS.find((j) => j.id === m.jersey) ?? JERSEYS[0]).color) }} />
-              <span className="world-onroad__who">
-                <strong>{m.name}</strong>
-                <span>
-                  {route.name} · km {n1(m.positionM / 1000)}
-                  {length > 0 && ` di ${n1(length / 1000)}`} · {m.speedMs < 0.3 ? "in pausa" : `${n1(m.speedMs * 3.6)} km/h`}
-                </span>
-              </span>
-              {connected ? (
-                <>
-                  <button type="button" className="btn btn--small" onClick={() => onRide(route, null)}>
-                    Dall'inizio
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--small btn--primary"
-                    disabled={!length || length - m.positionM < TOO_LATE_M}
-                    title="Parti da dove sta pedalando adesso"
-                    onClick={() => onRide(route, { id: m.id, name: m.name, positionM: m.positionM })}
-                  >
-                    {length > 0 && length - m.positionM < TOO_LATE_M ? "Sta arrivando" : "Raggiungi"}
-                  </button>
-                </>
-              ) : (
-                <button type="button" className="btn btn--small" onClick={onConnect}>
-                  Collega il rullo per unirti
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
+        <Card title="In strada adesso">
+          <ul className="list">
+            {rows.map(({ m, route, length }) => (
+              <li key={m.id} className="list__item">
+                <i style={{ background: css((JERSEYS.find((j) => j.id === m.jersey) ?? JERSEYS[0]).color) }} />
+                <div className="list__main">
+                  <strong>{m.name}</strong>
+                  <span className="list__sub num">
+                    {route.name} · km {n1(m.positionM / 1000)}
+                    {length > 0 && ` di ${n1(length / 1000)}`} · {m.speedMs < 0.3 ? "in pausa" : `${n1(m.speedMs * 3.6)} km/h`}
+                  </span>
+                </div>
+                <div className="list__side">
+                  {connected ? (
+                    <>
+                      <button type="button" className="btn btn--ghost btn--small" onClick={() => onRide(route, null)}>
+                        Parti dall'inizio
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn--tonal btn--small"
+                        disabled={!length || length - m.positionM < TOO_LATE_M}
+                        title="Parti da dove sta pedalando adesso"
+                        onClick={() => onRide(route, { id: m.id, name: m.name, positionM: m.positionM })}
+                      >
+                        {length > 0 && length - m.positionM < TOO_LATE_M ? "Sta arrivando" : "Raggiungi"}
+                      </button>
+                    </>
+                  ) : (
+                    <button type="button" className="btn btn--small" onClick={onConnect}>
+                      Collega il rullo per unirti
+                    </button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
     </div>
   );
@@ -133,45 +132,19 @@ export function WorldTogether({ on, onChange, route }: WorldTogetherProps) {
   const shown = rows.filter((t) => t.place <= 10 || t.me);
 
   return (
-    <div className="world-together" id="pedalare-insieme">
-      <h2 className="world-routes__title">Pedalare insieme</h2>
-      <label className="world-check">
-        <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} />
-        <span>Fatti vedere dagli altri soci</span>
-      </label>
-      <p className="muted-copy">
-        Mentre pedali, gli altri soci che l'hanno acceso vedono il tuo nome con l'iniziale del cognome, su che strada sei e
-        a che punto, a che velocità vai, la tua maglia e i tuoi tempi migliori; tu vedi i loro. Possono anche raggiungerti. Watt, battito e peso non escono mai. Spento,
-        non si manda niente.
-      </p>
-      <div className="world-together__actions">
-        {asking ? (
-          <>
-            <span>Togliere dalla classifica tutti i tuoi tempi?</span>
-            <button type="button" className="btn btn--small" onClick={() => void remove()}>
-              Sì, togli
-            </button>
-            <button type="button" className="btn btn--small" onClick={() => setAsking(false)}>
-              Annulla
-            </button>
-          </>
-        ) : (
-          <button type="button" className="btn btn--small" onClick={() => (setAsking(true), setMessage(null))}>
-            Togli i miei tempi
-          </button>
-        )}
-      </div>
-      {message && (
-        <p className="muted-copy" role="status">
-          {message}
-        </p>
-      )}
+    <div className="card world-together" id="pedalare-insieme">
+      <Switch
+        checked={on}
+        onChange={onChange}
+        label="Fatti vedere dagli altri soci"
+        hint="Vedono nome, iniziale del cognome, strada, posizione, velocità, maglia e tempi, e possono raggiungerti. Mai watt, battito o peso. Spento, non si manda niente."
+      />
       {on && (
         <>
           <h3>Classifica · {route.name}</h3>
-          {times === null && <p className="muted-copy">Carico i tempi…</p>}
-          {times === "error" && <p className="muted-copy">Server non raggiungibile: la classifica torna con la rete.</p>}
-          {Array.isArray(times) && !times.length && <p className="muted-copy">Ancora nessun tempo: il primo può essere il tuo.</p>}
+          {times === null && <p>Carico i tempi…</p>}
+          {times === "error" && <p>Server non raggiungibile: la classifica torna con la rete.</p>}
+          {Array.isArray(times) && !times.length && <p>Ancora nessun tempo: il primo può essere il tuo.</p>}
           {shown.length > 0 && (
             <ol className="world-times">
               {shown.map((t) => (
@@ -186,6 +159,24 @@ export function WorldTogether({ on, onChange, route }: WorldTogetherProps) {
           )}
         </>
       )}
+      <div className="world-together__actions">
+        {asking ? (
+          <>
+            <span>Togliere dalla classifica tutti i tuoi tempi?</span>
+            <button type="button" className="btn btn--danger btn--small" onClick={() => void remove()}>
+              Sì, togli
+            </button>
+            <button type="button" className="btn btn--small" onClick={() => setAsking(false)}>
+              Annulla
+            </button>
+          </>
+        ) : (
+          <button type="button" className="btn btn--ghost btn--small" onClick={() => (setAsking(true), setMessage(null))}>
+            Togli i miei tempi
+          </button>
+        )}
+      </div>
+      {message && <p role="status">{message}</p>}
     </div>
   );
 }

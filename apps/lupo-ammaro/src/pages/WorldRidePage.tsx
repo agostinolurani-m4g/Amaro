@@ -1,5 +1,6 @@
 import "../lib/worldFont";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, Metric } from "../components/ui";
 import { applyRide } from "../../shared/engine/worldPackProgress.mjs";
 import { trainerGrade } from "../../shared/engine/worldPhysics.mjs";
 import { formatGap } from "../../shared/engine/worldTogether.mjs";
@@ -485,7 +486,7 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
               <h2>Il mondo non si è aperto</h2>
               <p>{error}</p>
               <p>Serve una scheda grafica con WebGL 2 attivo.</p>
-              <button type="button" className="btn btn--primary" onClick={onExit}>
+              <button type="button" className="btn btn--primary btn--large" onClick={onExit}>
                 Torna ai percorsi
               </button>
             </>
@@ -505,9 +506,17 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
               {Math.round(watts)}
               <small>W</small>
             </strong>
-            <span>{n1(watts / Math.max(35, profile.weightKg))} W/kg</span>
-            <span>{Math.round(cadence)} rpm</span>
-            <span>{telemetry?.heartRate && !choice.demo ? `${telemetry.heartRate} bpm` : "— bpm"}</span>
+            <div className="world-hud__grid">
+              <span>
+                <b>{n1(watts / Math.max(35, profile.weightKg))}</b> W/kg
+              </span>
+              <span>
+                <b>{Math.round(cadence)}</b> rpm
+              </span>
+              <span>
+                <b>{telemetry?.heartRate && !choice.demo ? telemetry.heartRate : "—"}</b> bpm
+              </span>
+            </div>
             {wbal != null && (
               <div className="wbal-bar" title="Riserva sopra soglia (W')">
                 <div className="wbal-bar__fill" style={{ width: `${Math.round(wbal * 100)}%` }} />
@@ -515,21 +524,44 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
             )}
           </div>
 
-          <div className="world-hud world-hud--road">
-            <strong>
-              {n1(ride.gradePercent)}
-              <small>%</small>
-            </strong>
-            <span>{n1(ride.speedMs * 3.6)} km/h</span>
-            <span>{Math.round(ride.elevationM)} m</span>
-            <span>{formatClock(Math.floor(ride.timeS))}</span>
-            {ride.draft >= 0.03 && !ride.finished && (
-              <span className="world-hud__draft">a ruota −{Math.round(ride.draft * 100)}%</span>
-            )}
-            {ride.recordDeltaS != null && !ride.finished && (
-              <span className={ride.recordDeltaS <= 0 ? "world-hud__ahead" : "world-hud__behind"}>
-                {delta(ride.recordDeltaS)} sul tuo record
-              </span>
+          <div className="world-side-hud">
+            <div className="world-hud world-hud--road">
+              <strong>
+                {n1(ride.gradePercent)}
+                <small>%</small>
+              </strong>
+              <div className="world-hud__grid">
+                <span>
+                  <b>{n1(ride.speedMs * 3.6)}</b> km/h
+                </span>
+                <span>
+                  <b>{Math.round(ride.elevationM)}</b> m
+                </span>
+                <span>
+                  <b>{formatClock(Math.floor(ride.timeS))}</b>
+                </span>
+              </div>
+              {ride.draft >= 0.03 && !ride.finished && (
+                <span className="world-hud__draft">a ruota −{Math.round(ride.draft * 100)}%</span>
+              )}
+              {ride.recordDeltaS != null && !ride.finished && (
+                <span className={ride.recordDeltaS <= 0 ? "world-hud__ahead" : "world-hud__behind"}>
+                  {delta(ride.recordDeltaS)} sul tuo record
+                </span>
+              )}
+            </div>
+
+            {together && (ride.members.length > 0 || !reachable) && (
+              <div className="world-hud world-hud--members">
+                <span className="world-members__title">Sulla strada</span>
+                {ride.members.map((m) => (
+                  <span className="world-members__row" key={m.id}>
+                    <span>{m.name}</span>
+                    <b>{formatGap(m.gapM)}</b>
+                  </span>
+                ))}
+                {!reachable && <span className="world-members__off">altri soci non raggiungibili</span>}
+              </div>
             )}
           </div>
 
@@ -578,19 +610,6 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
             </div>
           )}
 
-          {together && (ride.members.length > 0 || !reachable) && (
-            <div className="world-hud world-hud--members">
-              <span className="world-members__title">Sulla strada</span>
-              {ride.members.map((m) => (
-                <span className="world-members__row" key={m.id}>
-                  <span>{m.name}</span>
-                  <b>{formatGap(m.gapM)}</b>
-                </span>
-              ))}
-              {!reachable && <span className="world-members__off">altri soci non raggiungibili</span>}
-            </div>
-          )}
-
           {chart && (
             <div className="world-hud world-hud--profile">
               <div className="world-profile__text">
@@ -626,10 +645,12 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
       {ride?.finished && phase !== "loading" && (
         <div className="world__center world__center--finish">
           <h2>{FINISH_CHEER}</h2>
-          <p>{choice.route.finish}</p>
-          <p>
-            {formatClock(Math.floor(ride.timeS))} · {n1(ride.riddenM / 1000)} km · {Math.round(ride.climbedM)} m di salita
-          </p>
+          <p className="world-finish__place">{choice.route.finish}</p>
+          <div className="world-finish__data">
+            <Metric label="Tempo" value={formatClock(Math.floor(ride.timeS))} unit="" />
+            <Metric label="Distanza" value={n1(ride.riddenM / 1000)} unit="km" />
+            <Metric label="Salita" value={String(Math.round(ride.climbedM))} unit="m" />
+          </div>
           {result?.newRecord && (
             <p className="world-finish__record">
               {result.previousSecs == null
@@ -650,13 +671,13 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
             </p>
           ))}
           {rank != null && <p>Sei {rank}° nella classifica del club.</p>}
-          {choice.demo && <p className="muted-copy">Prova senza rullo: non si salva niente.</p>}
+          {choice.demo && <p>Prova senza rullo: non si salva niente.</p>}
         </div>
       )}
 
       {phase !== "loading" && (
         <div className="world-controls">
-          {error && <p className="error-banner">{error}</p>}
+          {error && <Alert>{error}</Alert>}
           {choice.demo && !current && (
             <label className="world-demo">
               <span>Prova: {demoWatts} W</span>

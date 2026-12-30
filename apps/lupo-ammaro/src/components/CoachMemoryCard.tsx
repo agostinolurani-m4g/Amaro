@@ -28,7 +28,7 @@ export function CoachMemoryCard() {
   if (!pains.length && !notes.length) return null;
 
   return (
-    <div className="panel memory-card">
+    <div className="card memory-card">
       <h3>Cosa sa di te il coach</h3>
       {pains.length > 0 && (
         <ul className="memory-list">
@@ -59,7 +59,7 @@ export function CoachMemoryCard() {
               <span>{n.text}</span>
               <button
                 type="button"
-                className="btn btn--ghost btn--small"
+                className="icon-btn"
                 aria-label={`Togli la nota: ${n.text}`}
                 onClick={() => void removeNote(n.id).then(reload)}
               >

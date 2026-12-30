@@ -8,6 +8,7 @@ import { ExerciseFigure } from "./ExerciseFigure";
 import { exerciseDose, hasLoad, gymDurationSecs, gymWorkoutFromDraft, planGymWorkout, saveGymDraft } from "../lib/gymStore";
 import { RoadSheet, ZwiftButton } from "./ZwiftButton";
 import "../styles/gym.css";
+import "../styles/coach.css";
 import type {
   CoachArtifact,
   CoachPlanSession,
@@ -77,24 +78,20 @@ function PlanArtifact({
   const totalWeeks = artifact.weeks ?? Math.max(1, Math.ceil(sessions.length / 4));
 
   return (
-    <div className="artifact artifact--plan">
-      <div className="artifact__head">
+    <div className="card coach-art">
+      <div className="coach-art__head">
         <h3>Piano allenamento</h3>
-        <span className="artifact__meta">
+        <p className="coach-art__meta">
           {sessions.length} sessioni
           {totalWeeks > 1 ? ` · ${totalWeeks} settimane` : ""}
-        </span>
+        </p>
       </div>
 
-      <div className="week-nav">
-        <button
-          type="button"
-          className="btn btn--ghost btn--small"
-          onClick={() => setWeekOffset((n) => n - 1)}
-        >
+      <div className="coach-week-nav">
+        <button type="button" className="btn btn--ghost btn--small" aria-label="Settimana precedente" onClick={() => setWeekOffset((n) => n - 1)}>
           ‹
         </button>
-        <span>
+        <span className="num">
           {weekStart.toLocaleDateString("it-IT", { day: "numeric", month: "short" })}{" "}
           –{" "}
           {addDays(weekStart, 6).toLocaleDateString("it-IT", {
@@ -102,52 +99,44 @@ function PlanArtifact({
             month: "short",
           })}
         </span>
-        <button
-          type="button"
-          className="btn btn--ghost btn--small"
-          onClick={() => setWeekOffset((n) => n + 1)}
-        >
+        <button type="button" className="btn btn--ghost btn--small" aria-label="Settimana successiva" onClick={() => setWeekOffset((n) => n + 1)}>
           ›
         </button>
       </div>
 
-      <div className="week-cards">
+      <ul className="coach-week">
         {weekDays.map((day, i) => {
           const key = isoDate(day);
           const session = sessions.find((p) => p.date === key);
           return (
-            <div
-              key={key}
-              className={`day-card ${session ? "day-card--workout" : "day-card--rest"}`}
-            >
-              <div className="day-card__head">
-                <span>
-                  {DAYS[i]} {day.getDate()}
-                </span>
-                <span>{session ? "🚴" : "—"}</span>
-              </div>
+            <li key={key} className={session ? "coach-week__day coach-week__day--on" : "coach-week__day"}>
+              <span className="coach-week__date num">
+                {DAYS[i]} {day.getDate()}
+              </span>
               {session ? (
-                <>
+                <span className="coach-week__body">
                   <strong>{session.name}</strong>
-                  <p>
+                  <span className="coach-week__desc" title={session.description}>
                     {formatDuration(Math.round(session.durationMin * 60))}
                     {session.description ? ` · ${session.description}` : ""}
-                  </p>
-                </>
+                  </span>
+                </span>
               ) : (
-                <p>Riposo</p>
+                <span className="coach-week__body">
+                  <span>Riposo</span>
+                </span>
               )}
-            </div>
+            </li>
           );
         })}
-      </div>
+      </ul>
 
       {applied ? (
-        <p className="artifact__hint">Piano già scritto sul calendario (28 giorni).</p>
+        <p className="coach-art__meta">Piano già scritto sul calendario (28 giorni).</p>
       ) : (
         <button
           type="button"
-          className="btn btn--primary"
+          className="btn btn--tonal"
           disabled={saving || sessions.length === 0}
           onClick={() => {
             setSaving(true);
@@ -158,9 +147,10 @@ function PlanArtifact({
         </button>
       )}
       {savedWorkouts.length > 0 && (
-        <p className="artifact__hint">
-          Workout salvati: {savedWorkouts.map((w) => w.name).join(", ")}
-        </p>
+        <details className="coach-more">
+          <summary>Workout salvati · {savedWorkouts.length}</summary>
+          <p className="coach-art__meta">{savedWorkouts.map((w) => w.name).join(", ")}</p>
+        </details>
       )}
     </div>
   );
@@ -202,35 +192,35 @@ function WorkoutArtifact({
 
   const active = workout ?? savedWorkout;
 
+  const prediction = artifact.draft.prediction;
+
   return (
-    <div className="artifact artifact--workout">
-      <div className="artifact__head">
+    <div className="card coach-art">
+      <div className="coach-art__head">
         <h3>{artifact.draft.name}</h3>
-        {artifact.draft.description && (
-          <p className="artifact__meta">{artifact.draft.description}</p>
-        )}
+        {artifact.draft.description && <p className="coach-art__meta">{artifact.draft.description}</p>}
       </div>
-      <WorkoutProfileChart timeline={timeline} ftp={profileFtp || undefined} height={180} />
-      {artifact.draft.prediction && (
-        <p className={`artifact__meta artifact__prediction artifact__prediction--${artifact.draft.prediction.feasibility}`}>
-          Previsto: {Math.round(artifact.draft.prediction.durationSecs / 60)}′ · TSS {artifact.draft.prediction.tss} · IF{" "}
-          {artifact.draft.prediction.ifactor} · {artifact.draft.prediction.kj} kJ · CHO ~{artifact.draft.prediction.choG} g · W′bal min{" "}
-          {artifact.draft.prediction.wbalMinPct}% ·{" "}
-          {feasibilityLabel(artifact.draft.prediction.feasibility)}
-        </p>
+      <WorkoutProfileChart timeline={timeline} ftp={profileFtp || undefined} height={150} />
+      {prediction && (
+        <>
+          <p className={`coach-art__meta num coach-art__feas--${prediction.feasibility}`}>
+            {Math.round(prediction.durationSecs / 60)}′ · TSS {prediction.tss} · {feasibilityLabel(prediction.feasibility)}
+          </p>
+          <details className="coach-more">
+            <summary>Previsione</summary>
+            <p className="num">
+              IF {prediction.ifactor} · {prediction.kj} kJ · CHO ~{prediction.choG} g · W′bal min {prediction.wbalMinPct}%
+            </p>
+          </details>
+        </>
       )}
       {artifact.draft.roadSheet && <RoadSheet text={artifact.draft.roadSheet} />}
-      <div className="artifact__actions">
-        <button
-          type="button"
-          className="btn btn--primary"
-          disabled={saving || saved}
-          onClick={() => void handleSave()}
-        >
+      <div className="coach-actions">
+        <button type="button" className="btn btn--tonal" disabled={saving || saved} onClick={() => void handleSave()}>
           {saved ? "Salvato" : "Salva in Allenamenti"}
         </button>
         {onStart && active && (
-          <button type="button" className="btn btn--ghost" onClick={() => onStart(active)}>
+          <button type="button" className="btn" onClick={() => onStart(active)}>
             Avvia
           </button>
         )}
@@ -258,10 +248,10 @@ export function GymArtifact({ artifact }: { artifact: Extract<CoachArtifact, { t
   const day = artifact.date ? `${artifact.date.slice(8)}/${artifact.date.slice(5, 7)}` : "";
 
   return (
-    <div className="artifact artifact--gym">
-      <div className="artifact__head">
+    <div className="card coach-art">
+      <div className="coach-art__head">
         <h3>{preview.name}</h3>
-        <p className="artifact__meta">
+        <p className="coach-art__meta">
           Palestra · {preview.exercises.length} esercizi · ~{Math.round(gymDurationSecs(preview) / 60)} min
           {preview.description ? ` · ${preview.description}` : ""}
         </p>
@@ -281,17 +271,17 @@ export function GymArtifact({ artifact }: { artifact: Extract<CoachArtifact, { t
         ))}
       </ol>
       {state === "saved" || state === "planned" ? (
-        <p className="artifact__hint">
+        <p className="coach-art__meta">
           {state === "planned" ? `Salvata e messa in calendario il ${day}.` : "Salvata."} La trovi in Palestra: premi Avvia per la sessione guidata.
         </p>
       ) : (
-        <div className="artifact__actions">
+        <div className="coach-actions">
           {artifact.date && (
-            <button type="button" className="btn btn--primary" disabled={state === "saving"} onClick={() => void save(true)}>
+            <button type="button" className="btn btn--tonal" disabled={state === "saving"} onClick={() => void save(true)}>
               Salva e metti in calendario il {day}
             </button>
           )}
-          <button type="button" className={`btn ${artifact.date ? "btn--ghost" : "btn--primary"}`} disabled={state === "saving"} onClick={() => void save(false)}>
+          <button type="button" className={`btn ${artifact.date ? "btn--ghost" : "btn--tonal"}`} disabled={state === "saving"} onClick={() => void save(false)}>
             Salva in Palestra
           </button>
         </div>
@@ -312,19 +302,12 @@ export function CoachArtifactCanvas({
 }: CoachArtifactCanvasProps) {
   const savedList = useMemo(() => [...savedWorkouts.values()], [savedWorkouts]);
 
-  if (artifacts.length === 0) {
-    return (
-      <div className="artifact-canvas artifact-canvas--empty">
-        <p>Valutazioni, piano mensile e workout appariranno qui dopo l&apos;obiettivo.</p>
-      </div>
-    );
-  }
+  if (artifacts.length === 0) return null;
 
-  const ordered = [...artifacts].reverse();
-
+  // In ordine di arrivo: le chiavi restano stabili quando ne nasce una nuova (come in una chat).
   return (
-    <div className="artifact-canvas">
-      {ordered.map((artifact, index) => {
+    <div className="coach-arts">
+      {artifacts.map((artifact, index) => {
         const key = `${artifact.type}-${index}`;
 
         if (artifact.type === "workout") {
@@ -359,7 +342,7 @@ export function CoachArtifactCanvas({
 
         if (artifact.type === "chart") {
           return (
-            <div key={key} className="artifact artifact--chart">
+            <div key={key} className="card coach-art">
               <CoachChart chart={artifact.chart} />
             </div>
           );
@@ -367,12 +350,10 @@ export function CoachArtifactCanvas({
 
         if (artifact.type === "sources") {
           return (
-            <div key={key} className="artifact artifact--sources">
-              <div className="artifact__head">
-                <h3>Ricerca web</h3>
-                <p className="artifact__meta">{artifact.query}</p>
-              </div>
-              <ul className="source-list">
+            <details key={key} className="card coach-art coach-more">
+              <summary>Fonti dal web · {artifact.results.length}</summary>
+              <p className="coach-art__meta">{artifact.query}</p>
+              <ul className="coach-sources">
                 {artifact.results.map((result) => (
                   <li key={result.url}>
                     <a href={result.url} target="_blank" rel="noreferrer">
@@ -382,7 +363,7 @@ export function CoachArtifactCanvas({
                   </li>
                 ))}
               </ul>
-            </div>
+            </details>
           );
         }
 

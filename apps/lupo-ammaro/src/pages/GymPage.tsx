@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { ExerciseFigure } from "../components/ExerciseFigure";
+import { Alert, Card, EmptyState, PageHeader, Skeleton } from "../components/ui";
 import { GymPlayer, clearSavedGymSession, loadSavedGymSession, type SavedGymSession } from "../components/GymPlayer";
 import { listCalendar, todayIso } from "../hooks/useStorage";
 import { openExternalUrl } from "../lib/amaroAuth";
@@ -69,7 +70,7 @@ function ExerciseEditor({
   const timed = exercise.durationSecs != null;
   const set = (patch: Partial<GymExercise>) => onChange({ ...exercise, ...patch });
   return (
-    <div className="gym-edit-ex">
+    <div className="gym-edit-ex card">
       <div className="gym-edit-ex__head">
         <ExerciseFigure figure={exercise.figure} loaded={hasLoad(exercise)} size={64} still />
         <input
@@ -80,9 +81,9 @@ function ExerciseEditor({
           onChange={(e) => set({ name: e.target.value })}
         />
         <div className="gym-edit-ex__order">
-          <button type="button" className="btn btn--ghost btn--small" onClick={() => onMove(-1)} aria-label="Sposta su">↑</button>
-          <button type="button" className="btn btn--ghost btn--small" onClick={() => onMove(1)} aria-label="Sposta giù">↓</button>
-          <button type="button" className="btn btn--ghost btn--small" onClick={onRemove} aria-label="Togli esercizio">✕</button>
+          <button type="button" className="icon-btn" onClick={() => onMove(-1)} aria-label="Sposta su" title="Sposta su">↑</button>
+          <button type="button" className="icon-btn" onClick={() => onMove(1)} aria-label="Sposta giù" title="Sposta giù">↓</button>
+          <button type="button" className="icon-btn" onClick={onRemove} aria-label="Togli esercizio" title="Togli esercizio">✕</button>
         </div>
       </div>
       <div className="gym-edit-ex__grid">
@@ -206,11 +207,11 @@ function WorkoutEditor({ initial, onSaved, onCancel }: { initial: GymWorkout; on
 
   return (
     <div className="gym-editor">
-      <label className="form-row">
+      <label className="field">
         <span>Nome della scheda</span>
         <input type="text" value={draft.name} placeholder="Es. Forza gambe del martedì" onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
       </label>
-      <label className="form-row">
+      <label className="field">
         <span>Descrizione</span>
         <input type="text" value={draft.description ?? ""} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
       </label>
@@ -291,7 +292,7 @@ export function GymPage({ startRequest, onStartHandled }: Props) {
 
   if (active) {
     return (
-      <section className="page gym-page">
+      <section className="page gym-page gym-page--player">
         <GymPlayer
           key={active.workout.id}
           workout={active.workout}
@@ -314,11 +315,8 @@ export function GymPage({ startRequest, onStartHandled }: Props) {
 
   if (editing) {
     return (
-      <section className="page gym-page">
-        <header className="hero hero--compact">
-          <p className="eyebrow">Palestra</p>
-          <h1>{editing.id ? "Modifica scheda" : "Nuova scheda"}</h1>
-        </header>
+      <section className="page page--narrow gym-page">
+        <PageHeader title={editing.id ? "Modifica scheda" : "Nuova scheda"} />
         <WorkoutEditor
           initial={editing}
           onCancel={() => setEditing(null)}
@@ -332,33 +330,35 @@ export function GymPage({ startRequest, onStartHandled }: Props) {
   }
 
   return (
-    <section className="page gym-page">
-      <header className="hero hero--compact">
-        <p className="eyebrow">Forza e core</p>
-        <h1>Palestra</h1>
-        <p className="muted-copy">
-          Scegli una scheda e premi Avvia: ti guido serie per serie, con i recuperi a tempo. Le schede te le può preparare anche il coach.
-        </p>
-      </header>
+    <section className="page page--narrow gym-page">
+      <PageHeader
+        title="Palestra"
+        actions={
+          <button type="button" className="btn" onClick={() => setEditing(newGymWorkout())}>
+            + Nuova scheda
+          </button>
+        }
+      />
 
       {flash && (
-        <p className="gym-flash" onClick={() => setFlash(null)}>
-          {flash}
-        </p>
+        <div className="gym-flash" onClick={() => setFlash(null)}>
+          <Alert tone="ok">{flash}</Alert>
+        </div>
       )}
 
       {saved && resumable && (
-        <div className="panel gym-resume">
+        <Card tone="accent" className="gym-resume">
           <p>
-            Hai lasciato a metà <strong>{resumable.name}</strong>.
+            <strong>{resumable.name}</strong> è a metà.
           </p>
           <div className="gym-card__actions">
-            <button type="button" className="btn btn--primary btn--small" onClick={() => void resume()}>
+            {/* una sola primaria: se c'è una scheda aperta, è il suo Avvia */}
+            <button type="button" className={openId ? "btn" : "btn btn--primary"} onClick={() => void resume()}>
               Riprendi
             </button>
             <button
               type="button"
-              className="btn btn--ghost btn--small"
+              className="btn btn--ghost"
               onClick={() => {
                 clearSavedGymSession();
                 setSaved(null);
@@ -367,68 +367,57 @@ export function GymPage({ startRequest, onStartHandled }: Props) {
               Scarta
             </button>
           </div>
-        </div>
+        </Card>
       )}
 
-      <button type="button" className="btn btn--primary" onClick={() => setEditing(newGymWorkout())}>
-        + Nuova scheda
-      </button>
-
-      {loaded && workouts.length === 0 && <p className="muted-copy">Nessuna scheda: creane una o chiedila al coach.</p>}
+      {!loaded && <Skeleton rows={4} />}
+      {loaded && workouts.length === 0 && <EmptyState title="Nessuna scheda" text="Creane una o chiedila al coach." />}
 
       <div className="gym-list">
         {workouts.map((w) => {
           const open = openId === w.id;
           return (
-            <article key={w.id} className={`panel gym-card${open ? " gym-card--open" : ""}`}>
-              <button type="button" className="gym-card__head" onClick={() => setOpenId(open ? null : w.id)}>
-                <ExerciseFigure figure={w.exercises[0]?.figure} loaded={w.exercises[0] ? hasLoad(w.exercises[0]) : false} size={60} still />
-                <span className="gym-card__title">
-                  <strong>{w.name}</strong>
-                  <small>
-                    {w.exercises.length} esercizi · ~{Math.round(gymDurationSecs(w) / 60)} min
-                    {w.source === "coach" ? " · dal coach" : w.presetId ? " · scheda pronta" : ""}
-                  </small>
-                </span>
-              </button>
-              {w.description && <p className="muted-copy">{w.description}</p>}
-              <div className="gym-card__actions">
-                <button type="button" className="btn btn--primary btn--small" disabled={w.exercises.length === 0} onClick={() => setActive({ workout: w })}>
-                  ▶ Avvia
-                </button>
-                <button type="button" className="btn btn--ghost btn--small" onClick={() => setEditing(w)}>
-                  Modifica
+            <Card key={w.id} className={`gym-card${open ? " gym-card--open" : ""}`}>
+              <div className="gym-card__row">
+                <button
+                  type="button"
+                  className="gym-card__head"
+                  aria-expanded={open}
+                  onClick={() => setOpenId(open ? null : w.id)}
+                >
+                  <ExerciseFigure figure={w.exercises[0]?.figure} loaded={w.exercises[0] ? hasLoad(w.exercises[0]) : false} size={56} still />
+                  <span className="gym-card__title">
+                    <strong>{w.name}</strong>
+                    <small className="num">
+                      {w.exercises.length} esercizi · ~{Math.round(gymDurationSecs(w) / 60)} min
+                      {w.source === "coach" ? " · dal coach" : w.presetId ? " · scheda pronta" : ""}
+                    </small>
+                  </span>
                 </button>
                 <button
                   type="button"
-                  className="btn btn--ghost btn--small"
-                  onClick={() =>
-                    setEditing({
-                      ...newGymWorkout(),
-                      name: `${w.name} (copia)`,
-                      description: w.description,
-                      exercises: w.exercises.map((e) => ({ ...e, id: crypto.randomUUID() })),
-                    })
-                  }
+                  className={open ? "btn btn--primary gym-card__start" : "btn gym-card__start"}
+                  disabled={w.exercises.length === 0}
+                  onClick={() => setActive({ workout: w })}
                 >
-                  Duplica
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--ghost btn--small"
-                  onClick={() => void deleteGymWorkout(w).then(refresh)}
-                >
-                  Elimina
+                  Avvia
                 </button>
               </div>
 
               {open && (
-                <>
-                  <div className="gym-card__plan">
-                    <input type="date" min={today} value={planDate} onChange={(e) => e.target.value && setPlanDate(e.target.value)} />
+                <div className="gym-card__body">
+                  {w.description && <p className="muted-copy">{w.description}</p>}
+                  <div className="gym-card__actions">
+                    <input
+                      type="date"
+                      aria-label="Giorno in calendario"
+                      min={today}
+                      value={planDate}
+                      onChange={(e) => e.target.value && setPlanDate(e.target.value)}
+                    />
                     <button
                       type="button"
-                      className="btn btn--ghost btn--small"
+                      className="btn"
                       onClick={() =>
                         void planGymWorkout(w, planDate).then(() =>
                           setFlash(`"${w.name}" messa in calendario il ${planDate.slice(8)}/${planDate.slice(5, 7)}.`),
@@ -441,23 +430,49 @@ export function GymPage({ startRequest, onStartHandled }: Props) {
                   <ol className="gym-exlist">
                     {w.exercises.map((e) => (
                       <li key={e.id}>
-                        <ExerciseFigure figure={e.figure} loaded={hasLoad(e)} size={84} />
+                        <ExerciseFigure figure={e.figure} loaded={hasLoad(e)} size={76} />
                         <div>
                           <strong>{e.name}</strong>
-                          <span className="gym-exlist__dose">
+                          <span className="gym-exlist__dose num">
                             {exerciseDose(e)} · recupero {e.restSecs}″
                           </span>
                           {e.description && <p>{e.description}</p>}
-                          <button type="button" className="rich-text__link" onClick={() => void openExternalUrl(e.videoUrl ?? videoSearchUrl(e.name))}>
-                            {e.videoUrl ? "▶ Guarda il video" : "Cerca un video"}
+                          <button
+                            type="button"
+                            className="btn btn--ghost btn--small gym-video"
+                            onClick={() => void openExternalUrl(e.videoUrl ?? videoSearchUrl(e.name))}
+                          >
+                            {e.videoUrl ? "Guarda il video" : "Cerca un video"}
                           </button>
                         </div>
                       </li>
                     ))}
                   </ol>
-                </>
+                  <div className="gym-card__actions gym-card__manage">
+                    <button type="button" className="btn btn--ghost" onClick={() => setEditing(w)}>
+                      Modifica
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--ghost"
+                      onClick={() =>
+                        setEditing({
+                          ...newGymWorkout(),
+                          name: `${w.name} (copia)`,
+                          description: w.description,
+                          exercises: w.exercises.map((e) => ({ ...e, id: crypto.randomUUID() })),
+                        })
+                      }
+                    >
+                      Duplica
+                    </button>
+                    <button type="button" className="btn btn--danger" onClick={() => void deleteGymWorkout(w).then(refresh)}>
+                      Elimina
+                    </button>
+                  </div>
+                </div>
               )}
-            </article>
+            </Card>
           );
         })}
       </div>

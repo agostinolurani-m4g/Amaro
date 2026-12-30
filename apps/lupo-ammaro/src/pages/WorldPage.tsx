@@ -1,5 +1,6 @@
 import "../lib/worldFont";
 import { useEffect, useState } from "react";
+import { Alert, Card, Metric, PageHeader, Switch } from "../components/ui";
 import { WorldOnRoad, WorldTogether } from "./WorldTogether";
 import { PACERS } from "../../shared/engine/worldPack.mjs";
 import { steadySpeed } from "../../shared/engine/worldPhysics.mjs";
@@ -177,17 +178,25 @@ export function WorldPage({ connected, riderKg, workout, onConnect, onStart }: W
     on &&
     onStart({ route: on, join, light: prefs.light, realism: prefs.realism, demo, pack: prefs.pack, together, workout: follow ? erg : null });
 
+  const shown = route ? info?.[route.id] : undefined;
+  const record = route ? progress?.records[route.id] : undefined;
+  const jersey = JERSEYS.find((j) => j.id === (progress?.jersey ?? JERSEYS[0].id)) ?? JERSEYS[0];
+  // le opzioni restano chiuse: il riepilogo dice com'è impostata la pedalata
+  const summary = [
+    erg ? (follow ? erg.name : "Salita libera") : null,
+    `Pendenza ${Math.round(prefs.realism * 100)}%`,
+    prefs.light === "enrosadira" ? "Enrosadira" : "Giorno",
+    jersey.name,
+    prefs.pack ? "Compagni" : "Da solo",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
     <section className="page world-page">
-      <header className="hero">
-        <p className="eyebrow">Alta Valtellina e Salite Amaro</p>
-        <h1>Percorsi</h1>
-        <p className="hero__copy">
-          Strade vere, in scala reale: stesse curve, stesse pendenze. I tuoi watt fanno la velocità, la salita arriva sul rullo.
-        </p>
-      </header>
+      <PageHeader title="Percorsi" sub={`${visible.length} strade vere in scala reale`} />
 
-      {!route && <p className="error-banner">Le mappe non si sono aperte: chiudi e riapri Percorsi.</p>}
+      {!route && <Alert>Le mappe non si sono aperte: chiudi e riapri Percorsi.</Alert>}
 
       {route && (
         <WorldOnRoad
@@ -202,162 +211,181 @@ export function WorldPage({ connected, riderKg, workout, onConnect, onStart }: W
         />
       )}
 
-      {groups.map((group) => (
-        <div key={group.title}>
-          <h2 className="world-routes__title">{group.title}</h2>
-          <div className="world-routes" role="radiogroup" aria-label={group.title}>
-            {group.routes.map((r) => {
-              const i = info?.[r.id];
-              const here = online?.filter((m) => m.road === r.path).length ?? 0;
-              return (
-                <button
-                  key={r.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={r.id === route.id}
-                  className={`world-route${r.id === route.id ? " world-route--on" : ""}`}
-                  onClick={() => setSelected(r.id)}
-                >
-                  <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden>
-                    {i && <polygon points={`0,40 ${i.shape} 100,40`} />}
-                  </svg>
-                  <strong>{r.name}</strong>
-                  <span className="world-route__data">
-                    {i ? `${n1(i.km)} km · ${Math.round(i.up)} m di salita · ${n1(i.grade)}%` : "…"}
-                  </span>
-                  <span className="world-route__note">{r.note}</span>
-                  {i && <span className="world-route__time">Circa {duration(i.minutes)} a 2,5 W/kg</span>}
-                  {here > 0 && (
-                    <span className="world-route__online">{here === 1 ? "1 socio in strada" : `${here} soci in strada`}</span>
-                  )}
-                  {progress?.records[r.id] && (
-                    <span className="world-route__record">
-                      Tuo record {formatClock(Math.floor(progress.records[r.id].seconds))}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ))}
-
-      <h2 className="world-routes__title">La tua maglia</h2>
-      <div className="world-jerseys" role="radiogroup" aria-label="La tua maglia">
-        {JERSEYS.map((j) => {
-          const open = Boolean(progress?.unlocked[j.id]) || j.id === JERSEYS[0].id;
-          const on = (progress?.jersey ?? JERSEYS[0].id) === j.id;
-          return (
-            <button
-              key={j.id}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              disabled={!open}
-              className={`world-jersey${on ? " world-jersey--on" : ""}`}
-              onClick={() => void selectJersey(j.id).then(setProgress).catch(() => undefined)}
-            >
-              <svg viewBox="0 0 40 36" aria-hidden>
-                <path d="M12 2 2 8l4 9 5-2v19h18V15l5 2 4-9-10-6c-2 4-14 4-16 0z" fill={css(j.color)} />
-                <rect x="11" y="18" width="18" height="6" fill={css(j.accent)} />
-              </svg>
-              <strong>{j.name}</strong>
-              <span>{open ? j.rule : `Bloccata · ${j.rule}`}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="world-options">
-        {erg && (
-          <fieldset>
-            <legend>Cosa fai</legend>
-            <div className="mode-tabs">
-              {[true, false].map((v) => (
-                <button
-                  key={String(v)}
-                  type="button"
-                  aria-pressed={follow === v}
-                  className={`mode-tab ${follow === v ? "mode-tab--active" : ""}`}
-                  onClick={() => setFollow(v)}
-                >
-                  {v ? `Allenamento: ${erg.name}` : "Salita libera"}
-                </button>
-              ))}
+      <div className="world-layout">
+        <div className="world-list">
+          {groups.map((group) => (
+            <div key={group.title}>
+              <h2 className="world-routes__title">{group.title}</h2>
+              <div className="world-routes" role="radiogroup" aria-label={group.title}>
+                {group.routes.map((r) => {
+                  const i = info?.[r.id];
+                  const here = online?.filter((m) => m.road === r.path).length ?? 0;
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={r.id === route?.id}
+                      className={`world-route${r.id === route?.id ? " world-route--on" : ""}`}
+                      onClick={() => setSelected(r.id)}
+                    >
+                      <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden>
+                        {i && <polygon points={`0,40 ${i.shape} 100,40`} />}
+                      </svg>
+                      <strong>{r.name}</strong>
+                      <span className="world-route__data">
+                        {i ? `${n1(i.km)} km · ${Math.round(i.up)} m D+` : "…"}
+                      </span>
+                      {here > 0 && (
+                        <span className="world-route__online">{here === 1 ? "1 socio in strada" : `${here} soci in strada`}</span>
+                      )}
+                      {progress?.records[r.id] && (
+                        <span className="world-route__record">
+                          Record {formatClock(Math.floor(progress.records[r.id].seconds))}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            {follow && (
-              <p className="muted-copy">
-                Il rullo tiene i watt dei blocchi (ERG); il paesaggio va alla velocità che quei watt danno sulla pendenza vera.
+          ))}
+        </div>
+
+        <aside className="world-side">
+          {route && (
+            <Card title={route.name} className="world-picked">
+              <svg className="world-picked__shape" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden>
+                {shown && <polygon points={`0,40 ${shown.shape} 100,40`} />}
+              </svg>
+              <p className="world-picked__note">{route.note}</p>
+              <div className="world-picked__data">
+                <Metric label="Lunghezza" value={shown ? n1(shown.km) : "—"} unit="km" />
+                <Metric label="Salita" value={shown ? String(Math.round(shown.up)) : "—"} unit="m" />
+                <Metric label="Pendenza" value={shown ? n1(shown.grade) : "—"} unit="%" />
+              </div>
+              <p className="world-picked__time num">
+                {shown && `Circa ${duration(shown.minutes)} a 2,5 W/kg`}
+                {record && (
+                  <span className="chip chip--brand">Tuo record {formatClock(Math.floor(record.seconds))}</span>
+                )}
               </p>
+              <div className="world-actions">
+                {connected ? (
+                  <button type="button" className="btn btn--primary btn--large btn--block" onClick={() => start(false)}>
+                    Parti
+                  </button>
+                ) : (
+                  <button type="button" className="btn btn--primary btn--large btn--block" onClick={onConnect}>
+                    Collega il rullo
+                  </button>
+                )}
+                <button type="button" className="btn btn--ghost btn--block" onClick={() => start(true)}>
+                  Prova senza rullo
+                </button>
+              </div>
+            </Card>
+          )}
+
+          <details className="card world-options">
+            <summary>
+              <strong>Opzioni</strong>
+              <span>{summary}</span>
+            </summary>
+            {erg && (
+              <div className="world-option">
+                <span className="world-option__label">Cosa fai</span>
+                <div className="seg" role="group" aria-label="Cosa fai">
+                  {[true, false].map((v) => (
+                    <button key={String(v)} type="button" aria-pressed={follow === v} onClick={() => setFollow(v)}>
+                      {v ? `Allenamento: ${erg.name}` : "Salita libera"}
+                    </button>
+                  ))}
+                </div>
+                {follow && <span className="world-option__hint">Il rullo tiene i watt dei blocchi (ERG).</span>}
+              </div>
             )}
-          </fieldset>
-        )}
-        <label className="world-check">
-          <input type="checkbox" checked={prefs.pack} onChange={(e) => setPrefs((p) => ({ ...p, pack: e.target.checked }))} />
-          <span>
-            Compagni di pedalata: {PACERS.map((p) => `${p.name} ${n1(p.wkg)}`).join(", ")} W/kg. A ruota risparmi.
-          </span>
-        </label>
-        <fieldset>
-          <legend>Luce</legend>
-          <div className="mode-tabs">
-            {(["enrosadira", "giorno"] as Light[]).map((l) => (
-              <button
-                key={l}
-                type="button"
-                aria-pressed={prefs.light === l}
-                className={`mode-tab ${prefs.light === l ? "mode-tab--active" : ""}`}
-                onClick={() => setPrefs((p) => ({ ...p, light: l }))}
-              >
-                {l === "enrosadira" ? "Enrosadira" : "Giorno"}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-        <label className="control-field">
-          <span>Pendenza sentita sul rullo</span>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            step={5}
-            value={Math.round(prefs.realism * 100)}
-            onChange={(e) => setPrefs((p) => ({ ...p, realism: Number(e.target.value) / 100 }))}
-          />
-          <strong>{Math.round(prefs.realism * 100)}%</strong>
-        </label>
-        <p className="muted-copy">
-          Cambia solo quanto è dura la pedalata: a parità di watt velocità e tempo restano gli stessi.
-        </p>
+            <label className="world-option">
+              <span className="world-option__label">Pendenza sentita sul rullo</span>
+              <span className="world-option__range">
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={Math.round(prefs.realism * 100)}
+                  onChange={(e) => setPrefs((p) => ({ ...p, realism: Number(e.target.value) / 100 }))}
+                />
+                <strong className="num">{Math.round(prefs.realism * 100)}%</strong>
+              </span>
+              <span className="world-option__hint">A parità di watt, velocità e tempo non cambiano.</span>
+            </label>
+            <div className="world-option">
+              <span className="world-option__label">Luce</span>
+              <div className="seg" role="group" aria-label="Luce">
+                {(["enrosadira", "giorno"] as Light[]).map((l) => (
+                  <button
+                    key={l}
+                    type="button"
+                    aria-pressed={prefs.light === l}
+                    onClick={() => setPrefs((p) => ({ ...p, light: l }))}
+                  >
+                    {l === "enrosadira" ? "Enrosadira" : "Giorno"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <Switch
+              checked={prefs.pack}
+              onChange={(pack) => setPrefs((p) => ({ ...p, pack }))}
+              label="Compagni di pedalata"
+              hint={`${PACERS.map((p) => `${p.name} ${n1(p.wkg)}`).join(", ")} W/kg · a ruota risparmi`}
+            />
+            <div className="world-option">
+              <span className="world-option__label">La tua maglia</span>
+              <div className="world-jerseys" role="radiogroup" aria-label="La tua maglia">
+                {JERSEYS.map((j) => {
+                  const open = Boolean(progress?.unlocked[j.id]) || j.id === JERSEYS[0].id;
+                  const on = jersey.id === j.id;
+                  return (
+                    <button
+                      key={j.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      disabled={!open}
+                      className={`world-jersey${on ? " world-jersey--on" : ""}`}
+                      onClick={() => void selectJersey(j.id).then(setProgress).catch(() => undefined)}
+                    >
+                      <svg viewBox="0 0 40 36" aria-hidden>
+                        <path d="M12 2 2 8l4 9 5-2v19h18V15l5 2 4-9-10-6c-2 4-14 4-16 0z" fill={css(j.color)} />
+                        <rect x="11" y="18" width="18" height="6" fill={css(j.accent)} />
+                      </svg>
+                      <strong>{j.name}</strong>
+                      <span>{open ? j.rule : `Bloccata · ${j.rule}`}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </details>
+
+          {route && <WorldTogether on={together} onChange={toggleTogether} route={route} />}
+        </aside>
       </div>
 
-      {route && <WorldTogether on={together} onChange={toggleTogether} route={route} />}
-
-      <div className="world-actions">
-        {connected ? (
-          <button type="button" className="btn btn--primary" onClick={() => start(false)}>
-            Parti
-          </button>
-        ) : (
-          <button type="button" className="btn btn--primary" onClick={onConnect}>
-            Collega il rullo
-          </button>
-        )}
-        <button type="button" className="btn btn--ghost" onClick={() => start(true)}>
-          Prova senza rullo
-        </button>
-        <button type="button" className="btn btn--ghost" aria-expanded={credits} onClick={() => setCredits((c) => !c)}>
+      <footer className="world-credits">
+        <button type="button" className="btn btn--ghost btn--small" aria-expanded={credits} onClick={() => setCredits((c) => !c)}>
           Crediti
         </button>
-      </div>
-
-      {credits && (
-        <p className="muted-copy">
-          Strade, boschi, laghi ed edifici: © OpenStreetMap contributors, licenza ODbL. Quote: Mapzen Terrain
-          Tiles. Produced using Copernicus data and information funded by the European Union - EU-DEM layers. SRTM data
-          courtesy of the U.S. Geological Survey.
-        </p>
-      )}
+        {credits && (
+          <p>
+            Strade, boschi, laghi ed edifici: © OpenStreetMap contributors, licenza ODbL. Quote: Mapzen Terrain
+            Tiles. Produced using Copernicus data and information funded by the European Union - EU-DEM layers. SRTM data
+            courtesy of the U.S. Geological Survey.
+          </p>
+        )}
+      </footer>
     </section>
   );
 }

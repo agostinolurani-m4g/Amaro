@@ -80,7 +80,10 @@ function CoachUPlotChart({ chart, height }: { chart: CoachChartData; height: num
         width,
         height,
         series: [
-          {},
+          {
+            label: chart.kind === "lactate" ? "Watt" : chartData.useIndex ? "Data" : "x",
+            value: (_u: uPlot, v: number | null) => (v == null ? "–" : String(chartData.useIndex ? (chart.x[v] ?? v) : v)),
+          },
           ...chart.series.map((s, i) => {
             const series: uPlot.Series = {
               label: s.label,

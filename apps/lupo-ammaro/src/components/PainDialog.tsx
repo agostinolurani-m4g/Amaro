@@ -66,7 +66,7 @@ export function PainDialog({ onClose, onSaved }: Props) {
             <button
               key={z.id}
               type="button"
-              className={`btn btn--small ${zone === z.id ? "btn--primary" : "btn--ghost"}`}
+              className={`btn btn--small ${zone === z.id ? "btn--active" : "btn--ghost"}`}
               aria-pressed={zone === z.id}
               onClick={() => setZone(z.id)}
             >
@@ -81,7 +81,7 @@ export function PainDialog({ onClose, onSaved }: Props) {
             <button
               key={i.value}
               type="button"
-              className={`btn btn--small ${severity === i.value ? "btn--primary" : "btn--ghost"}`}
+              className={`btn btn--small ${severity === i.value ? "btn--active" : "btn--ghost"}`}
               aria-pressed={severity === i.value}
               aria-label={`${i.value} su 5, ${i.label}`}
               onClick={() => setSeverity(i.value)}

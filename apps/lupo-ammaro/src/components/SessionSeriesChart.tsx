@@ -30,6 +30,9 @@ export function SessionSeriesChart({
   useEffect(() => {
     if (!containerRef.current || series.length === 0) return;
 
+    // Sul telefono: niente titoli degli assi né terzo asse, che rubano spazio al grafico.
+    const narrow = containerRef.current.clientWidth < 560;
+
     const opts: uPlot.Options = {
       width: containerRef.current.clientWidth,
       height,
@@ -69,17 +72,20 @@ export function SessionSeriesChart({
         {
           stroke: chartTheme.axis,
           grid: { stroke: chartTheme.grid },
-          label: "W",
+          label: narrow ? undefined : "W",
+          size: narrow ? 40 : 50,
         },
         {
           scale: "hr",
           side: 1,
           stroke: chartTheme.hr,
           grid: { show: false },
-          label: "bpm",
+          label: narrow ? undefined : "bpm",
+          size: narrow ? 36 : 50,
         },
         {
           scale: "cadence",
+          show: !narrow,
           side: 1,
           stroke: chartTheme.cadence,
           grid: { show: false },
@@ -104,10 +110,12 @@ export function SessionSeriesChart({
         });
       }
     };
-    window.addEventListener("resize", onResize);
+    // Si adatta anche quando cambia la scheda, non solo la finestra.
+    const observer = new ResizeObserver(onResize);
+    observer.observe(containerRef.current);
 
     return () => {
-      window.removeEventListener("resize", onResize);
+      observer.disconnect();
       plotRef.current?.destroy();
       plotRef.current = null;
     };

@@ -3,9 +3,11 @@ import type { ZoneShare } from "../types";
 interface ZoneBarsProps {
   title: string;
   zones: ZoneShare[];
+  /** Testo a destra della barra (di base la percentuale) */
+  format?: (zone: ZoneShare) => string;
 }
 
-export function ZoneBars({ title, zones }: ZoneBarsProps) {
+export function ZoneBars({ title, zones, format }: ZoneBarsProps) {
   const hasData = zones.some((z) => z.seconds > 0);
   return (
     <div className="zone-panel">
@@ -23,7 +25,7 @@ export function ZoneBars({ title, zones }: ZoneBarsProps) {
                   style={{ width: `${Math.min(100, z.percent)}%`, background: z.color }}
                 />
               </div>
-              <span className="zone-row__pct">{z.percent.toFixed(0)}%</span>
+              <span className="zone-row__pct num">{format ? format(z) : `${z.percent.toFixed(0)}%`}</span>
             </li>
           ))}
         </ul>

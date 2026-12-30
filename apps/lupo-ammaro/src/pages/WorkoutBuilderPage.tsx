@@ -32,6 +32,9 @@ import type {
   WorkoutStepKind,
 } from "../types";
 import { STEP_KIND_LABELS } from "../types";
+import { Alert, Card, EmptyState, PageHeader, Tabs } from "../components/ui";
+import { NavIcon } from "../components/NavIcon";
+import "../styles/workouts.css";
 
 const STEP_KINDS: WorkoutStepKind[] = [
   "warmup",
@@ -43,47 +46,75 @@ const STEP_KINDS: WorkoutStepKind[] = [
 
 type BuilderTab = "mine" | "classic" | "climb";
 
+const LIST_TABS = [
+  { id: "mine", label: "I miei" },
+  { id: "classic", label: "Classici" },
+  { id: "climb", label: "Salite Amaro" },
+] as const;
+
 function wattsLabel(pct: number, ftp: number): string {
   return `${Math.round((ftp * pct) / 100)} W`;
 }
 
-function StepEditor({
-  step,
-  ftp,
-  onChange,
+function BlockActions({
   onRemove,
   onMoveUp,
   onMoveDown,
   canMoveUp,
   canMoveDown,
 }: {
-  step: WorkoutStepBlock;
-  ftp: number;
-  onChange: (step: WorkoutStepBlock) => void;
+  onRemove: () => void;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+}) {
+  return (
+    <div className="wk-block__actions">
+      {onMoveUp && (
+        <button type="button" className="icon-btn" aria-label="Sposta su" title="Sposta su" disabled={!canMoveUp} onClick={onMoveUp}>
+          ↑
+        </button>
+      )}
+      {onMoveDown && (
+        <button type="button" className="icon-btn" aria-label="Sposta giù" title="Sposta giù" disabled={!canMoveDown} onClick={onMoveDown}>
+          ↓
+        </button>
+      )}
+      <button type="button" className="icon-btn" aria-label="Rimuovi" title="Rimuovi" onClick={onRemove}>
+        ✕
+      </button>
+    </div>
+  );
+}
+
+interface MoveProps {
   onRemove: () => void;
   onMoveUp: () => void;
   onMoveDown: () => void;
   canMoveUp: boolean;
   canMoveDown: boolean;
-}) {
+}
+
+function StepEditor({
+  step,
+  ftp,
+  onChange,
+  ...move
+}: {
+  step: WorkoutStepBlock;
+  ftp: number;
+  onChange: (step: WorkoutStepBlock) => void;
+} & MoveProps) {
   return (
-    <div className="block-card">
-      <div className="block-card__head">
+    <div className="wk-block">
+      <div className="wk-block__head">
         <strong>{step.label ?? STEP_KIND_LABELS[step.kind]}</strong>
-        <div className="block-card__actions">
-          <button type="button" className="btn btn--ghost btn--small" disabled={!canMoveUp} onClick={onMoveUp}>
-            ↑
-          </button>
-          <button type="button" className="btn btn--ghost btn--small" disabled={!canMoveDown} onClick={onMoveDown}>
-            ↓
-          </button>
-          <button type="button" className="btn btn--ghost btn--small" onClick={onRemove}>
-            Rimuovi
-          </button>
-        </div>
+        <span className="wk-block__watts num">{wattsLabel(step.targetPctFtp, ftp)}</span>
+        <BlockActions {...move} />
       </div>
-      <div className="block-card__grid">
-        <label>
+      <div className="wk-block__grid">
+        <label className="field wk-wide">
           <span>Etichetta</span>
           <input
             type="text"
@@ -92,8 +123,8 @@ function StepEditor({
             onChange={(e) => onChange({ ...step, label: e.target.value || undefined })}
           />
         </label>
-        <label>
-          <span>Durata (min)</span>
+        <label className="field">
+          <span>Minuti</span>
           <input
             type="number"
             min={1}
@@ -106,8 +137,8 @@ function StepEditor({
             }
           />
         </label>
-        <label>
-          <span>Durata (sec)</span>
+        <label className="field">
+          <span>Secondi</span>
           <input
             type="number"
             min={10}
@@ -120,8 +151,8 @@ function StepEditor({
             }
           />
         </label>
-        <label>
-          <span>Target (% FTP)</span>
+        <label className="field">
+          <span>% FTP</span>
           <input
             type="number"
             min={30}
@@ -132,10 +163,6 @@ function StepEditor({
             }
           />
         </label>
-        <label>
-          <span>Target (W)</span>
-          <input type="text" readOnly value={wattsLabel(step.targetPctFtp, ftp)} />
-        </label>
       </div>
     </div>
   );
@@ -145,48 +172,33 @@ function RampEditor({
   block,
   ftp,
   onChange,
-  onRemove,
-  onMoveUp,
-  onMoveDown,
-  canMoveUp,
-  canMoveDown,
+  ...move
 }: {
   block: WorkoutRampBlock;
   ftp: number;
   onChange: (block: WorkoutRampBlock) => void;
-  onRemove: () => void;
-  onMoveUp: () => void;
-  onMoveDown: () => void;
-  canMoveUp: boolean;
-  canMoveDown: boolean;
-}) {
+} & MoveProps) {
   return (
-    <div className="block-card block-card--ramp">
-      <div className="block-card__head">
+    <div className="wk-block">
+      <div className="wk-block__head">
         <strong>{block.label ?? "Rampa"}</strong>
-        <div className="block-card__actions">
-          <button type="button" className="btn btn--ghost btn--small" disabled={!canMoveUp} onClick={onMoveUp}>
-            ↑
-          </button>
-          <button type="button" className="btn btn--ghost btn--small" disabled={!canMoveDown} onClick={onMoveDown}>
-            ↓
-          </button>
-          <button type="button" className="btn btn--ghost btn--small" onClick={onRemove}>
-            Rimuovi
-          </button>
-        </div>
+        <span className="wk-block__watts num">
+          {wattsLabel(block.targetPctFtp, ftp)} → {wattsLabel(block.targetEndPctFtp, ftp)}
+        </span>
+        <BlockActions {...move} />
       </div>
-      <div className="block-card__grid">
-        <label>
+      <div className="wk-block__grid">
+        <label className="field wk-wide">
           <span>Etichetta</span>
           <input
             type="text"
             value={block.label ?? ""}
+            placeholder="Rampa"
             onChange={(e) => onChange({ ...block, label: e.target.value || undefined })}
           />
         </label>
-        <label>
-          <span>Durata (min)</span>
+        <label className="field">
+          <span>Minuti</span>
           <input
             type="number"
             min={1}
@@ -199,8 +211,8 @@ function RampEditor({
             }
           />
         </label>
-        <label>
-          <span>Inizio (% FTP)</span>
+        <label className="field">
+          <span>Inizio % FTP</span>
           <input
             type="number"
             min={30}
@@ -211,8 +223,8 @@ function RampEditor({
             }
           />
         </label>
-        <label>
-          <span>Fine (% FTP)</span>
+        <label className="field">
+          <span>Fine % FTP</span>
           <input
             type="number"
             min={30}
@@ -221,14 +233,6 @@ function RampEditor({
             onChange={(e) =>
               onChange({ ...block, targetEndPctFtp: Number(e.target.value) })
             }
-          />
-        </label>
-        <label>
-          <span>Range (W)</span>
-          <input
-            type="text"
-            readOnly
-            value={`${wattsLabel(block.targetPctFtp, ftp)} → ${wattsLabel(block.targetEndPctFtp, ftp)}`}
           />
         </label>
       </div>
@@ -240,67 +244,47 @@ function RepeatEditor({
   repeat,
   ftp,
   onChange,
-  onRemove,
-  onMoveUp,
-  onMoveDown,
-  canMoveUp,
-  canMoveDown,
+  ...move
 }: {
   repeat: WorkoutRepeatBlock;
   ftp: number;
   onChange: (repeat: WorkoutRepeatBlock) => void;
-  onRemove: () => void;
-  onMoveUp: () => void;
-  onMoveDown: () => void;
-  canMoveUp: boolean;
-  canMoveDown: boolean;
-}) {
+} & MoveProps) {
   return (
-    <div className="block-card block-card--repeat">
-      <div className="block-card__head">
+    <div className="wk-block">
+      <div className="wk-block__head">
         <strong>Ripetizioni</strong>
-        <div className="block-card__actions">
-          <button type="button" className="btn btn--ghost btn--small" disabled={!canMoveUp} onClick={onMoveUp}>
-            ↑
-          </button>
-          <button type="button" className="btn btn--ghost btn--small" disabled={!canMoveDown} onClick={onMoveDown}>
-            ↓
-          </button>
-          <button type="button" className="btn btn--ghost btn--small" onClick={onRemove}>
-            Rimuovi
-          </button>
-        </div>
+        <BlockActions {...move} />
       </div>
-      <label className="form-row">
-        <span>Numero ripetizioni</span>
-        <input
-          type="number"
-          min={1}
-          max={50}
-          value={repeat.count}
-          onChange={(e) => onChange({ ...repeat, count: Number(e.target.value) })}
-        />
-      </label>
+      <div className="wk-block__grid">
+        <label className="field">
+          <span>Volte</span>
+          <input
+            type="number"
+            min={1}
+            max={50}
+            value={repeat.count}
+            onChange={(e) => onChange({ ...repeat, count: Number(e.target.value) })}
+          />
+        </label>
+      </div>
       {repeat.steps.map((step, idx) => (
-        <div key={step.id} className="block-card block-card--nested">
-          <div className="block-card__head">
+        <div key={step.id} className="wk-block wk-block--nested">
+          <div className="wk-block__head">
             <strong>{step.label ?? STEP_KIND_LABELS[step.kind]}</strong>
-            <button
-              type="button"
-              className="btn btn--ghost btn--small"
-              onClick={() =>
+            <span className="wk-block__watts num">{wattsLabel(step.targetPctFtp, ftp)}</span>
+            <BlockActions
+              onRemove={() =>
                 onChange({
                   ...repeat,
                   steps: repeat.steps.filter((s) => s.id !== step.id),
                 })
               }
-            >
-              Rimuovi
-            </button>
+            />
           </div>
-          <div className="block-card__grid">
-            <label>
-              <span>Durata (sec)</span>
+          <div className="wk-block__grid">
+            <label className="field">
+              <span>Secondi</span>
               <input
                 type="number"
                 min={10}
@@ -312,7 +296,7 @@ function RepeatEditor({
                 }}
               />
             </label>
-            <label>
+            <label className="field">
               <span>% FTP</span>
               <input
                 type="number"
@@ -326,14 +310,10 @@ function RepeatEditor({
                 }}
               />
             </label>
-            <label>
-              <span>W</span>
-              <input type="text" readOnly value={wattsLabel(step.targetPctFtp, ftp)} />
-            </label>
           </div>
         </div>
       ))}
-      <div className="block-actions">
+      <div className="wk-add">
         {(["interval", "recovery", "steady"] as WorkoutStepKind[]).map((kind) => (
           <button
             key={kind}
@@ -521,255 +501,197 @@ export function WorkoutBuilderPage({
 
   const isPresetDraft = Boolean(draft?.presetId);
 
+  function closeDraft() {
+    setDraft(null);
+    setSelectedId(null);
+  }
+
+  // Telefono: l'editor prende il posto dell'elenco, si riparte dall'alto.
+  const draftKey = draft ? selectedId ?? "nuovo" : null;
+  useEffect(() => {
+    if (draftKey && window.matchMedia("(max-width: 960px)").matches) window.scrollTo(0, 0);
+  }, [draftKey]);
+
+  const climbProfile = draft && isClimbWorkout(draft) ? getClimbProfile(draft.climbProfileId) : undefined;
+
+  function addBlock(block: WorkoutBlock) {
+    if (draft) setDraft({ ...draft, blocks: [...draft.blocks, block] });
+  }
+
   return (
-    <section className="page builder-page">
-      <header className="hero hero--compact">
-        <p className="eyebrow">Strutturati</p>
-        <h1>Allenamenti</h1>
-      </header>
+    <section className={`page wk-page${draft ? " wk-page--open" : ""}`}>
+      <PageHeader
+        title="Allenamenti"
+        actions={
+          <button type="button" className={draft ? "btn" : "btn btn--primary"} onClick={newWorkout}>
+            + Nuovo
+          </button>
+        }
+      />
 
-      <div className="builder-layout">
-        <aside className="builder-list">
-          <div className="builder-tabs">
-            {(
-              [
-                ["mine", "I miei"],
-                ["classic", "Classici"],
-                ["climb", "Salite Amaro"],
-              ] as const
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                className={`builder-tab ${tab === key ? "builder-tab--active" : ""}`}
-                onClick={() => setTab(key)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+      {error && <Alert>{error}</Alert>}
 
-          {tab === "mine" && (
-            <button type="button" className="btn btn--primary" onClick={newWorkout}>
-              + Nuovo
-            </button>
+      <div className="wk-layout">
+        <aside className="card wk-list">
+          <Tabs label="Elenco allenamenti" items={LIST_TABS} value={tab} onChange={setTab} />
+          {listForTab.length === 0 ? (
+            <p className="muted-copy wk-list__empty">Niente qui, per ora.</p>
+          ) : (
+            <ul>
+              {listForTab.map((w) => (
+                <li key={w.id || w.presetId}>
+                  <button
+                    type="button"
+                    className="wk-item"
+                    aria-current={selectedId === w.id ? "true" : undefined}
+                    onClick={() => editWorkout(w)}
+                  >
+                    <strong>{w.name}</strong>
+                    <span className="num">{formatDuration(workoutTotalDuration(w))}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
-
-          <ul>
-            {listForTab.map((w) => (
-              <li key={w.id || w.presetId}>
-                <button
-                  type="button"
-                  className={`builder-list__item ${selectedId === w.id ? "builder-list__item--active" : ""}`}
-                  onClick={() => editWorkout(w)}
-                >
-                  <strong>{w.name}</strong>
-                  <span>{formatDuration(workoutTotalDuration(w))}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
         </aside>
 
-        <div className="builder-editor">
+        <div className="wk-editor">
           {!draft ? (
-            <p className="muted-copy">Seleziona o crea un allenamento.</p>
+            <div className="card wk-empty">
+              <EmptyState
+                icon={<NavIcon id="workouts" />}
+                title="Scegli un allenamento"
+                text="Aprilo dall'elenco o creane uno."
+              >
+                {tab !== "classic" && (
+                  <button type="button" className="btn" onClick={() => setTab("classic")}>
+                    Guarda i classici
+                  </button>
+                )}
+              </EmptyState>
+            </div>
           ) : (
             <>
-              {isPresetDraft && (
-                <div className="preset-banner">
-                  <p>Preset di catalogo — duplica per modificarlo.</p>
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--small"
-                    onClick={() => void handleDuplicatePreset(draft)}
-                  >
-                    Aggiungi ai miei
-                  </button>
-                </div>
-              )}
+              <button type="button" className="btn btn--ghost wk-back" onClick={closeDraft}>
+                ← Elenco
+              </button>
 
-              <label className="form-row">
-                <span>Nome</span>
-                <input
-                  type="text"
-                  value={draft.name}
-                  disabled={isPresetDraft}
-                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                />
-              </label>
-
-              {draft.description && (
-                <p className="muted-copy builder-description">{draft.description}</p>
-              )}
-
-              <div className="builder-preview">
-                <div className="builder-preview__head">
-                  <strong>Anteprima profilo</strong>
-                  <span>
-                    {formatDuration(total)}
-                    {isClimbWorkout(draft)
-                      ? ` · ${profile.weightKg} kg`
-                      : ` · FTP ${profile.ftpWatts} W`}
-                  </span>
-                </div>
-                {isClimbWorkout(draft) && getClimbProfile(draft.climbProfileId) ? (
-                  <ClimbProfileChart
-                    profile={getClimbProfile(draft.climbProfileId)!}
-                    riderKg={profile.weightKg}
-                  />
+              <Card>
+                {isPresetDraft ? (
+                  <h2 className="wk-title">{draft.name}</h2>
                 ) : (
-                  <WorkoutProfileChart
-                    timeline={timeline}
-                    ftp={profile.ftpWatts}
-                    showGrade={isSimWorkout(draft)}
-                  />
+                  <label className="field">
+                    <span>Nome</span>
+                    <input
+                      type="text"
+                      value={draft.name}
+                      onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                    />
+                  </label>
+                )}
+                {draft.description && <p className="muted-copy wk-note">{draft.description}</p>}
+                <p className="wk-meta num">
+                  {formatDuration(total)}
+                  {isClimbWorkout(draft) ? ` · ${profile.weightKg} kg` : ` · FTP ${profile.ftpWatts} W`}
+                </p>
+
+                {climbProfile ? (
+                  <ClimbProfileChart profile={climbProfile} riderKg={profile.weightKg} />
+                ) : (
+                  <WorkoutProfileChart timeline={timeline} ftp={profile.ftpWatts} showGrade={isSimWorkout(draft)} />
                 )}
                 {isClimbWorkout(draft) && (
-                  <p className="muted-copy builder-description">
-                    Come Zwift: il rullo riceve la pendenza, non un target watt. A 8% la stima
-                    per {profile.weightKg} kg (bici 8 kg) è {wattsForClimb(profile.weightKg, 8)} W
-                    — vai più piano se vuoi spingere meno.
+                  <p className="muted-copy wk-note">
+                    Il rullo segue la pendenza. All'8% servono circa {wattsForClimb(profile.weightKg, 8)} W.
                   </p>
                 )}
-              </div>
 
-              {!isPresetDraft && (
-                <div className="builder-toolbar">
-                  {STEP_KINDS.map((kind) => (
-                    <button
-                      key={kind}
-                      type="button"
-                      className="btn btn--ghost btn--small"
-                      onClick={() =>
-                        setDraft({
-                          ...draft,
-                          blocks: [...draft.blocks, createStepBlock(kind, newId())],
-                        })
-                      }
-                    >
-                      + {STEP_KIND_LABELS[kind]}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--small"
-                    onClick={() =>
-                      setDraft({
-                        ...draft,
-                        blocks: [...draft.blocks, createRampBlock(newId())],
-                      })
-                    }
-                  >
-                    + Rampa
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--small"
-                    onClick={() =>
-                      setDraft({
-                        ...draft,
-                        blocks: [...draft.blocks, createRepeatBlock(newId())],
-                      })
-                    }
-                  >
-                    + Ripetizioni
-                  </button>
-                </div>
-              )}
-
-              {!isPresetDraft &&
-                draft.blocks.map((block, idx) => (
-                  <BlockEditor
-                    key={block.id}
-                    block={block}
-                    ftp={profile.ftpWatts}
-                    index={idx}
-                    total={draft.blocks.length}
-                    onChange={(updated) => {
-                      const blocks = [...draft.blocks];
-                      blocks[idx] = updated;
-                      setDraft({ ...draft, blocks });
-                    }}
-                    onRemove={() =>
-                      setDraft({
-                        ...draft,
-                        blocks: draft.blocks.filter((b) => b.id !== block.id),
-                      })
-                    }
-                    onMoveUp={() => moveBlock(idx, -1)}
-                    onMoveDown={() => moveBlock(idx, 1)}
-                  />
-                ))}
-
-              <div className="builder-footer">
-                <span className="builder-total">Durata totale: {formatDuration(total)}</span>
-                <div className="session-actions">
+                <div className="wk-actions">
                   {!isPresetDraft && (
                     <button type="button" className="btn btn--primary" onClick={() => void handleSave()}>
                       Salva
                     </button>
                   )}
-                  {selectedId && !isPresetDraft && (
+                  {onStartWorkout && (
                     <button
                       type="button"
-                      className="btn btn--danger"
-                      onClick={() => void handleDelete(selectedId)}
+                      className={isPresetDraft ? "btn btn--primary" : "btn"}
+                      onClick={() => {
+                        if (isPresetDraft || draft.id) onStartWorkout(draft);
+                        else
+                          void handleSave().then((saved) => {
+                            if (saved) onStartWorkout(saved);
+                          });
+                      }}
                     >
+                      {isPresetDraft || draft.id ? "Pedala" : "Salva e pedala"}
+                    </button>
+                  )}
+                  {isPresetDraft && (
+                    <button
+                      type="button"
+                      className={onStartWorkout ? "btn" : "btn btn--primary"}
+                      onClick={() => void handleDuplicatePreset(draft)}
+                    >
+                      Aggiungi ai miei
+                    </button>
+                  )}
+                  {(isPresetDraft || draft.id) && <ZwiftButton workout={draft} />}
+                  {selectedId && !isPresetDraft && (
+                    <button type="button" className="btn btn--danger wk-actions__end" onClick={() => void handleDelete(selectedId)}>
                       Elimina
                     </button>
                   )}
-                  {isPresetDraft ? (
-                    <>
-                      <button
-                        type="button"
-                        className="btn btn--primary"
-                        onClick={() => void handleDuplicatePreset(draft)}
-                      >
-                        Aggiungi ai miei
-                      </button>
-                      {onStartWorkout && (
-                        <button
-                          type="button"
-                          className="btn btn--ghost"
-                          onClick={() => onStartWorkout(draft)}
-                        >
-                          Usa in sessione
-                        </button>
-                      )}
-                      <ZwiftButton workout={draft} />
-                    </>
-                  ) : draft.id ? (
-                    <>
-                      {onStartWorkout && (
-                        <button
-                          type="button"
-                          className="btn btn--ghost"
-                          onClick={() => onStartWorkout(draft)}
-                        >
-                          Usa in sessione
-                        </button>
-                      )}
-                      <ZwiftButton workout={draft} />
-                    </>
-                  ) : onStartWorkout ? (
-                    <button
-                      type="button"
-                      className="btn btn--ghost"
-                      onClick={() =>
-                        void handleSave().then((saved) => {
-                          if (saved) onStartWorkout(saved);
+                </div>
+              </Card>
+
+              {!isPresetDraft && (
+                <>
+                  {draft.blocks.map((block, idx) => (
+                    <BlockEditor
+                      key={block.id}
+                      block={block}
+                      ftp={profile.ftpWatts}
+                      index={idx}
+                      total={draft.blocks.length}
+                      onChange={(updated) => {
+                        const blocks = [...draft.blocks];
+                        blocks[idx] = updated;
+                        setDraft({ ...draft, blocks });
+                      }}
+                      onRemove={() =>
+                        setDraft({
+                          ...draft,
+                          blocks: draft.blocks.filter((b) => b.id !== block.id),
                         })
                       }
-                    >
-                      Salva e usa
+                      onMoveUp={() => moveBlock(idx, -1)}
+                      onMoveDown={() => moveBlock(idx, 1)}
+                    />
+                  ))}
+
+                  <div className="wk-add" role="group" aria-label="Aggiungi un blocco">
+                    {STEP_KINDS.map((kind) => (
+                      <button
+                        key={kind}
+                        type="button"
+                        className="btn btn--small"
+                        onClick={() => addBlock(createStepBlock(kind, newId()))}
+                      >
+                        + {STEP_KIND_LABELS[kind]}
+                      </button>
+                    ))}
+                    <button type="button" className="btn btn--small" onClick={() => addBlock(createRampBlock(newId()))}>
+                      + Rampa
                     </button>
-                  ) : null}
-                </div>
-              </div>
+                    <button type="button" className="btn btn--small" onClick={() => addBlock(createRepeatBlock(newId()))}>
+                      + Ripetizioni
+                    </button>
+                  </div>
+                </>
+              )}
             </>
           )}
-          {error && <p className="error-banner">{error}</p>}
         </div>
       </div>
     </section>

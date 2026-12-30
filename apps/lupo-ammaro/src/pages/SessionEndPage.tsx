@@ -18,6 +18,9 @@ import type {
 } from "../types";
 import { ZoneBars } from "../components/ZoneBars";
 import { RichText } from "../components/RichText";
+import { Alert, Card, PageHeader } from "../components/ui";
+import { Metric } from "../components/Metric";
+import "../styles/calendar.css";
 
 interface SessionEndPageProps {
   summary: SessionSummary;
@@ -147,194 +150,16 @@ export function SessionEndPage({
 
   return (
     <section className="page summary-page">
-      <header className="hero hero--compact">
-        <p className="eyebrow">Sessione completata</p>
-        <h1>Riepilogo</h1>
-      </header>
+      <PageHeader title="Riepilogo" sub={savedEntry?.title} />
 
-      {records.length > 0 && (
-        <div className="record-banner">
-          <p className="eyebrow">Nuovi record personali</p>
-          <ul className="record-list">
-            {records.map((hit) => (
-              <li key={`${hit.kind}-${hit.label}`}>
-                <strong>{hit.label}</strong>
-                <span>{hit.value}</span>
-                {hit.previous && <em>prima {hit.previous}</em>}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <div className="summary-grid">
-        <div className="summary-stat">
-          <span>Durata</span>
-          <strong>{durationLabel}</strong>
-        </div>
-        <div className="summary-stat">
-          <span>Tempo in sella</span>
-          <strong>{stats ? formatHours(stats.movingSecs) : "—"}</strong>
-        </div>
-        <div className="summary-stat">
-          <span>Distanza</span>
-          <strong>{stats ? formatKm(stats.distanceM) : "—"}</strong>
-        </div>
-        <div className="summary-stat">
-          <span>Lavoro</span>
-          <strong>{stats ? `${stats.workKj.toFixed(0)} kJ` : "—"}</strong>
-        </div>
-        <div className="summary-stat">
-          <span>Potenza media</span>
-          <strong>{summary.avgPower ?? "—"} W</strong>
-        </div>
-        <div className="summary-stat">
-          <span>Potenza max</span>
-          <strong>{summary.maxPower ?? "—"} W</strong>
-        </div>
-        {stats?.avgHeartRate != null && (
-          <div className="summary-stat">
-            <span>FC media</span>
-            <strong>{stats.avgHeartRate} bpm</strong>
-          </div>
-        )}
-      </div>
-
-      {bests.length > 0 && (
-        <div className="power-bests">
-          <p className="eyebrow">Migliori sforzi — potenza</p>
-          <div className="power-bests__grid">
-            {bests.map((best) => (
-              <div
-                key={best.windowSecs}
-                className={`power-best ${
-                  isPowerRecord(records, best.windowSecs) ? "power-best--record" : ""
-                }`}
-              >
-                <span>{best.label}</span>
-                <strong>{best.watts} W</strong>
-                {isPowerRecord(records, best.windowSecs) && <em>PB</em>}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {series.length > 0 && (
-        <div className="summary-chart">
-          <p className="eyebrow">Andamento sessione</p>
-          <SessionSeriesChart series={series} />
-        </div>
-      )}
-
-      {onSaveFeedback && savedEntry && (
-        <div className="eval-card">
-          <p className="eyebrow">Come è andata? (RPE 1–10)</p>
-          <div className="rpe-picker">
-            {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-              <button
-                key={n}
-                type="button"
-                className={rpe === n ? "is-on" : ""}
-                title={RPE_LABELS[n]}
-                onClick={() => {
-                  setRpe(n);
-                  setFeedbackSaved(false);
-                }}
-              >
-                {n}
-              </button>
-            ))}
-          </div>
-          {rpe != null && (
-            <p className="muted-copy">
-              {RPE_LABELS[rpe] ?? RPE_LABELS[rpe - 1] ?? ""} · sRPE {Math.round((rpe * (savedEntry.durationSecs ?? summary.durationSecs)) / 60)} UA
-            </p>
-          )}
-          <div className="quick-row">
-            {FEELS.map((f) => (
-              <button
-                key={f}
-                type="button"
-                className={`chip-toggle${feel === f ? " chip-toggle--on" : ""}`}
-                onClick={() => {
-                  setFeel(feel === f ? "" : f);
-                  setFeedbackSaved(false);
-                }}
-              >
-                {f}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            className="btn btn--primary btn--small"
-            disabled={rpe == null || feedbackSaved}
-            onClick={() => {
-              if (rpe == null) return;
-              void onSaveFeedback(rpe, feel)
-                .then(() => setFeedbackSaved(true))
-                .catch((e) => setError(String(e)));
-            }}
-          >
-            {feedbackSaved ? "Salvato ✓" : "Salva feedback"}
-          </button>
-          <p className="muted-copy">Il coach usa RPE e sensazioni per calibrare carico e adattamenti dei prossimi giorni.</p>
-        </div>
-      )}
-
-      {(evaluation || coachCommentPending || coachComment) && (
-        <div className="eval-card">
-          <p className="eyebrow">Valutazione coach</p>
-          {coachCommentPending && !coachComment && (
-            <p className="muted-copy">Commento coach in arrivo…</p>
-          )}
-          {coachComment && <RichText text={coachComment} className="coach-comment rich-text--prose" />}
-          {evaluation && (
-            <>
-              <h2>
-                IF {evaluation.intensityFactor.toFixed(2)} · TSS {evaluation.tss} ·{" "}
-                {evaluation.verdict}
-              </h2>
-              <RichText text={evaluation.summary} className="rich-text--prose" />
-              <ul className="eval-recs">
-                {evaluation.notes.map((n) => (
-                  <li key={n}>{n}</li>
-                ))}
-              </ul>
-              <div className="zone-grid">
-                <ZoneBars title="Zone potenza (Coggan %FTP)" zones={evaluation.powerZones} />
-                <ZoneBars title="Zone cardiache (%FCmax stimata)" zones={evaluation.hrZones} />
-              </div>
-              {evaluation.docs.length > 0 && (
-                <div className="eval-docs">
-                  {evaluation.docs.slice(0, 2).map((doc) => (
-                    <article key={doc.id} className="doc-card">
-                      <h3>{doc.title}</h3>
-                      <p className="artifact__meta">{doc.source}</p>
-                      <RichText text={doc.body} className="rich-text--prose" />
-                    </article>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      )}
-
-      <div className="summary-actions">
-        <button
-          type="button"
-          className="btn btn--primary"
-          disabled={busy}
-          onClick={() => void handleExport()}
-        >
+      <div className="sum-actions">
+        <button type="button" className="btn btn--primary" disabled={busy} onClick={() => void handleExport()}>
           Salva .fit
         </button>
         {stravaConnected && !stravaAutoUpload && stravaState.kind !== "success" && (
           <button
             type="button"
-            className="btn btn--ghost"
+            className="btn"
             disabled={stravaState.kind === "uploading"}
             onClick={() => void handleStravaUpload()}
           >
@@ -351,20 +176,157 @@ export function SessionEndPage({
         </button>
       </div>
 
-      {stravaState.kind === "uploading" && (
-        <p className="muted-copy">Caricamento su Strava in corso…</p>
-      )}
-      {stravaState.kind === "success" && (
-        <p className="success-banner">
-          Caricato su Strava (attività #{stravaState.activityId})
-        </p>
-      )}
-      {stravaState.kind === "error" && (
-        <p className="error-banner">{stravaState.message}</p>
+      <div className="sum-status" aria-live="polite">
+        {stravaState.kind === "uploading" && <Alert tone="info">Caricamento su Strava in corso…</Alert>}
+        {stravaState.kind === "success" && <Alert tone="ok">Caricato su Strava (attività #{stravaState.activityId})</Alert>}
+        {stravaState.kind === "error" && <Alert>{stravaState.message}</Alert>}
+        {savedPath && <Alert tone="ok">Salvato: {savedPath}</Alert>}
+        {error && <Alert>{error}</Alert>}
+      </div>
+
+      {records.length > 0 && (
+        <Card title="Nuovi record personali" tone="brand">
+          <ul className="sum-records">
+            {records.map((hit) => (
+              <li key={`${hit.kind}-${hit.label}`}>
+                <span>{hit.label}</span>
+                <strong className="num">{hit.value}</strong>
+                {hit.previous && <span className="num">prima {hit.previous}</span>}
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
 
-      {savedPath && <p className="success-banner">Salvato: {savedPath}</p>}
-      {error && <p className="error-banner">{error}</p>}
+      <div className="metrics-grid sum-metrics">
+        <Metric label="Durata" value={durationLabel} />
+        <Metric label="Tempo in sella" value={stats ? formatHours(stats.movingSecs) : "—"} />
+        <Metric label="Distanza" value={stats ? formatKm(stats.distanceM) : "—"} />
+        <Metric label="Lavoro" value={stats ? stats.workKj.toFixed(0) : "—"} unit="kJ" />
+        <Metric label="Potenza media" value={String(summary.avgPower ?? "—")} unit="W" accent />
+        <Metric label="Potenza max" value={String(summary.maxPower ?? "—")} unit="W" />
+        {stats?.avgHeartRate != null && <Metric label="FC media" value={String(stats.avgHeartRate)} unit="bpm" />}
+      </div>
+
+      {bests.length > 0 && (
+        <Card title="Migliori sforzi">
+          <ul className="sum-bests">
+            {bests.map((best) => {
+              const record = isPowerRecord(records, best.windowSecs);
+              return (
+                <li key={best.windowSecs} className={record ? "sum-bests--record" : ""}>
+                  <span>
+                    {best.label}
+                    {record ? " · record" : ""}
+                  </span>
+                  <strong className="num">{best.watts} W</strong>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
+
+      {series.length > 0 && (
+        <Card title="Andamento">
+          <SessionSeriesChart series={series} />
+        </Card>
+      )}
+
+      {onSaveFeedback && savedEntry && (
+        <Card title="Come è andata?">
+          <div className="sum-rpe" role="group" aria-label="Fatica percepita da 1 a 10">
+            {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+              <button
+                key={n}
+                type="button"
+                aria-pressed={rpe === n}
+                title={RPE_LABELS[n]}
+                onClick={() => {
+                  setRpe(n);
+                  setFeedbackSaved(false);
+                }}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+          <p className="muted-copy num sum-rpe__hint">
+            {rpe != null
+              ? `${RPE_LABELS[rpe] ?? RPE_LABELS[rpe - 1] ?? ""} · sRPE ${Math.round((rpe * (savedEntry.durationSecs ?? summary.durationSecs)) / 60)} UA`
+              : "Fatica da 1 a 10"}
+          </p>
+          <div className="chip-row">
+            {FEELS.map((f) => (
+              <button
+                key={f}
+                type="button"
+                className={`chip-toggle${feel === f ? " chip-toggle--on" : ""}`}
+                aria-pressed={feel === f}
+                onClick={() => {
+                  setFeel(feel === f ? "" : f);
+                  setFeedbackSaved(false);
+                }}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="btn btn--tonal sum-save"
+            disabled={rpe == null || feedbackSaved}
+            onClick={() => {
+              if (rpe == null) return;
+              void onSaveFeedback(rpe, feel)
+                .then(() => setFeedbackSaved(true))
+                .catch((e) => setError(String(e)));
+            }}
+          >
+            {feedbackSaved ? "Salvato ✓" : "Salva feedback"}
+          </button>
+        </Card>
+      )}
+
+      {(evaluation || coachCommentPending || coachComment) && (
+        <Card title="Il coach">
+          {coachCommentPending && !coachComment && (
+            <p className="muted-copy" role="status">
+              Commento in arrivo…
+            </p>
+          )}
+          {coachComment && <RichText text={coachComment} className="coach-comment rich-text--prose" />}
+          {evaluation && (
+            <>
+              <h4 className="sum-verdict num">
+                IF {evaluation.intensityFactor.toFixed(2)} · TSS {evaluation.tss} · {evaluation.verdict}
+              </h4>
+              <RichText text={evaluation.summary} className="rich-text--prose" />
+              <ul className="eval-recs">
+                {evaluation.notes.map((n) => (
+                  <li key={n}>{n}</li>
+                ))}
+              </ul>
+              <div className="zone-grid">
+                <ZoneBars title="Zone potenza (Coggan %FTP)" zones={evaluation.powerZones} />
+                <ZoneBars title="Zone cardiache (%FCmax stimata)" zones={evaluation.hrZones} />
+              </div>
+              {evaluation.docs.length > 0 && (
+                <details className="sum-docs">
+                  <summary>Approfondimenti</summary>
+                  {evaluation.docs.slice(0, 2).map((doc) => (
+                    <article key={doc.id}>
+                      <h4>{doc.title}</h4>
+                      <p className="list__sub">{doc.source}</p>
+                      <RichText text={doc.body} className="rich-text--prose" />
+                    </article>
+                  ))}
+                </details>
+              )}
+            </>
+          )}
+        </Card>
+      )}
     </section>
   );
 }

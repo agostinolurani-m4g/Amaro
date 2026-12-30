@@ -1,0 +1,359 @@
+/* Analisi, Classifica e Profilo. Base in ui.css. */
+
+.lab-page .card,
+.leaderboard-page .card {
+  margin-bottom: 16px;
+}
+
+/* ---------- Analisi ---------- */
+
+.lab-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+@media (min-width: 800px) {
+  .lab-metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.lab-metrics .metric__row {
+  flex-wrap: wrap;
+  column-gap: 4px;
+}
+
+.lab-stat__sub {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.lab-confidence {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  color: var(--faint);
+  font-size: 0.75rem;
+}
+
+.lab-confidence::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.lab-confidence--alta::before {
+  background: var(--ok);
+}
+
+.lab-confidence--media::before {
+  background: var(--warn);
+}
+
+.lab-confidence--bassa::before {
+  background: var(--danger);
+}
+
+.lab-warnings {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.lab-page .alert {
+  margin: 0 0 16px;
+}
+
+.lab-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 16px;
+}
+
+@media (min-width: 960px) {
+  .lab-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+.lab-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lab-rows li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  font-size: 0.88rem;
+}
+
+.lab-rows li > span {
+  min-width: 0;
+}
+
+.lab-rows small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.lab-rows strong {
+  font-weight: 600;
+  text-align: right;
+}
+
+.lab-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 0 8px;
+  align-items: end;
+}
+
+.lab-fields--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.lab-fields input {
+  min-width: 0;
+}
+
+.lab-fields > .btn {
+  margin-bottom: 14px;
+}
+
+.lab-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.lab-more {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.lab-more summary {
+  min-height: 32px;
+  padding: 6px 0;
+  cursor: pointer;
+}
+
+.lab-more p {
+  margin: 4px 0 0;
+}
+
+.lab-chart .coach-chart h4 {
+  margin: 0 0 8px;
+}
+
+/* ---------- Classifica ---------- */
+
+.lb-wide {
+  overflow-x: auto;
+}
+
+.lb-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-table th,
+.lb-table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.lb-table th:nth-child(-n + 2),
+.lb-table td:nth-child(-n + 2) {
+  text-align: left;
+}
+
+.lb-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.lb-table th {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.lb-table th button {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.lb-table th[aria-sort] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.lb-me {
+  background: var(--accent-dim);
+}
+
+.lb-rank {
+  color: var(--muted);
+}
+
+.lb-rank--first {
+  color: var(--brand-text);
+  font-weight: 700;
+}
+
+.lb-narrow {
+  display: none;
+}
+
+.lb-sort {
+  margin-bottom: 12px;
+}
+
+.lb-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lb-list li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 6px;
+  border-top: 1px solid var(--border);
+}
+
+.lb-list li:first-child {
+  border-top: 0;
+}
+
+.lb-name {
+  display: grid;
+  min-width: 0;
+}
+
+.lb-name strong {
+  overflow-wrap: anywhere;
+}
+
+.lb-name small {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.lb-value {
+  font-size: 1.05rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .lb-wide {
+    display: none;
+  }
+
+  .lb-narrow {
+    display: block;
+  }
+
+  .lab-more summary {
+    min-height: 44px;
+    align-content: center;
+  }
+}
+
+/* ---------- Profilo ---------- */
+
+.profile-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0 16px;
+}
+
+@media (min-width: 960px) {
+  .profile-grid {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.profile-grid > .card {
+  margin: 0 0 16px;
+}
+
+.profile-derived {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.profile-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+  align-items: end;
+}
+
+@media (min-width: 620px) {
+  .profile-fields {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.profile-fields__wide {
+  grid-column: 1 / -1;
+}
+
+.profile-fields input,
+.profile-fields select {
+  min-width: 0;
+}
+
+.profile-save {
+  margin-top: 8px;
+}
+
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.profile-page .switch {
+  margin-top: 12px;
+}
+
+/* ui.css: la regola dei 44 px per gli input perde per specificità contro quella base. */
+@media (max-width: 720px) {
+  .lab-page input,
+  .profile-page input,
+  .profile-page select {
+    min-height: 44px !important;
+    font-size: 16px !important;
+  }
+}
+
+/* .seg divide in parti uguali: con etichette lunghe il testo esce dal segmento. */
+.leaderboard-page .seg button {
+  flex: 1 0 auto;
+  padding-inline: 14px;
+}

@@ -72,7 +72,10 @@ export function PowerChart({
         width,
         height: 280,
       series: [
-        {},
+        {
+          label: "Tempo",
+          value: (_u, v) => (v == null ? "—" : `${Math.floor(v / 60)}:${String(Math.floor(v % 60)).padStart(2, "0")}`),
+        },
         {
           label: "Potenza",
           stroke: chartTheme.power,
@@ -215,25 +218,17 @@ export function PowerChart({
   }, [telemetry, targetPower, windowMode]);
 
   return (
-    <div className="power-chart-wrap">
-      <div className="chart-toolbar">
-        <div className="chart-toolbar__group">
-          <button
-            type="button"
-            className={`btn btn--ghost btn--small ${windowMode === "rolling" ? "btn--active" : ""}`}
-            onClick={() => setWindowMode("rolling")}
-          >
+    <div className="card live-chart">
+      <div className="live-chart__bar">
+        <div className="seg" role="group" aria-label="Finestra del grafico">
+          <button type="button" aria-pressed={windowMode === "rolling"} onClick={() => setWindowMode("rolling")}>
             Ultimi 5 min
           </button>
-          <button
-            type="button"
-            className={`btn btn--ghost btn--small ${windowMode === "full" ? "btn--active" : ""}`}
-            onClick={() => setWindowMode("full")}
-          >
+          <button type="button" aria-pressed={windowMode === "full"} onClick={() => setWindowMode("full")}>
             Tutta la sessione
           </button>
         </div>
-        <div className="chart-toolbar__group">
+        <div className="chip-row" role="group" aria-label="Serie del grafico">
           {(
             [
               ["power", "Potenza"],
@@ -242,16 +237,15 @@ export function PowerChart({
               ["hr", "FC"],
             ] as const
           ).map(([key, label]) => (
-            <label key={key} className="chart-toggle">
-              <input
-                type="checkbox"
-                checked={series[key]}
-                onChange={(e) =>
-                  setSeries((prev) => ({ ...prev, [key]: e.target.checked }))
-                }
-              />
+            <button
+              key={key}
+              type="button"
+              className={`chip live-serie live-serie--${key}${series[key] ? "" : " live-serie--off"}`}
+              aria-pressed={series[key]}
+              onClick={() => setSeries((prev) => ({ ...prev, [key]: !prev[key] }))}
+            >
               {label}
-            </label>
+            </button>
           ))}
         </div>
       </div>

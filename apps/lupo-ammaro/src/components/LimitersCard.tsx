@@ -53,14 +53,17 @@ export function LimitersCard({ context, onAsk, disabled }: Props) {
   const main = top[0]?.title;
 
   return (
-    <div className="panel limiters-card">
-      <h3>Dove lavorare</h3>
+    <div className="card limiters-card">
+      <div className="card__head">
+        <h3>Dove lavorare</h3>
+        {low && <span className="chip chip--warn">Ipotesi</span>}
+      </div>
       {low && (
         <p className="limiters-card__warn" role="note">
-          Dati ancora pochi: {res.notes[0] ?? "servono più uscite o un test per dirti con sicurezza dove lavorare."} Quello che leggi sotto è un&apos;ipotesi.
+          {res.notes[0] ?? "Dati ancora pochi: servono più uscite o un test. È un'ipotesi."}
         </p>
       )}
-      <ul className="limiters-profile">
+      {rows.some((r) => r.row) && <ul className="limiters-profile">
         {rows.map(({ key, row }) => {
           const score = Math.max(0, Math.min(100, Math.round(row?.score ?? 0)));
           return (
@@ -83,22 +86,19 @@ export function LimitersCard({ context, onAsk, disabled }: Props) {
             </li>
           );
         })}
-      </ul>
+      </ul>}
       {res.phenotype && <p className="muted-copy">{res.phenotype}</p>}
 
       {top.length > 0 && (
-        <div className="limiters-list">
-          <p className="eyebrow">{low ? "Ipotesi da verificare" : "Limitatori"}</p>
+        <div className="limiters-list" aria-label={low ? "Ipotesi da verificare" : "Limitatori"}>
           {top.map((l) => (
-            <div key={l.code} className="limiters-item">
-              <strong>{l.title}</strong>
+            <details key={l.code} className="limiters-item">
+              <summary>{l.title}</summary>
               <p>{l.why}</p>
               {l.sessionTypes?.length ? (
-                <p className="muted-copy">
-                  Lo alleni con: {l.sessionTypes.map((t) => SESSION_META[t]?.label ?? t).join(", ")}
-                </p>
+                <p className="muted-copy">Lo alleni con: {l.sessionTypes.map((t) => SESSION_META[t]?.label ?? t).join(", ")}</p>
               ) : null}
-            </div>
+            </details>
           ))}
         </div>
       )}
@@ -111,7 +111,7 @@ export function LimitersCard({ context, onAsk, disabled }: Props) {
 
       <button
         type="button"
-        className="btn btn--primary btn--small"
+        className="btn btn--tonal btn--small"
         disabled={disabled}
         onClick={() =>
           onAsk(
@@ -121,7 +121,7 @@ export function LimitersCard({ context, onAsk, disabled }: Props) {
           )
         }
       >
-        Chiedi al coach un piano su questo
+        Chiedi un piano su questo
       </button>
     </div>
   );

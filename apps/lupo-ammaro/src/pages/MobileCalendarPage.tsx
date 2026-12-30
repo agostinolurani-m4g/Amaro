@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "../styles/gym-calendar.css";
+import "../styles/calendar.css";
+import { Card, PageHeader } from "../components/ui";
 import { CoachProposalCard } from "../components/CoachProposalCard";
 import { RoadSheet, ZwiftButton, isRoadSheetNote } from "../components/ZwiftButton";
 import { deleteCalendarEntry, listCalendar, listWorkouts, saveCalendarEntry, todayIso } from "../hooks/useStorage";
@@ -65,7 +67,7 @@ export function MobileCalendarPage({ onStartGym, onOpenGym }: Props) {
   }, [refresh]);
 
   useEffect(() => {
-    stripRef.current?.querySelector(".mobile-day-chip--active")?.scrollIntoView({
+    stripRef.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({
       inline: "center",
       block: "nearest",
     });
@@ -135,13 +137,15 @@ export function MobileCalendarPage({ onStartGym, onOpenGym }: Props) {
     }
   }
 
-  return (
-    <section className="page mobile-page">
-      <header className="mobile-page__header">
-        <h1>Calendario</h1>
-      </header>
+  // Una sola azione primaria: la palestra da avviare; altrimenti nessuna.
+  const primaryGymId = plannedAll.find((e) => isGymEntry(e) && e.workoutId && gymById.has(e.workoutId) && onStartGym)?.id;
+  const month = new Date(`${selected}T12:00:00`).toLocaleDateString("it-IT", { month: "long", year: "numeric" });
 
-      <div className="mobile-day-strip" ref={stripRef}>
+  return (
+    <section className="page mobile-page calendar-mobile">
+      <PageHeader title="Calendario" sub={month.charAt(0).toUpperCase() + month.slice(1)} />
+
+      <div className="cal-strip" ref={stripRef}>
         {days.map((d) => {
           const hasPlan = entries.some((e) => e.entryType === "planned" && e.date === d);
           const parts = dayParts(d);
@@ -149,45 +153,54 @@ export function MobileCalendarPage({ onStartGym, onOpenGym }: Props) {
             <button
               key={d}
               type="button"
-              className={`mobile-day-chip${d === selected ? " mobile-day-chip--active" : ""}${d === today ? " mobile-day-chip--today" : ""}`}
+              className={`cal-strip__day${d === today ? " cal-strip__day--today" : ""}`}
+              aria-pressed={d === selected}
+              aria-label={`${parts.title}${hasPlan ? ", con seduta in programma" : ""}`}
               onClick={() => {
                 setSelected(d);
                 setProposal(null);
                 setComment("");
               }}
             >
-              <span className="mobile-day-chip__wd">{parts.weekday}</span>
-              <span>{parts.day}</span>
-              {hasPlan && <span className="mobile-day-chip__dot" />}
+              <span className="cal-strip__wd">{parts.weekday}</span>
+              <span className="cal-strip__num num">{parts.day}</span>
+              <span className={`cal-strip__dot${hasPlan ? " cal-strip__dot--on" : ""}`} aria-hidden />
             </button>
           );
         })}
       </div>
 
-      <div className="panel mobile-day-detail">
-        <h2>{selected === today ? "Oggi" : dayParts(selected).title}</h2>
+      <Card
+        className="cal-dayview"
+        title={<span className="cal-dayview__title">{selected === today ? "Oggi" : dayParts(selected).title}</span>}
+      >
         {life.length > 0 && (
-          <div className="life-block-list">
+          <ul className="chip-row cal-life">
             {life.map((b) => (
-              <p key={b.id} className="life-block-pill">
+              <li key={b.id} className="chip">
                 {b.label}
-              </p>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
         {plannedAll.map((entry) => {
           const gym = isGymEntry(entry) && entry.workoutId ? gymById.get(entry.workoutId) : undefined;
           const notes = entry.notes?.replace(/^Coach WattLab ·\s*/, "");
+          const type = entry.sessionType
+            ? (SESSION_TYPE_META[entry.sessionType as keyof typeof SESSION_TYPE_META]?.label ?? entry.sessionType)
+            : "";
+          const meta = [
+            "In programma",
+            entry.sport ? sportLabel(entry.sport) : "",
+            type,
+            entry.durationSecs ? `${Math.round(entry.durationSecs / 60)} min` : "",
+          ]
+            .filter(Boolean)
+            .join(" · ");
           return (
-            <div key={entry.id} className="mobile-session-card">
-              <p className="eyebrow">Pianificato{entry.sport ? ` · ${sportLabel(entry.sport)}` : ""}</p>
+            <div key={entry.id} className="cal-session">
               <strong>{entry.title}</strong>
-              {entry.sessionType && (
-                <p className="muted-copy">
-                  {SESSION_TYPE_META[entry.sessionType as keyof typeof SESSION_TYPE_META]?.label ?? entry.sessionType}
-                </p>
-              )}
-              {entry.durationSecs ? <p className="muted-copy">{Math.round(entry.durationSecs / 60)} min</p> : null}
+              <p className="list__sub num">{meta}</p>
               {notes && !gym && (isRoadSheetNote(notes) ? <RoadSheet text={notes} /> : <p className="muted-copy">{notes}</p>)}
               {gym && (
                 <ul className="gym-cal-exlist">
@@ -199,16 +212,16 @@ export function MobileCalendarPage({ onStartGym, onOpenGym }: Props) {
                   ))}
                 </ul>
               )}
-              <div className="gym-session-actions">
+              <div className="cal-row">
                 {!gym && entry.sport !== "strength" && entry.workoutId && (
                   <ZwiftButton workout={workouts.find((w) => w.id === entry.workoutId)} />
                 )}
                 {gym && onStartGym && (
-                  <button type="button" className="btn btn--primary btn--small" onClick={() => onStartGym(gym, entry)}>
-                    Avvia sessione guidata
+                  <button type="button" className={entry.id === primaryGymId ? "btn btn--primary" : "btn"} onClick={() => onStartGym(gym, entry)}>
+                    Avvia palestra
                   </button>
                 )}
-                <button type="button" className="btn btn--ghost btn--small" onClick={() => void removeEntry(entry)}>
+                <button type="button" className="btn btn--ghost" onClick={() => void removeEntry(entry)}>
                   Elimina
                 </button>
               </div>
@@ -216,19 +229,51 @@ export function MobileCalendarPage({ onStartGym, onOpenGym }: Props) {
           );
         })}
         {done.map((e) => (
-          <div key={e.id} className="mobile-session-card mobile-session-card--done">
-            <p className="eyebrow">{e.entryType === "completed" ? "Svolto" : "Importato"}</p>
+          <div key={e.id} className="cal-session">
             <strong>{e.title}</strong>
-            {e.tss != null && <p className="muted-copy">TSS {e.tss}</p>}
+            <p className="list__sub num">
+              {e.entryType === "completed" ? "Svolto" : "Importato"}
+              {e.tss != null ? ` · ${e.tss} TSS` : ""}
+            </p>
           </div>
         ))}
-        {plannedAll.length === 0 && done.length === 0 && <p className="muted-copy">Giornata libera.</p>}
+        {plannedAll.length === 0 && done.length === 0 && <p className="muted-copy cal-nothing">Giornata libera.</p>}
+      </Card>
 
-        <details className="gym-newsession">
-          <summary>Aggiungi sessione</summary>
-          <p className="eyebrow">Palestra</p>
-          {gymWorkouts.length > 0 ? (
-            <div className="plan-row">
+      {proposal && (
+        <CoachProposalCard
+          proposal={proposal}
+          busy={busy}
+          onApply={() => void applyProposal()}
+          onDismiss={() => setProposal(null)}
+        />
+      )}
+
+      <Card className="cal-coach">
+        <label className="field">
+          <span>Scrivi al coach su questa giornata</span>
+          <input
+            type="text"
+            value={comment}
+            placeholder="Es. sposta a domani"
+            onChange={(e) => setComment(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void submitComment();
+            }}
+          />
+        </label>
+        <button type="button" className="btn btn--tonal" disabled={busy || !comment.trim()} onClick={() => void submitComment()}>
+          Invia
+        </button>
+      </Card>
+
+      <details className="card cal-add">
+        <summary>Aggiungi seduta</summary>
+        <h4>Palestra</h4>
+        {gymWorkouts.length > 0 ? (
+          <>
+            <label className="field">
+              <span>Scheda</span>
               <select value={gymPlanId} onChange={(e) => setGymPlanId(e.target.value)}>
                 {gymWorkouts.map((w) => (
                   <option key={w.id} value={w.id}>
@@ -236,63 +281,42 @@ export function MobileCalendarPage({ onStartGym, onOpenGym }: Props) {
                   </option>
                 ))}
               </select>
-              <button type="button" className="btn btn--primary btn--small" onClick={() => void planGym()}>
-                Programma
-              </button>
-            </div>
-          ) : (
-            <p className="muted-copy">Nessuna scheda disponibile.</p>
+            </label>
+          </>
+        ) : (
+          <p className="muted-copy">Nessuna scheda disponibile.</p>
+        )}
+        <div className="cal-row">
+          {gymWorkouts.length > 0 && (
+            <button type="button" className="btn" onClick={() => void planGym()}>
+              Programma palestra
+            </button>
           )}
           {onOpenGym && (
-            <button type="button" className="btn btn--ghost btn--small" onClick={onOpenGym}>
+            <button type="button" className="btn btn--ghost" onClick={onOpenGym}>
               Crea o modifica schede
             </button>
           )}
-          <p className="eyebrow">Strada</p>
-          <div className="gym-form">
-            <label className="gym-form__wide">
-              <span>Titolo</span>
-              <input type="text" value={roadTitle} onChange={(e) => setRoadTitle(e.target.value)} />
-            </label>
-            <label>
-              <span>Minuti</span>
-              <input type="number" min={10} step={5} value={roadMin} onChange={(e) => setRoadMin(e.target.value)} />
-            </label>
-            <label className="gym-form__wide">
-              <span>Note</span>
-              <input type="text" value={roadNotes} placeholder="Es. 3×10' in salita a soglia" onChange={(e) => setRoadNotes(e.target.value)} />
-            </label>
-            <button type="button" className="btn btn--primary btn--small" onClick={() => void planRoad()}>
-              Programma
-            </button>
-          </div>
-        </details>
-
-        <label className="form-row">
-          <span>Commento rapido</span>
-          <input
-            type="text"
-            value={comment}
-            placeholder="Es. sposta a domani · solo 45 min"
-            onChange={(e) => setComment(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void submitComment();
-            }}
-          />
-        </label>
-        <button type="button" className="btn btn--primary btn--small" disabled={busy || !comment.trim()} onClick={() => void submitComment()}>
-          Invia
-        </button>
-
-        {proposal && (
-          <CoachProposalCard
-            proposal={proposal}
-            busy={busy}
-            onApply={() => void applyProposal()}
-            onDismiss={() => setProposal(null)}
-          />
-        )}
-      </div>
+        </div>
+        <h4>Strada</h4>
+        <div className="cal-form">
+          <label className="field cal-form__wide">
+            <span>Titolo</span>
+            <input type="text" value={roadTitle} onChange={(e) => setRoadTitle(e.target.value)} />
+          </label>
+          <label className="field">
+            <span>Minuti</span>
+            <input type="number" min={10} step={5} value={roadMin} onChange={(e) => setRoadMin(e.target.value)} />
+          </label>
+          <label className="field cal-form__wide">
+            <span>Note</span>
+            <input type="text" value={roadNotes} placeholder="Es. 3×10' a soglia" onChange={(e) => setRoadNotes(e.target.value)} />
+          </label>
+          <button type="button" className="btn cal-form__wide" onClick={() => void planRoad()}>
+            Programma uscita
+          </button>
+        </div>
+      </details>
     </section>
   );
 }

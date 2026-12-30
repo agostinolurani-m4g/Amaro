@@ -168,6 +168,11 @@
   margin: 0 0 12px;
 }
 
+.pain-dialog__grid .btn[aria-pressed="true"],
+.pain-dialog__scale .btn[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
 .pain-dialog__grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -184,7 +189,7 @@
   flex-direction: column;
   gap: 2px;
   padding-inline: 2px;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
 }
 
 .pain-dialog__scale .btn strong {
@@ -227,8 +232,64 @@
 }
 
 /* Check-in */
-.mobile-page .checkin-grid {
+.checkin__readiness {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.checkin__readiness strong {
+  font-size: 1.7rem;
+  line-height: 1;
+  color: var(--text);
+}
+
+.checkin__readiness--low strong {
+  color: var(--danger);
+}
+
+.checkin__readiness--mid strong {
+  color: var(--warn);
+}
+
+.checkin__readiness--high strong {
+  color: var(--ok);
+}
+
+.checkin__scales {
+  display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.checkin__label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 8px;
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.checkin__label small {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--faint);
+}
+
+.checkin__hr {
+  display: grid;
+  align-content: start;
+}
+
+.checkin__hr input {
+  width: 100%;
 }
 
 .checkin-note {
@@ -241,4 +302,12 @@
 .checkin-note textarea {
   flex: 1 1 100%;
   resize: vertical;
+}
+
+@media (max-width: 720px) {
+  .checkin__hr input,
+  .pain-dialog input[type="text"] {
+    min-height: 44px !important;
+    font-size: 16px !important;
+  }
 }

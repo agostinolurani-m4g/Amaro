@@ -1,4 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import "../styles/calendar.css";
+import { Card, EmptyState, PageHeader, Tabs } from "../components/ui";
+import { Metric } from "../components/Metric";
+import { ZoneBars } from "../components/ZoneBars";
+import { useMobileShell } from "../hooks/useMobileShell";
 import { getPersonalRecords, getProfile, listCalendar, todayIso } from "../hooks/useStorage";
 import { CoachChart } from "../components/CoachChart";
 import { SessionSeriesChart } from "../components/SessionSeriesChart";
@@ -48,26 +53,16 @@ function wbalChart(entry: CalendarEntry, cp: number, wPrime: number): CoachChart
   };
 }
 
-function ZoneBars({ zoneSecs }: { zoneSecs?: number[] }) {
-  if (!zoneSecs?.length) return null;
+function zoneShares(zoneSecs: number[]) {
   const total = zoneSecs.reduce((a, b) => a + b, 0) || 1;
-  return (
-    <div className="panel">
-      <h3>Tempo in zona</h3>
-      {COGGAN_ZONES.map((z, i) => {
-        const pct = ((zoneSecs[i] ?? 0) / total) * 100;
-        return (
-          <div key={z.id} className="bar-row">
-            <span>{z.label}</span>
-            <div className="bar-row__track">
-              <div className="bar-row__fill" style={{ width: `${pct}%`, background: z.color }} />
-            </div>
-            <span>{formatDuration(zoneSecs[i] ?? 0)}</span>
-          </div>
-        );
-      })}
-    </div>
-  );
+  return COGGAN_ZONES.map((z, i) => ({
+    id: z.id,
+    label: z.label,
+    range: "",
+    color: z.color,
+    seconds: zoneSecs[i] ?? 0,
+    percent: ((zoneSecs[i] ?? 0) / total) * 100,
+  }));
 }
 
 export function HistoryPage() {
@@ -83,6 +78,9 @@ export function HistoryPage() {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "date", dir: -1 });
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const phone = useMobileShell();
+  const detailRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     void Promise.all([listCalendar().catch(() => []), getProfile(), getPersonalRecords().catch(() => emptyPersonalRecords())]).then(
@@ -244,200 +242,277 @@ export function HistoryPage() {
   function header(label: string, key: SortKey) {
     const active = sort.key === key;
     return (
-      <th onClick={() => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : -1 }))}>
-        {label}
-        {active ? (sort.dir === 1 ? " ↑" : " ↓") : ""}
+      <th aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
+        <button type="button" onClick={() => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : -1 }))}>
+          {label}
+          {active ? (sort.dir === 1 ? " ↑" : " ↓") : ""}
+        </button>
       </th>
     );
   }
 
+  // Il dettaglio (col .fit) sta sotto la tabella: portalo in vista appena si sceglie una seduta.
+  useEffect(() => {
+    if (selectedId) detailRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [selectedId]);
+
   const selectedWbal = selected && model ? wbalChart(selected, model.cp, model.wPrime) : null;
   const selectedBest5 = selected?.mmp?.[MMP_WINDOWS.indexOf(300)] ?? 0;
+  const activeFilters = [source, typeFilter, sportFilter].filter((v) => v !== "all").length;
+  const toggle = (id: string) => setSelectedId((p) => (p === id ? null : id));
+
+  const detail = selected && (
+    <div className="hist-detail" ref={detailRef}>
+      <Card
+        title={
+          <>
+            {selected.title} <span className="muted-copy num">{selected.date.split("-").reverse().join("/")}</span>
+          </>
+        }
+      >
+        <div className="hist-fit">
+          <FitButton key={selected.id} entry={selected} />
+        </div>
+        <EntryMetricsGrid entry={selected} profile={profile} />
+        {model && selectedBest5 > 0 && (
+          <p className="muted-copy num">
+            Miglior 5' {selectedBest5} W ({Math.round((selectedBest5 / model.ftp) * 100)}% FTP) · lattato stimato a fine sforzo ~
+            {lactateAfter(selectedBest5, 300, model.params).toFixed(1)} mmol/l
+          </p>
+        )}
+        {selected.coachComment && (
+          <div className="cal-note">
+            <h4>Il coach</h4>
+            <RichText text={selected.coachComment} className="rich-text--prose" />
+          </div>
+        )}
+        {(!!selected.zoneSecs?.length || selectedWbal) && (
+          <div className="hist-grid">
+            {!!selected.zoneSecs?.length && (
+              <ZoneBars title="Tempo in zona" zones={zoneShares(selected.zoneSecs)} format={(z) => formatDuration(z.seconds)} />
+            )}
+            {selectedWbal && (
+              <div className="hist-chart">
+                <CoachChart chart={selectedWbal} height={200} />
+              </div>
+            )}
+          </div>
+        )}
+        {selected.series && selected.series.length > 0 && (
+          <div className="cal-series">
+            <SessionSeriesChart series={selected.series} height={phone ? 220 : 260} />
+          </div>
+        )}
+      </Card>
+    </div>
+  );
 
   return (
     <section className="page history-page">
-      <header className="hero hero--compact">
-        <p className="eyebrow">Analisi</p>
-        <h1>Storico</h1>
-      </header>
+      <PageHeader title="Storico" />
 
-      <div className="tabs-row">
-        {(
-          [
-            ["sessions", "Sessioni"],
-            ["trend", "Trend e carico"],
-            ["curve", "Curva di potenza"],
-          ] as [Tab, string][]
-        ).map(([id, label]) => (
-          <button key={id} type="button" className={`mode-tab${tab === id ? " mode-tab--active" : ""}`} onClick={() => setTab(id)}>
-            {label}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        label="Vista storico"
+        items={[
+          { id: "sessions", label: "Sessioni" },
+          { id: "trend", label: "Carico" },
+          { id: "curve", label: "Potenza" },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
 
       {tab === "sessions" && (
         <>
-          <div className="history-filters">
-            <select value={period} onChange={(e) => setPeriod(e.target.value)}>
+          <div className="hist-filters">
+            <input type="search" aria-label="Cerca titolo" placeholder="Cerca titolo…" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <select aria-label="Periodo" value={period} onChange={(e) => setPeriod(e.target.value)}>
               {PERIODS.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.label}
                 </option>
               ))}
             </select>
-            <select value={source} onChange={(e) => setSource(e.target.value as typeof source)}>
-              <option value="all">Tutte le fonti</option>
-              <option value="completed">Rullo Amaro Lab</option>
-              <option value="imported">Importate</option>
-            </select>
-            <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as SessionType | "all")}>
-              <option value="all">Tutti i tipi</option>
-              {SESSION_TYPE_KEYS.map((t) => (
-                <option key={t} value={t}>
-                  {SESSION_TYPE_META[t].label}
-                </option>
-              ))}
-            </select>
-            <select value={sportFilter} onChange={(e) => setSportFilter(e.target.value)}>
-              <option value="all">Tutti gli sport</option>
-              {Object.entries(SPORT_META).map(([id, meta]) => (
-                <option key={id} value={id}>
-                  {meta.label}
-                </option>
-              ))}
-            </select>
-            <input placeholder="Cerca titolo…" value={query} onChange={(e) => setQuery(e.target.value)} />
-            <span className="muted-copy">
-              {totals.sessions} sessioni · {formatDuration(totals.secs)} · {totals.tss} TSS · {totals.kj} kJ
-            </span>
+            {phone && (
+              <button type="button" className={`btn${activeFilters ? " btn--active" : ""}`} aria-expanded={filtersOpen} onClick={() => setFiltersOpen((v) => !v)}>
+                Filtri{activeFilters ? ` (${activeFilters})` : ""}
+              </button>
+            )}
+            {(!phone || filtersOpen) && (
+              <>
+                <select aria-label="Fonte" value={source} onChange={(e) => setSource(e.target.value as typeof source)}>
+                  <option value="all">Tutte le fonti</option>
+                  <option value="completed">Rullo Amaro Lab</option>
+                  <option value="imported">Importate</option>
+                </select>
+                <select aria-label="Tipo di seduta" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as SessionType | "all")}>
+                  <option value="all">Tutti i tipi</option>
+                  {SESSION_TYPE_KEYS.map((t) => (
+                    <option key={t} value={t}>
+                      {SESSION_TYPE_META[t].label}
+                    </option>
+                  ))}
+                </select>
+                <select aria-label="Sport" value={sportFilter} onChange={(e) => setSportFilter(e.target.value)}>
+                  <option value="all">Tutti gli sport</option>
+                  {Object.entries(SPORT_META).map(([id, meta]) => (
+                    <option key={id} value={id}>
+                      {meta.label}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
+            {phone && filtersOpen && (
+              <select
+                aria-label="Ordina per"
+                value={`${sort.key}:${sort.dir}`}
+                onChange={(e) => {
+                  const [key, dir] = e.target.value.split(":");
+                  setSort({ key: key as SortKey, dir: dir === "1" ? 1 : -1 });
+                }}
+              >
+                {(
+                  [
+                    ["date", "Data"],
+                    ["durationSecs", "Durata"],
+                    ["tss", "TSS"],
+                    ["ifactor", "IF"],
+                    ["np", "NP"],
+                    ["avgHr", "FC"],
+                    ["rpe", "RPE"],
+                    ["compliance", "Sul piano"],
+                  ] as [SortKey, string][]
+                ).flatMap(([key, label]) => [
+                  <option key={`${key}-d`} value={`${key}:-1`}>
+                    {label} ↓
+                  </option>,
+                  <option key={`${key}-a`} value={`${key}:1`}>
+                    {label} ↑
+                  </option>,
+                ])}
+              </select>
+            )}
           </div>
 
-          <div className="panel table-scroll">
-            <table className="history-table">
-              <thead>
-                <tr>
-                  {header("Data", "date")}
-                  <th>Sessione</th>
-                  {header("Durata", "durationSecs")}
-                  {header("TSS", "tss")}
-                  {header("IF", "ifactor")}
-                  {header("NP", "np")}
-                  {header("FC", "avgHr")}
-                  {header("RPE", "rpe")}
-                  {header("Compliance", "compliance")}
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((e) => {
-                  const level = complianceLevel(e.compliance);
-                  return (
-                    <tr key={e.id} className={selectedId === e.id ? "is-selected" : ""} onClick={() => setSelectedId((p) => (p === e.id ? null : e.id))}>
-                      <td>{e.date}</td>
-                      <td>
-                        <i className="cal-entry-swatch" style={{ background: e.sport ? sportColor(e.sport) : sessionColor(e) }} />
-                        {e.sport ? `${sportLabel(e.sport)} · ` : ""}
-                        {e.title}
-                      </td>
-                      <td>{e.durationSecs ? formatDuration(e.durationSecs) : "–"}</td>
-                      <td>{activityTss(e, profile) ? Math.round(activityTss(e, profile)) : "–"}</td>
-                      <td>{e.ifactor ? e.ifactor.toFixed(2) : "–"}</td>
-                      <td>{e.np ?? e.avgPower ?? "–"}</td>
-                      <td>{e.avgHr ?? "–"}</td>
-                      <td>{e.rpe ?? "–"}</td>
-                      <td>{e.compliance != null ? <span className={`metric--${level}`}>{e.compliance}%</span> : "–"}</td>
+          <p className="hist-totals num">
+            <span><strong>{totals.sessions}</strong> sessioni</span>
+            <span><strong>{formatDuration(totals.secs)}</strong></span>
+            <span><strong>{totals.tss}</strong> TSS</span>
+            <span><strong>{totals.kj}</strong> kJ</span>
+          </p>
+
+          {filtered.length === 0 ? (
+            <Card>
+              <EmptyState title={done.length ? "Nessuna sessione con questi filtri" : "Ancora nessuna sessione"} />
+            </Card>
+          ) : phone ? (
+            <ul className="hist-list">
+              {filtered.map((e) => {
+                const level = complianceLevel(e.compliance);
+                const tss = Math.round(activityTss(e, profile));
+                return (
+                  <li key={e.id}>
+                    <button type="button" className="hist-item" aria-expanded={selectedId === e.id} onClick={() => toggle(e.id)}>
+                      <i className="cal-swatch" style={{ background: e.sport ? sportColor(e.sport) : sessionColor(e) }} />
+                      <span className="hist-item__main">
+                        <strong>{e.title}</strong>
+                        <span className="list__sub num">
+                          {[e.date.split("-").reverse().join("/"), e.sport ? sportLabel(e.sport) : "", e.durationSecs ? formatDuration(e.durationSecs) : "", tss ? `${tss} TSS` : ""]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      </span>
+                      {e.compliance != null && <span className={`hist-plan hist-plan--${level} num`}>{e.compliance}%</span>}
+                    </button>
+                    {selectedId === e.id && detail}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <>
+              <div className="card hist-table">
+                <table className="history-table">
+                  <thead>
+                    <tr>
+                      {header("Data", "date")}
+                      <th>Sessione</th>
+                      {header("Durata", "durationSecs")}
+                      {header("TSS", "tss")}
+                      {header("IF", "ifactor")}
+                      {header("NP", "np")}
+                      {header("FC", "avgHr")}
+                      {header("RPE", "rpe")}
+                      {header("Sul piano", "compliance")}
                     </tr>
-                  );
-                })}
-                {filtered.length === 0 && (
-                  <tr>
-                    <td colSpan={9} className="muted-copy">
-                      Nessuna sessione con questi filtri.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {selected && (
-            <div className="panel">
-              <h3>
-                {selected.title} · {selected.date}
-              </h3>
-              <FitButton key={selected.id} entry={selected} />
-              <EntryMetricsGrid entry={selected} profile={profile} />
-              {model && selectedBest5 > 0 && (
-                <p className="muted-copy">
-                  Miglior 5' {selectedBest5} W ({Math.round((selectedBest5 / model.ftp) * 100)}% FTP) · lattato stimato a fine sforzo ~
-                  {lactateAfter(selectedBest5, 300, model.params).toFixed(1)} mmol/l
-                </p>
-              )}
-              {selected.coachComment && (
-                <div className="eval-card eval-card--compact">
-                  <p className="eyebrow">Commento coach</p>
-                  <RichText text={selected.coachComment} className="rich-text--prose" />
-                </div>
-              )}
-              <div className="panel-grid">
-                <ZoneBars zoneSecs={selected.zoneSecs} />
-                {selectedWbal && (
-                  <div className="panel">
-                    <CoachChart chart={selectedWbal} height={200} />
-                  </div>
-                )}
+                  </thead>
+                  <tbody>
+                    {filtered.map((e) => {
+                      const level = complianceLevel(e.compliance);
+                      return (
+                        <tr
+                          key={e.id}
+                          tabIndex={0}
+                          aria-selected={selectedId === e.id}
+                          className={selectedId === e.id ? "is-selected" : ""}
+                          onClick={() => toggle(e.id)}
+                          onKeyDown={(ev) => {
+                            if (ev.key === "Enter") toggle(e.id);
+                          }}
+                        >
+                          <td>{e.date.split("-").reverse().join("/")}</td>
+                          <td className="hist-table__title">
+                            <i className="cal-swatch" style={{ background: e.sport ? sportColor(e.sport) : sessionColor(e) }} />
+                            {e.sport ? `${sportLabel(e.sport)} · ` : ""}
+                            {e.title}
+                          </td>
+                          <td>{e.durationSecs ? formatDuration(e.durationSecs) : "–"}</td>
+                          <td>{activityTss(e, profile) ? Math.round(activityTss(e, profile)) : "–"}</td>
+                          <td>{e.ifactor ? e.ifactor.toFixed(2) : "–"}</td>
+                          <td>{e.np ?? e.avgPower ?? "–"}</td>
+                          <td>{e.avgHr ?? "–"}</td>
+                          <td>{e.rpe ?? "–"}</td>
+                          <td>{e.compliance != null ? <span className={`hist-plan hist-plan--${level}`}>{e.compliance}%</span> : "–"}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
-              {selected.series && selected.series.length > 0 && <SessionSeriesChart series={selected.series} />}
-            </div>
+              {detail}
+            </>
           )}
         </>
       )}
 
       {tab === "trend" && (
         <>
-          <div className="metrics-grid">
-            <div className="metric metric--accent">
-              <span className="metric__label">CTL fitness</span>
-              <strong className="metric__value">{load.ctl}</strong>
-            </div>
-            <div className="metric">
-              <span className="metric__label">ATL fatica</span>
-              <strong className="metric__value">{load.atl}</strong>
-            </div>
-            <div className="metric">
-              <span className="metric__label">TSB forma</span>
-              <strong className="metric__value">{load.tsb}</strong>
-            </div>
-            <div className="metric">
-              <span className="metric__label">Ramp rate</span>
-              <strong className="metric__value">{load.rampRate}/sett</strong>
-            </div>
-            <div className="metric">
-              <span className="metric__label">Monotonia</span>
-              <strong className="metric__value">{load.monotony}</strong>
-            </div>
-            <div className="metric">
-              <span className="metric__label">ACWR</span>
-              <strong className="metric__value">{load.acwr}</strong>
-            </div>
+          <div className="metrics-grid hist-metrics">
+            <Metric label="CTL fitness" value={String(load.ctl)} accent />
+            <Metric label="ATL fatica" value={String(load.atl)} />
+            <Metric label="TSB forma" value={String(load.tsb)} />
+            <Metric label="Ramp rate" value={String(load.rampRate)} unit="/sett" />
+            <Metric label="Monotonia" value={String(load.monotony)} />
+            <Metric label="ACWR" value={String(load.acwr)} />
           </div>
           <p className="muted-copy">{load.summary}</p>
-          <div className="panel">
+          <Card>
             <CoachChart chart={pmcChart} height={260} />
-          </div>
-          <div className="panel-grid">
-            <div className="panel">
+          </Card>
+          <div className="hist-grid">
+            <Card>
               <CoachChart chart={weeklyChart} height={220} />
-            </div>
-            <div className="panel">
+            </Card>
+            <Card>
               <CoachChart chart={zonesChart} height={220} />
-            </div>
-            <div className="panel">
+            </Card>
+            <Card>
               <CoachChart chart={fitnessTrend} height={220} />
-            </div>
-            <div className="panel">
-              <h3>Durabilità</h3>
+            </Card>
+            <Card title="Durabilità">
               {model?.durability && model.durability.sessions > 0 ? (
-                <dl className="kv-list">
+                <dl className="kv-list num">
                   <dt>Sessioni analizzate</dt>
                   <dd>{model.durability.sessions} (dopo {model.durability.kjThreshold} kJ)</dd>
                   <dt>Miglior 5' da affaticato</dt>
@@ -450,19 +525,19 @@ export function HistoryPage() {
                   </dd>
                 </dl>
               ) : (
-                <p className="muted-copy">Servono uscite oltre 1500 kJ con serie di potenza per stimare la durabilità.</p>
+                <p className="muted-copy">Servono uscite oltre 1500 kJ con la potenza.</p>
               )}
-            </div>
+            </Card>
           </div>
         </>
       )}
 
       {tab === "curve" && (
         <>
-          <div className="panel">{curveChart ? <CoachChart chart={curveChart} height={300} /> : <p className="muted-copy">Nessuna sessione con potenza.</p>}</div>
-          {model && (
-            <div className="panel table-scroll">
-              <table className="history-table">
+          <Card>{curveChart ? <CoachChart chart={curveChart} height={300} /> : <p className="muted-copy">Nessuna sessione con potenza.</p>}</Card>
+          {model && model.best.some((b) => b.watts > 0) && (
+            <div className="card hist-table">
+              <table className="history-table hist-table--best">
                 <thead>
                   <tr>
                     <th>Durata</th>
@@ -479,7 +554,7 @@ export function HistoryPage() {
                         <td>{MMP_LABELS[MMP_WINDOWS.indexOf(b.secs)]}</td>
                         <td>{b.watts}</td>
                         <td>{(b.watts / model.weightKg).toFixed(2)}</td>
-                        <td>{b.date ?? "–"}</td>
+                        <td>{b.date ? String(b.date).split("-").reverse().join("/") : "–"}</td>
                       </tr>
                     ))}
                 </tbody>

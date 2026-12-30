@@ -25,8 +25,8 @@ export function FitButton({ entry }: { entry: CalendarEntry }) {
   }
 
   return (
-    <div>
-      <button type="button" className="btn btn--ghost btn--small" disabled={busy} onClick={() => void save()}>
+    <div className="fit-button">
+      <button type="button" className="btn" disabled={busy} onClick={() => void save()}>
         {busy ? "Salvo…" : "Salva .fit"}
       </button>
       <p className={msg?.error ? "error-banner" : "muted-copy"} role="status">

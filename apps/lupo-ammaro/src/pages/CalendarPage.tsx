@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import "../styles/gym-calendar.css";
+import "../styles/calendar.css";
+import { Alert, Card, PageHeader, Tabs } from "../components/ui";
 import { formatDuration, workoutTotalDuration } from "../lib/workoutEngine";
 import {
   deleteCalendarEntry,
@@ -106,6 +108,7 @@ export function CalendarPage({ onStartWorkout, onStartGym, onOpenGym }: Props) {
   const [selectedDate, setSelectedDate] = useState(today);
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [planWorkoutId, setPlanWorkoutId] = useState("");
   const [gymWorkouts, setGymWorkouts] = useState<GymWorkout[]>([]);
   const [newTab, setNewTab] = useState<NewTab>("rulli");
@@ -397,11 +400,11 @@ export function CalendarPage({ onStartWorkout, onStartGym, onOpenGym }: Props) {
           {entry.durationSecs ? `${Math.round(entry.durationSecs / 60)}'` : ""}
           {tss ? ` · ${tss}` : ""}
         </span>
-        {level && <i className={`cal-chip__dot cal-chip__dot--${level}`} title={`Compliance ${entry.compliance}%`} />}
+        {level && <i className={`cal-chip__dot cal-chip__dot--${level}`} title={`Rispetto al piano ${entry.compliance}%`} />}
         {detailed && planned && entry.workoutId && ((onStartGym && gymOf(entry)) || (onStartWorkout && workoutById.has(entry.workoutId) && entry.date === today)) && (
           <button
             type="button"
-            className="btn btn--primary btn--small cal-chip__start"
+            className="btn btn--tonal btn--small cal-chip__start"
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();
@@ -421,32 +424,81 @@ export function CalendarPage({ onStartWorkout, onStartGym, onOpenGym }: Props) {
       : new Date(`${anchor.slice(0, 7)}-15T12:00:00`).toLocaleDateString("it-IT", { month: "long", year: "numeric" });
 
   const currentMonth = anchor.slice(0, 7);
+  const dayPmc = pmcByDate.get(selectedDate);
+  const dayLife = lifeBlocksForDate(lifeBlocks, selectedDate);
+  const canStart = (entry: CalendarEntry) =>
+    entry.entryType === "planned" &&
+    !!entry.workoutId &&
+    !!((onStartGym && gymOf(entry)) || (workoutById.has(entry.workoutId) && onStartWorkout));
+  // Una sola azione primaria: "Avvia" se la giornata ha qualcosa da fare, altrimenti "Programma".
+  const primaryStartId = selectedDate >= today ? dayEntries.find(canStart)?.id : undefined;
+  const planClass = primaryStartId ? "btn" : "btn btn--primary";
+  const planLabel = `Programma il ${selectedDate.slice(8)}/${selectedDate.slice(5, 7)}`;
 
   return (
     <section className={`page calendar-page${fileDragOver ? " calendar-page--dragover" : ""}${dragId ? " calendar-page--moving" : ""}`}>
-      <header className="hero hero--compact">
-        <p className="eyebrow">Pianificazione</p>
-        <h1>Calendario</h1>
-      </header>
+      <PageHeader
+        title="Calendario"
+        actions={
+          <>
+            <button type="button" className="btn" onClick={() => void handleImport()}>
+              Importa .fit / .gpx
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              disabled={syncing}
+              onClick={() => {
+                setSyncing(true);
+                setError(null);
+                void syncStrava({ onProgress: (m) => setNotice(m) })
+                  .then(async () => {
+                    setEntries(await listCalendar());
+                    setNotice(null);
+                  })
+                  .catch((e) => {
+                    setNotice(null);
+                    setError(String(e));
+                  })
+                  .finally(() => setSyncing(false));
+              }}
+            >
+              {syncing ? "Strava…" : "Sincronizza Strava"}
+            </button>
+          </>
+        }
+      />
 
-      <div className="calendar-toolbar">
-        <button type="button" className="btn btn--ghost btn--small" onClick={() => setAnchor(view === "week" ? addDaysIso(anchor, -7) : shiftMonth(anchor, -1))}>
-          ←
-        </button>
-        <strong className="cal-title">{title}</strong>
-        <button type="button" className="btn btn--ghost btn--small" onClick={() => setAnchor(view === "week" ? addDaysIso(anchor, 7) : shiftMonth(anchor, 1))}>
-          →
-        </button>
-        <button type="button" className="btn btn--ghost btn--small" onClick={() => { setAnchor(today); setSelectedDate(today); }}>
-          Oggi
-        </button>
-        <div className="mode-tabs cal-view-tabs">
-          <button type="button" className={`mode-tab${view === "month" ? " mode-tab--active" : ""}`} onClick={() => setView("month")}>
+      {notice && <Alert tone="info">{notice}</Alert>}
+      {error && (
+        <div className="cal-alert">
+          <Alert>{error}</Alert>
+          <button type="button" className="btn btn--ghost btn--small" onClick={() => setError(null)}>
+            Chiudi
+          </button>
+        </div>
+      )}
+
+      <div className="cal-bar">
+        <div className="cal-bar__nav">
+          <button type="button" className="btn btn--ghost btn--small" aria-label="Precedente" onClick={() => setAnchor(view === "week" ? addDaysIso(anchor, -7) : shiftMonth(anchor, -1))}>
+            ←
+          </button>
+          <h2 className="cal-title num">{title}</h2>
+          <button type="button" className="btn btn--ghost btn--small" aria-label="Successivo" onClick={() => setAnchor(view === "week" ? addDaysIso(anchor, 7) : shiftMonth(anchor, 1))}>
+            →
+          </button>
+          <button type="button" className="btn btn--small" onClick={() => { setAnchor(today); setSelectedDate(today); }}>
+            Oggi
+          </button>
+        </div>
+        <div className="seg" role="group" aria-label="Vista">
+          <button type="button" aria-pressed={view === "month"} onClick={() => setView("month")}>
             Mese
           </button>
           <button
             type="button"
-            className={`mode-tab${view === "week" ? " mode-tab--active" : ""}`}
+            aria-pressed={view === "week"}
             onClick={() => {
               setView("week");
               setAnchor(selectedDate);
@@ -455,26 +507,6 @@ export function CalendarPage({ onStartWorkout, onStartGym, onOpenGym }: Props) {
             Settimana
           </button>
         </div>
-        <button type="button" className="btn btn--primary btn--small" onClick={() => void handleImport()}>
-          Importa .fit / .gpx
-        </button>
-        <button
-          type="button"
-          className="btn btn--ghost btn--small"
-          disabled={syncing}
-          onClick={() => {
-            setSyncing(true);
-            void syncStrava({ onProgress: (m) => setError(m) })
-              .then(async () => {
-                setEntries(await listCalendar());
-                setError(null);
-              })
-              .catch((e) => setError(String(e)))
-              .finally(() => setSyncing(false));
-          }}
-        >
-          {syncing ? "Strava…" : "Sincronizza Strava"}
-        </button>
       </div>
 
       <div className={`cal-grid cal-grid--${view}`}>
@@ -483,7 +515,7 @@ export function CalendarPage({ onStartWorkout, onStartGym, onOpenGym }: Props) {
             {d}
           </div>
         ))}
-        <div className="cal-grid__head">Settimana</div>
+        <div className="cal-grid__head">Totale</div>
         {weeks.map((w) => (
           <div key={w.start} className="cal-week-row">
             {w.days.map((iso) => {
@@ -527,156 +559,170 @@ export function CalendarPage({ onStartWorkout, onStartGym, onOpenGym }: Props) {
       </div>
 
       <div className="cal-legend">
-        <span><i className="cal-legend__box cal-legend__box--planned" /> Pianificato (trascina per spostare)</span>
+        <span><i className="cal-legend__box cal-legend__box--planned" /> In programma (trascina per spostare)</span>
         <span><i className="cal-legend__box cal-legend__box--done" /> Svolto</span>
-        <span><i className="cal-chip__dot cal-chip__dot--good" /> compliance 80–120%</span>
-        <span><i className="cal-chip__dot cal-chip__dot--warn" /> 50–80% / 120–140%</span>
-        <span><i className="cal-chip__dot cal-chip__dot--bad" /> fuori target</span>
+        <span><i className="cal-chip__dot cal-chip__dot--good" /> Come da piano</span>
+        <span><i className="cal-chip__dot cal-chip__dot--warn" /> Un po' diverso</span>
+        <span><i className="cal-chip__dot cal-chip__dot--bad" /> Lontano dal piano</span>
       </div>
 
-      <div className="calendar-day-panel">
-        <h3>
-          {new Date(`${selectedDate}T12:00:00`).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" })}
-          {pmcByDate.get(selectedDate) && (
-            <small className="cal-day-pmc">
-              {" "}
-              · CTL {Math.round(pmcByDate.get(selectedDate)!.ctl)} · TSB {Math.round(pmcByDate.get(selectedDate)!.tsb)}
-            </small>
-          )}
-        </h3>
-        {lifeBlocksForDate(lifeBlocks, selectedDate).length > 0 && (
-          <div className="life-block-list">
-            {lifeBlocksForDate(lifeBlocks, selectedDate).map((b) => (
-              <p key={b.id} className="life-block-pill">
-                {b.label}
-              </p>
-            ))}
-          </div>
-        )}
-        {dayEntries.length === 0 ? (
-          <p className="muted-copy">Nessuna sessione per questo giorno.</p>
-        ) : (
-          <ul className="calendar-entry-list">
-            {dayEntries.map((entry) => (
-              <li key={entry.id} className={`calendar-entry ${selectedEntryId === entry.id ? "calendar-entry--selected" : ""}`}>
-                <button type="button" className="calendar-entry__select" onClick={() => setSelectedEntryId((prev) => (prev === entry.id ? null : entry.id))}>
-                  <i className="cal-entry-swatch" style={{ background: sessionColor(entry) }} />
-                  <strong>{entry.title}</strong>
-                  <span>
-                    {entry.entryType === "planned" ? "Programmato" : entry.entryType === "imported" ? "Importato" : "Completato"}
-                    {entry.externalSource === "strava" && entry.externalId ? (
-                      <>
-                        {" · "}
-                        <button type="button" className="rich-text__link" onClick={() => void openExternalUrl(`https://www.strava.com/activities/${entry.externalId}`)}>
-                          Strava
-                        </button>
-                      </>
-                    ) : null}
-                    {entry.durationSecs ? ` · ${formatDuration(entry.durationSecs)}` : ""}
-                    {entry.entryType === "planned" && entry.plannedTss ? ` · ${Math.round(entry.plannedTss)} TSS previsti` : ""}
-                    {entry.entryType !== "planned" && entry.tss ? ` · ${Math.round(entry.tss)} TSS` : ""}
-                    {entry.np ? ` · NP ${entry.np} W` : entry.avgPower ? ` · ${entry.avgPower} W` : ""}
-                  </span>
-                </button>
-                {entry.entryType === "planned" && entry.workoutId && ((onStartGym && gymOf(entry)) || (workoutById.has(entry.workoutId) && onStartWorkout)) && (
-                  <button type="button" className="btn btn--primary btn--small" onClick={() => startEntry(entry)}>
-                    Avvia
-                  </button>
-                )}
-                {entry.entryType === "planned" && entry.workoutId && entry.sport !== "strength" && !isGymEntry(entry) && (
-                  <ZwiftButton workout={workoutById.get(entry.workoutId)} />
-                )}
-                <button type="button" className="btn btn--ghost btn--small" onClick={() => void handleDelete(entry)}>
-                  Elimina
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {selectedEntry && (
-          <div className="cal-entry-detail">
-            <EntryMetricsGrid entry={selectedEntry} profile={profile} />
-            {selectedEntry.entryType === "planned" && (
-              <label className="cal-move">
-                Sposta a
-                <input
-                  type="date"
-                  min={today}
-                  value={selectedEntry.date}
-                  onChange={(e) => e.target.value && void moveEntry(selectedEntry.id, e.target.value)}
-                />
-              </label>
-            )}
-            {selectedEntry.entryType === "planned" && gymOf(selectedEntry) && (
-              <ul className="gym-cal-exlist">
-                {gymOf(selectedEntry)!.exercises.map((e) => (
-                  <li key={e.id}>
-                    <span>{e.name}</span>
-                    <small>{exerciseDose(e)}</small>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {selectedEntry.notes &&
-              (isRoadSheetNote(selectedEntry.notes) ? (
-                <RoadSheet text={selectedEntry.notes} />
-              ) : (
-                <p className="muted-copy">{selectedEntry.notes.replace(/^Coach WattLab ·\s*/, "")}</p>
+      <div className="cal-columns">
+        <Card
+          className="cal-dayview"
+          title={<span className="cal-dayview__title">{new Date(`${selectedDate}T12:00:00`).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" })}</span>}
+          actions={
+            dayPmc && (
+              <span className="muted-copy num">
+                CTL {Math.round(dayPmc.ctl)} · TSB {Math.round(dayPmc.tsb)}
+              </span>
+            )
+          }
+        >
+          {dayLife.length > 0 && (
+            <ul className="chip-row cal-life">
+              {dayLife.map((b) => (
+                <li key={b.id} className="chip">
+                  {b.label}
+                </li>
               ))}
-            {selectedEntry.feel && <p className="muted-copy">Sensazioni: {selectedEntry.feel}</p>}
-            {selectedEntry.coachComment && (
-              <div className="eval-card eval-card--compact">
-                <p className="eyebrow">Commento coach</p>
-                <RichText text={selectedEntry.coachComment} className="rich-text--prose" />
-              </div>
-            )}
-            {selectedEntry.series && selectedEntry.series.length > 0 && (
-              <div className="calendar-series-chart">
-                <p className="eyebrow">Andamento · {selectedEntry.title}</p>
-                <SessionSeriesChart series={selectedEntry.series} />
-              </div>
-            )}
-          </div>
-        )}
+            </ul>
+          )}
+          {dayEntries.length === 0 ? (
+            <p className="muted-copy cal-nothing">Niente in programma.</p>
+          ) : (
+            <ul className="list cal-entries">
+              {dayEntries.map((entry) => (
+                <li key={entry.id} className={`list__item cal-entry${selectedEntryId === entry.id ? " cal-entry--selected" : ""}`}>
+                  <div className="list__main">
+                    <button type="button" className="cal-entry__select" aria-expanded={selectedEntryId === entry.id} onClick={() => setSelectedEntryId((prev) => (prev === entry.id ? null : entry.id))}>
+                      <i className="cal-swatch" style={{ background: entry.sport ? sportColor(entry.sport) : sessionColor(entry) }} />
+                      <strong>{entry.title}</strong>
+                    </button>
+                    <span className="list__sub num">
+                      {entry.entryType === "planned" ? "In programma" : entry.entryType === "imported" ? "Importato" : "Completato"}
+                      {entry.durationSecs ? ` · ${formatDuration(entry.durationSecs)}` : ""}
+                      {entry.entryType === "planned" && entry.plannedTss ? ` · ${Math.round(entry.plannedTss)} TSS previsti` : ""}
+                      {entry.entryType !== "planned" && entry.tss ? ` · ${Math.round(entry.tss)} TSS` : ""}
+                      {entry.np ? ` · NP ${entry.np} W` : entry.avgPower ? ` · ${entry.avgPower} W` : ""}
+                      {entry.externalSource === "strava" && entry.externalId ? (
+                        <>
+                          {" · "}
+                          <button type="button" className="rich-text__link" onClick={() => void openExternalUrl(`https://www.strava.com/activities/${entry.externalId}`)}>
+                            Strava
+                          </button>
+                        </>
+                      ) : null}
+                    </span>
+                  </div>
+                  <div className="list__side">
+                    {canStart(entry) && (
+                      <button type="button" className={entry.id === primaryStartId ? "btn btn--primary" : "btn"} onClick={() => startEntry(entry)}>
+                        Avvia
+                      </button>
+                    )}
+                    {entry.entryType === "planned" && entry.workoutId && entry.sport !== "strength" && !isGymEntry(entry) && (
+                      <ZwiftButton workout={workoutById.get(entry.workoutId)} />
+                    )}
+                    <button type="button" className="btn btn--ghost btn--small" onClick={() => void handleDelete(entry)}>
+                      Elimina
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
 
-        <div className="gym-newsession">
-          <p className="eyebrow">Nuova sessione</p>
-          <div className="mode-tabs">
-            {(["rulli", "strada", "palestra"] as NewTab[]).map((t) => (
-              <button key={t} type="button" className={`mode-tab${newTab === t ? " mode-tab--active" : ""}`} onClick={() => setNewTab(t)}>
-                {t === "rulli" ? "Rulli" : t === "strada" ? "Strada" : "Palestra"}
-              </button>
-            ))}
-          </div>
-
-          {newTab === "rulli" && workouts.length > 0 && (
-            <div className="plan-row">
-              <select value={planWorkoutId} onChange={(e) => setPlanWorkoutId(e.target.value)}>
-                {workouts.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
+          {selectedEntry && (
+            <div className="cal-detail">
+              <EntryMetricsGrid entry={selectedEntry} profile={profile} />
+              {selectedEntry.entryType === "planned" && (
+                <label className="field cal-move">
+                  <span>Sposta a</span>
+                  <input
+                    type="date"
+                    min={today}
+                    value={selectedEntry.date}
+                    onChange={(e) => e.target.value && void moveEntry(selectedEntry.id, e.target.value)}
+                  />
+                </label>
+              )}
+              {selectedEntry.entryType === "planned" && gymOf(selectedEntry) && (
+                <ul className="gym-cal-exlist">
+                  {gymOf(selectedEntry)!.exercises.map((e) => (
+                    <li key={e.id}>
+                      <span>{e.name}</span>
+                      <small>{exerciseDose(e)}</small>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {selectedEntry.notes &&
+                (isRoadSheetNote(selectedEntry.notes) ? (
+                  <RoadSheet text={selectedEntry.notes} />
+                ) : (
+                  <p className="muted-copy">{selectedEntry.notes.replace(/^Coach WattLab ·\s*/, "")}</p>
                 ))}
-              </select>
-              <button type="button" className="btn btn--primary btn--small" onClick={() => void handlePlan()}>
-                Programma il {selectedDate.slice(8)}/{selectedDate.slice(5, 7)}
-              </button>
+              {selectedEntry.feel && <p className="muted-copy">Sensazioni: {selectedEntry.feel}</p>}
+              {selectedEntry.coachComment && (
+                <div className="cal-note">
+                  <h4>Il coach</h4>
+                  <RichText text={selectedEntry.coachComment} className="rich-text--prose" />
+                </div>
+              )}
+              {selectedEntry.series && selectedEntry.series.length > 0 && (
+                <div className="cal-series">
+                  <SessionSeriesChart series={selectedEntry.series} />
+                </div>
+              )}
             </div>
           )}
+        </Card>
+
+        <Card title="Nuova seduta" className="cal-new">
+          <Tabs
+            label="Tipo di seduta"
+            items={[
+              { id: "rulli", label: "Rulli" },
+              { id: "strada", label: "Strada" },
+              { id: "palestra", label: "Palestra" },
+            ]}
+            value={newTab}
+            onChange={setNewTab}
+          />
+
+          {newTab === "rulli" &&
+            (workouts.length > 0 ? (
+              <>
+                <label className="field">
+                  <span>Allenamento</span>
+                  <select value={planWorkoutId} onChange={(e) => setPlanWorkoutId(e.target.value)}>
+                    {workouts.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button type="button" className={planClass} onClick={() => void handlePlan()}>
+                  {planLabel}
+                </button>
+              </>
+            ) : (
+              <p className="muted-copy">Nessun allenamento salvato.</p>
+            ))}
 
           {newTab === "strada" && (
-            <div className="gym-form">
-              <label>
+            <div className="cal-form">
+              <label className="field cal-form__wide">
                 <span>Titolo</span>
                 <input type="text" value={roadTitle} onChange={(e) => setRoadTitle(e.target.value)} />
               </label>
-              <label>
+              <label className="field">
                 <span>Durata (min)</span>
                 <input type="number" min={10} step={5} value={roadMin} onChange={(e) => setRoadMin(e.target.value)} />
               </label>
-              <label>
-                <span>Tipo sessione</span>
+              <label className="field">
+                <span>Tipo</span>
                 <select value={roadType} onChange={(e) => setRoadType(e.target.value)}>
                   <option value="">Libera</option>
                   {SESSION_TYPE_KEYS.map((k: SessionType) => (
@@ -686,12 +732,12 @@ export function CalendarPage({ onStartWorkout, onStartGym, onOpenGym }: Props) {
                   ))}
                 </select>
               </label>
-              <label className="gym-form__wide">
+              <label className="field cal-form__wide">
                 <span>Note</span>
                 <input type="text" value={roadNotes} placeholder="Es. 3×10' in salita a soglia" onChange={(e) => setRoadNotes(e.target.value)} />
               </label>
               {workouts.length > 0 && (
-                <label className="gym-form__wide">
+                <label className="field cal-form__wide">
                   <span>Struttura da allenamento (opzionale)</span>
                   <select value={roadWorkoutId} onChange={(e) => setRoadWorkoutId(e.target.value)}>
                     <option value="">Nessuna</option>
@@ -703,16 +749,17 @@ export function CalendarPage({ onStartWorkout, onStartGym, onOpenGym }: Props) {
                   </select>
                 </label>
               )}
-              <button type="button" className="btn btn--primary btn--small" onClick={() => void handlePlanRoad()}>
-                Programma il {selectedDate.slice(8)}/{selectedDate.slice(5, 7)}
+              <button type="button" className={`${planClass} cal-form__wide`} onClick={() => void handlePlanRoad()}>
+                {planLabel}
               </button>
             </div>
           )}
 
           {newTab === "palestra" && (
-            <div className="plan-row">
+            <>
               {gymWorkouts.length > 0 ? (
-                <>
+                <label className="field">
+                  <span>Scheda</span>
                   <select value={gymPlanId} onChange={(e) => setGymPlanId(e.target.value)}>
                     {gymWorkouts.map((w) => (
                       <option key={w.id} value={w.id}>
@@ -720,28 +767,26 @@ export function CalendarPage({ onStartWorkout, onStartGym, onOpenGym }: Props) {
                       </option>
                     ))}
                   </select>
-                  <button type="button" className="btn btn--primary btn--small" onClick={() => void handlePlanGym()}>
-                    Programma il {selectedDate.slice(8)}/{selectedDate.slice(5, 7)}
-                  </button>
-                </>
+                </label>
               ) : (
                 <p className="muted-copy">Nessuna scheda disponibile.</p>
               )}
-              {onOpenGym && (
-                <button type="button" className="btn btn--ghost btn--small" onClick={onOpenGym}>
-                  Crea o modifica schede
-                </button>
-              )}
-            </div>
+              <div className="cal-row">
+                {gymWorkouts.length > 0 && (
+                  <button type="button" className={planClass} onClick={() => void handlePlanGym()}>
+                    {planLabel}
+                  </button>
+                )}
+                {onOpenGym && (
+                  <button type="button" className="btn btn--ghost" onClick={onOpenGym}>
+                    Crea o modifica schede
+                  </button>
+                )}
+              </div>
+            </>
           )}
-        </div>
+        </Card>
       </div>
-
-      {error && (
-        <p className="error-banner" onClick={() => setError(null)}>
-          {error}
-        </p>
-      )}
 
       {ghost && dragId && (
         <div className="cal-ghost" style={{ left: ghost.x + 12, top: ghost.y + 12 }}>

@@ -398,7 +398,7 @@ export function GymPlayer({ workout, plannedEntry, resume, onExit, onSaved }: Pr
 
   if (!item || !exercise) {
     return (
-      <div className="panel">
+      <div className="card">
         <p className="muted-copy">Questa scheda non ha esercizi.</p>
         <button type="button" className="btn btn--ghost" onClick={onExit}>
           Indietro
@@ -409,12 +409,16 @@ export function GymPlayer({ workout, plannedEntry, resume, onExit, onSaved }: Pr
 
   if (st.phase === "finished") {
     return (
-      <div className="gym-player gym-player--finished">
-        <p className="eyebrow">Seduta finita</p>
-        <h2>{workout.name}</h2>
-        <div className="gym-finish-stats">
+      <div className="card gym-player gym-player--finished">
+        <div>
+          <h2>Seduta finita</h2>
+          <p className="muted-copy">{workout.name}</p>
+        </div>
+        <div className="gym-finish-stats num">
           <div>
-            <strong>{doneSets}/{totalSets}</strong>
+            <strong>
+              {doneSets}/{totalSets}
+            </strong>
             <span>serie</span>
           </div>
           <div>
@@ -428,25 +432,33 @@ export function GymPlayer({ workout, plannedEntry, resume, onExit, onSaved }: Pr
             </div>
           )}
         </div>
-        <p className="gym-label">Quanto è stata dura? (1 facile · 10 massimo)</p>
-        <div className="gym-rpe">
+        <p className="gym-label" id="gym-rpe">
+          Quanto è stata dura? 1 facile, 10 massimo
+        </p>
+        <div className="gym-rpe num" role="group" aria-labelledby="gym-rpe">
           {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-            <button key={n} type="button" className={`gym-rpe__btn${rpe === n ? " gym-rpe__btn--on" : ""}`} onClick={() => setRpe(n)}>
+            <button
+              key={n}
+              type="button"
+              className={`gym-rpe__btn${rpe === n ? " gym-rpe__btn--on" : ""}`}
+              aria-pressed={rpe === n}
+              onClick={() => setRpe(n)}
+            >
               {n}
             </button>
           ))}
         </div>
-        <label className="form-row">
+        <label className="field">
           <span>Note (facoltative)</span>
           <input type="text" value={note} placeholder="Es. squat pesante, ginocchio ok" onChange={(e) => setNote(e.target.value)} />
         </label>
         <div className="gym-player__actions">
-          <button type="button" className="btn btn--primary" disabled={saving} onClick={() => void save()}>
+          <button type="button" className="btn btn--primary btn--large" disabled={saving} onClick={() => void save()}>
             {saving ? "Salvo…" : "Salva nel calendario"}
           </button>
           <button
             type="button"
-            className="btn btn--ghost"
+            className="btn btn--ghost btn--large"
             onClick={() => {
               clearSavedGymSession();
               onExit();
@@ -470,17 +482,18 @@ export function GymPlayer({ workout, plannedEntry, resume, onExit, onSaved }: Pr
   const sideLabel = shownItem.side ? (shownItem.side === 1 ? " · primo lato" : " · secondo lato") : shown.perSide ? " per lato" : "";
 
   return (
-    <div className={`gym-player gym-player--${st.phase}`}>
+    <div className={`card gym-player gym-player--${st.phase}`}>
       <div className="gym-player__top">
         <button type="button" className="btn btn--ghost btn--small" onClick={onExit}>
           ← Esci
         </button>
-        <span className="gym-player__progress">
+        <span className="gym-player__progress num">
           {doneSets}/{totalSets} serie
         </span>
         <button
           type="button"
           className={`btn btn--ghost btn--small${voice ? " btn--active" : ""}`}
+          aria-pressed={voice}
           onClick={() => {
             const v = !voice;
             setVoice(v);
@@ -497,38 +510,38 @@ export function GymPlayer({ workout, plannedEntry, resume, onExit, onSaved }: Pr
 
       <p className="gym-player__phase">
         {phaseLabel}
-        {upcoming ? " · poi:" : ""}
+        {upcoming ? ", poi" : ""}
       </p>
       <h2 className="gym-player__name">{shown.name}</h2>
-      <p className="gym-player__set">
+      <p className="gym-player__set num">
         Serie {shownItem.set} di {shown.sets} · {shown.durationSecs ? `${shown.durationSecs}″` : `${shown.reps ?? 10} ripetizioni`}
         {sideLabel}
         {shown.loadKg ? ` · ${shown.loadKg} kg` : shown.loadNote ? ` · ${shown.loadNote}` : ""}
       </p>
 
       <div className="gym-player__stage">
-        <ExerciseFigure figure={shown.figure} loaded={hasLoad(shown)} size={170} still={st.phase === "rest"} />
+        <ExerciseFigure figure={shown.figure} loaded={hasLoad(shown)} size={180} still={st.phase === "rest"} />
         {timed ? (
-          <div className={`gym-player__clock${left <= 3 && !paused ? " gym-player__clock--hot" : ""}`}>{clock(left)}</div>
+          <div className={`gym-player__clock num${left <= 3 && !paused ? " gym-player__clock--hot" : ""}`}>{clock(left)}</div>
         ) : waitingTap ? (
-          <div className="gym-player__clock gym-player__clock--reps">{e.reps ?? 10}×</div>
+          <div className="gym-player__clock gym-player__clock--reps num">{e.reps ?? 10}×</div>
         ) : null}
       </div>
 
       {st.phase === "ready" && (
         <button type="button" className="btn btn--primary gym-player__main" onClick={play}>
-          ▶ {st.startedAt ? "Riprendi" : "Play"} · {PREP_SECS} secondi e si parte
+          {st.startedAt ? "Riprendi" : "Inizia"}
         </button>
       )}
       {waitingTap && (
         <button type="button" className="btn btn--primary gym-player__main" onClick={() => setSt((s) => completeWork(s))}>
-          ✓ Serie fatta
+          Serie fatta
         </button>
       )}
       {timed && (
         <div className="gym-player__actions">
           <button type="button" className="btn btn--primary" onClick={togglePause}>
-            {paused ? "▶ Riprendi" : "❚❚ Pausa"}
+            {paused ? "Riprendi" : "Pausa"}
           </button>
           {st.phase === "rest" && (
             <button type="button" className="btn btn--ghost" onClick={() => setSt((s) => (s.endsAt ? { ...s, endsAt: s.endsAt + 15000 } : s))}>
@@ -549,7 +562,7 @@ export function GymPlayer({ workout, plannedEntry, resume, onExit, onSaved }: Pr
       )}
 
       {st.phase !== "rest" && (
-        <div className="gym-tweaks">
+        <div className="gym-tweaks num">
           {!e.durationSecs && (
             <div className="gym-stepper">
               <button type="button" onClick={() => tweak("reps", -1)} aria-label="Meno ripetizioni">−</button>
@@ -567,10 +580,10 @@ export function GymPlayer({ workout, plannedEntry, resume, onExit, onSaved }: Pr
 
       {shown.description && <p className="gym-player__how">{shown.description}</p>}
       <div className="gym-player__links">
-        <button type="button" className="rich-text__link" onClick={() => void openExternalUrl(shown.videoUrl ?? videoSearchUrl(shown.name))}>
-          {shown.videoUrl ? "▶ Guarda il video" : "Cerca un video dell'esercizio"}
+        <button type="button" className="btn btn--ghost btn--small" onClick={() => void openExternalUrl(shown.videoUrl ?? videoSearchUrl(shown.name))}>
+          {shown.videoUrl ? "Guarda il video" : "Cerca un video"}
         </button>
-        <button type="button" className="rich-text__link" onClick={() => setShowList((v) => !v)}>
+        <button type="button" className="btn btn--ghost btn--small" aria-expanded={showList} onClick={() => setShowList((v) => !v)}>
           {showList ? "Nascondi la scheda" : "Tutta la scheda"}
         </button>
       </div>
@@ -588,7 +601,7 @@ export function GymPlayer({ workout, plannedEntry, resume, onExit, onSaved }: Pr
       </div>
 
       {showList && (
-        <ol className="gym-checklist">
+        <ol className="gym-checklist num">
           {workout.exercises.map((_, ex) => {
             const ce = current(ex);
             const firstIdx = items.findIndex((it) => it.ex === ex && !st.logs[logKey(it)]?.done);

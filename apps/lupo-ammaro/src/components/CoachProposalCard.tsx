@@ -1,4 +1,5 @@
 import type { CoachProposal } from "../types";
+import "../styles/coach-today.css";
 
 interface Props {
   proposal: CoachProposal;
@@ -11,8 +12,7 @@ export function CoachProposalCard({ proposal, busy, onApply, onDismiss }: Props)
   // Proposta solo informativa (nessuna modifica al piano): basta un "Ok".
   const infoOnly = proposal.planPatch.length === 0;
   return (
-    <div className="proposal-card" role="group" aria-label="Proposta del coach">
-      <p className="eyebrow">Proposta coach</p>
+    <div className="card card--accent proposal-card" role="group" aria-label="Proposta del coach">
       <h3>{proposal.title}</h3>
       <p className="muted-copy">{proposal.reason}</p>
       <div className="proposal-card__actions">

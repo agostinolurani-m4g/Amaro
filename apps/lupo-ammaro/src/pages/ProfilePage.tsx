@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Alert, Card, PageHeader, Switch, ThemeSwitch } from "../components/ui";
 import { getProfile, saveProfile } from "../hooks/useStorage";
 import {
   connectStrava,
@@ -10,6 +11,7 @@ import { syncStrava } from "../lib/stravaSync";
 import { amaroJson } from "../lib/amaroAuth";
 import type { StravaStatus } from "../hooks/useStrava";
 import type { AmaroMember, UserProfile } from "../types";
+import "../styles/progress.css";
 
 interface ProfilePageProps {
   member?: AmaroMember;
@@ -86,161 +88,108 @@ export function ProfilePage({ member, onLogout }: ProfilePageProps) {
     }
   }
 
+  function numberField(key: "birthYear" | "hrMax" | "hrRest" | "lthr" | "lthrRun", label: string, min: number, max: number) {
+    return (
+      <label className="field">
+        <span>{label}</span>
+        <input
+          type="number"
+          inputMode="numeric"
+          min={min}
+          max={max}
+          value={profile[key] ?? ""}
+          placeholder="opzionale"
+          onChange={(e) => setProfile({ ...profile, [key]: e.target.value ? Number(e.target.value) : undefined })}
+        />
+      </label>
+    );
+  }
+
   return (
     <section className="page profile-page">
-      <header className="hero hero--compact">
-        <p className="eyebrow">Impostazioni</p>
-        <h1>Profilo</h1>
-        <p className="hero__copy">
-          Altezza, peso e FTP servono per calcolare i target degli allenamenti strutturati.
-        </p>
-        {member && (
-          <p className="muted-copy">
-            Accesso tesserato: {member.email}
-          </p>
-        )}
-      </header>
+      <PageHeader title="Profilo" sub={member?.email} />
 
-      <div className="form-panel">
-        <label className="form-row">
-          <span>Nome</span>
-          <input
-            type="text"
-            value={profile.name}
-            onChange={(e) => setProfile({ ...profile, name: e.target.value })}
-            placeholder="Il tuo nome"
-          />
-        </label>
-
-        <label className="form-row">
-          <span>Altezza (cm)</span>
-          <input
-            type="number"
-            min={120}
-            max={230}
-            value={profile.heightCm}
-            onChange={(e) =>
-              setProfile({ ...profile, heightCm: Number(e.target.value) })
-            }
-          />
-        </label>
-
-        <label className="form-row">
-          <span>Peso (kg)</span>
-          <input
-            type="number"
-            min={30}
-            max={200}
-            step={0.1}
-            value={profile.weightKg}
-            onChange={(e) =>
-              setProfile({ ...profile, weightKg: Number(e.target.value) })
-            }
-          />
-        </label>
-
-        <label className="form-row">
-          <span>FTP (W)</span>
-          <input
-            type="number"
-            min={50}
-            max={500}
-            step={5}
-            value={profile.ftpWatts}
-            onChange={(e) =>
-              setProfile({ ...profile, ftpWatts: Number(e.target.value) })
-            }
-          />
-        </label>
-
-        <label className="form-row">
-          <span>Sesso</span>
-          <select
-            value={profile.sex ?? ""}
-            onChange={(e) => setProfile({ ...profile, sex: (e.target.value || undefined) as UserProfile["sex"] })}
-          >
-            <option value="">Non indicato</option>
-            <option value="m">Uomo</option>
-            <option value="f">Donna</option>
-          </select>
-        </label>
-
-        {(
-          [
-            ["birthYear", "Anno di nascita", 1930, 2020],
-            ["hrMax", "FC massima (bpm)", 120, 230],
-            ["hrRest", "FC a riposo (bpm)", 30, 100],
-            ["lthr", "FC di soglia LTHR bici (bpm)", 100, 210],
-            ["lthrRun", "FC di soglia corsa (bpm)", 100, 220],
-          ] as const
-        ).map(([key, label, min, max]) => (
-          <label key={key} className="form-row">
-            <span>{label}</span>
-            <input
-              type="number"
-              min={min}
-              max={max}
-              value={profile[key] ?? ""}
-              placeholder="opzionale"
-              onChange={(e) => setProfile({ ...profile, [key]: e.target.value ? Number(e.target.value) : undefined })}
-            />
-          </label>
-        ))}
-        <p className="muted-copy">
-          LTHR = FC media degli ultimi 20' di un test di 30' da solo. Serve per zone FC e TSS da frequenza cardiaca. I test del
-          lattato si inseriscono nella pagina Analisi.
-        </p>
-
-        <div className="profile-stats">
-          <div className="summary-stat">
-            <span>W/kg</span>
-            <strong>{(profile.ftpWatts / profile.weightKg).toFixed(2)}</strong>
+      <div className="profile-grid">
+        <form
+          className="card"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleSave();
+          }}
+          noValidate
+        >
+          <div className="card__head">
+            <h3>I tuoi dati</h3>
+            <span className="profile-derived num">
+              {(profile.ftpWatts / profile.weightKg).toFixed(2)} W/kg · BMI {(profile.weightKg / Math.pow(profile.heightCm / 100, 2)).toFixed(1)}
+            </span>
           </div>
-          <div className="summary-stat">
-            <span>BMI</span>
-            <strong>
-              {(
-                profile.weightKg /
-                Math.pow(profile.heightCm / 100, 2)
-              ).toFixed(1)}
-            </strong>
-          </div>
-        </div>
 
-        <button type="button" className="btn btn--primary" onClick={() => void handleSave()}>
-          Salva profilo
-        </button>
-        {onLogout && (
-          <button type="button" className="btn btn--ghost" onClick={onLogout}>
-            Esci dall&apos;account
+          <div className="profile-fields">
+            <label className="field profile-fields__wide">
+              <span>Nome</span>
+              <input type="text" value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} placeholder="Il tuo nome" />
+            </label>
+            <label className="field">
+              <span>FTP (W)</span>
+              <input type="number" inputMode="numeric" min={50} max={500} step={5} value={profile.ftpWatts} onChange={(e) => setProfile({ ...profile, ftpWatts: Number(e.target.value) })} />
+            </label>
+            <label className="field">
+              <span>Peso (kg)</span>
+              <input type="number" inputMode="decimal" min={30} max={200} step={0.1} value={profile.weightKg} onChange={(e) => setProfile({ ...profile, weightKg: Number(e.target.value) })} />
+            </label>
+            <label className="field">
+              <span>Altezza (cm)</span>
+              <input type="number" inputMode="numeric" min={120} max={230} value={profile.heightCm} onChange={(e) => setProfile({ ...profile, heightCm: Number(e.target.value) })} />
+            </label>
+            <label className="field">
+              <span>Sesso</span>
+              <select value={profile.sex ?? ""} onChange={(e) => setProfile({ ...profile, sex: (e.target.value || undefined) as UserProfile["sex"] })}>
+                <option value="">Non indicato</option>
+                <option value="m">Uomo</option>
+                <option value="f">Donna</option>
+              </select>
+            </label>
+            {numberField("birthYear", "Anno di nascita", 1930, 2020)}
+            {numberField("hrMax", "FC massima (bpm)", 120, 230)}
+            {numberField("hrRest", "FC a riposo (bpm)", 30, 100)}
+            {numberField("lthr", "LTHR bici (bpm)", 100, 210)}
+            {numberField("lthrRun", "Soglia corsa (bpm)", 100, 220)}
+          </div>
+
+          <details className="lab-more">
+            <summary>Cos'è la LTHR</summary>
+            <p>
+              La FC media degli ultimi 20' di un test di 30' da solo: serve per le zone FC e il TSS da frequenza cardiaca. I test del
+              lattato si inseriscono in Analisi.
+            </p>
+          </details>
+
+          <button type="submit" className="btn btn--primary profile-save">
+            Salva profilo
           </button>
-        )}
-        {saved && <p className="success-banner">Profilo salvato</p>}
-        {error && <p className="error-banner">{error}</p>}
-      </div>
+          {saved && <Alert tone="ok">Profilo salvato</Alert>}
+          {error && <Alert>{error}</Alert>}
+        </form>
 
-      <div className="form-panel integration-panel">
-        <h2>Strava</h2>
-        <p className="muted-copy">
-          Collega Strava per caricare le sessioni indoor e leggere strada, MTB e corsa nel calendario e nel coach.
-        </p>
-
-        <div className="integration-actions">
-          {stravaStatus?.connected ? (
-            <>
-              <button type="button" className="btn btn--ghost" disabled={stravaBusy} onClick={() => void handleDisconnectStrava()}>
-                Disconnetti
-              </button>
-              {!stravaStatus.canRead && (
-                <button type="button" className="btn btn--primary" disabled={stravaBusy} onClick={() => void handleConnectStrava()}>
-                  Ricollega per la lettura
-                </button>
-              )}
-              {stravaStatus.canRead && (
-                <button
-                  type="button"
-                  className="btn btn--primary"
-                  disabled={stravaBusy}
+        <div>
+          <Card
+            title="Strava"
+            actions={stravaStatus?.connected && <span className="chip chip--ok">Collegato</span>}
+          >
+            <div className="profile-actions">
+              {stravaStatus?.connected ? (
+                <>
+                  {!stravaStatus.canRead && (
+                    <button type="button" className="btn btn--tonal" disabled={stravaBusy} onClick={() => void handleConnectStrava()}>
+                      Ricollega per la lettura
+                    </button>
+                  )}
+                  {stravaStatus.canRead && (
+                    <button
+                      type="button"
+                      className="btn btn--tonal"
+                      disabled={stravaBusy}
                   onClick={() => {
                     setStravaBusy(true);
                     setSyncNote(null);
@@ -253,33 +202,14 @@ export function ProfilePage({ member, onLogout }: ProfilePageProps) {
                       .finally(() => setStravaBusy(false));
                   }}
                 >
-                  {stravaBusy ? "Sincronizzo…" : "Sincronizza ora"}
-                </button>
-              )}
-            </>
-          ) : (
-            <button
-              type="button"
-              className="btn btn--primary"
-              disabled={stravaBusy || stravaStatus?.configured === false}
-              onClick={() => void handleConnectStrava()}
-            >
-              {stravaBusy ? "In attesa di autorizzazione…" : "Collega Strava"}
-            </button>
-          )}
-        </div>
-
-        {stravaStatus?.connected && !stravaStatus.canRead && (
-          <p className="error-banner">
-            Strava è collegato solo in scrittura. Premi «Ricollega per la lettura» e autorizza le attività.
-          </p>
-        )}
-
-        {stravaStatus?.canRead && (
-          <button
-            type="button"
-            className="btn btn--ghost btn--small"
-            disabled={stravaBusy}
+                      {stravaBusy ? "Sincronizzo…" : "Sincronizza ora"}
+                    </button>
+                  )}
+                  {stravaStatus.canRead && (
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={stravaBusy}
             onClick={() => {
               setStravaBusy(true);
               void amaroJson<{ athlete?: { weight?: number; ftp?: number } }>("/api/wattlab/strava/athlete")
@@ -309,32 +239,52 @@ export function ProfilePage({ member, onLogout }: ProfilePageProps) {
                 .finally(() => setStravaBusy(false));
             }}
           >
-            Importa peso e FTP da Strava
-          </button>
-        )}
+                      Importa peso e FTP
+                    </button>
+                  )}
+                  <button type="button" className="btn btn--ghost" disabled={stravaBusy} onClick={() => void handleDisconnectStrava()}>
+                    Disconnetti
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn--tonal"
+                  disabled={stravaBusy || stravaStatus?.configured === false}
+                  onClick={() => void handleConnectStrava()}
+                >
+                  {stravaBusy ? "In attesa di autorizzazione…" : "Collega Strava"}
+                </button>
+              )}
+            </div>
 
-        {stravaStatus?.configured === false && (
-          <p className="error-banner">
-            Strava non è ancora configurato sul server Amaro. Contatta la segreteria.
-          </p>
-        )}
+            {stravaStatus?.connected && !stravaStatus.canRead && (
+              <Alert>Strava è collegato solo in scrittura. Premi «Ricollega per la lettura» e autorizza le attività.</Alert>
+            )}
+            {stravaStatus?.configured === false && <Alert>Strava non è ancora configurato sul server Amaro. Contatta la segreteria.</Alert>}
 
-        {stravaStatus?.connected && (
-          <label className="form-row form-row--checkbox">
-            <input
-              type="checkbox"
-              checked={stravaStatus.autoUpload}
-              onChange={(e) => void handleToggleAutoUpload(e.target.checked)}
-            />
-            <span>Carica automaticamente a fine sessione</span>
-          </label>
-        )}
+            {stravaStatus?.connected && (
+              <Switch
+                checked={!!stravaStatus.autoUpload}
+                onChange={(on) => void handleToggleAutoUpload(on)}
+                label="Carica a fine sessione"
+                hint={stravaStatus.athleteId ? `Atleta #${stravaStatus.athleteId}` : undefined}
+              />
+            )}
+            {syncNote && <Alert tone="ok">{syncNote}</Alert>}
+            {stravaError && <Alert>{stravaError}</Alert>}
+          </Card>
 
-        {stravaStatus?.connected && stravaStatus.athleteId && (
-          <p className="success-banner">Collegato come atleta #{stravaStatus.athleteId}</p>
-        )}
-        {syncNote && <p className="success-banner">{syncNote}</p>}
-        {stravaError && <p className="error-banner">{stravaError}</p>}
+          <Card title="Aspetto">
+            <ThemeSwitch />
+          </Card>
+
+          {onLogout && (
+            <button type="button" className="btn btn--ghost btn--block" onClick={onLogout}>
+              Esci dall&apos;account
+            </button>
+          )}
+        </div>
       </div>
     </section>
   );

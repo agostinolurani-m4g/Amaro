@@ -1,0 +1,312 @@
+/* ================= Sessione live: si legge pedalando, a due metri ================= */
+
+.live-page .alert {
+  margin: 0 0 12px;
+}
+
+.live-label {
+  color: var(--muted);
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+
+.card.live-hero {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr 1fr;
+  gap: 8px 24px;
+  align-items: start;
+  padding: 18px 24px;
+  margin-bottom: 12px;
+}
+
+.live-hero__cell {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  min-width: 0;
+}
+
+.live-hero__cell > strong {
+  font-size: clamp(2.8rem, 6.4vw, 5rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.live-hero__cell--power > strong {
+  color: var(--accent);
+  font-size: clamp(5rem, 13vw, 10rem);
+  line-height: 0.95;
+}
+
+.live-hero__cell small {
+  margin-left: 6px;
+  color: var(--faint);
+  font-size: max(1rem, 0.28em);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.live-hero__bar {
+  grid-column: 1 / -1;
+  height: 8px;
+  overflow: hidden;
+  background: var(--elev);
+  border-radius: 999px;
+}
+
+.live-hero__bar div {
+  height: 100%;
+  background: var(--accent);
+}
+
+.live-secondary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.live-secondary .metric__value {
+  font-size: 2.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-secondary .metric__label {
+  font-size: 0.85rem;
+}
+
+.live-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  margin-bottom: 16px;
+}
+
+.live-bar__group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.live-bar__session {
+  margin-left: auto;
+}
+
+.live-bar .btn--large {
+  min-height: 60px;
+  font-size: 1.05rem;
+}
+
+.live-bar__session .btn--primary,
+.live-bar__session .btn--danger {
+  min-width: 160px;
+}
+
+.live-stepper {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn.live-stepper__btn {
+  width: 84px;
+  min-height: 60px;
+  font-size: 1.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-stepper__value {
+  display: grid;
+  justify-items: center;
+  min-width: 116px;
+}
+
+.live-stepper__value strong {
+  font-size: 1.7rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.live-stepper__value small,
+.live-stepper__value button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.82rem;
+}
+
+.live-stepper__value button {
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.card.live-mode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 24px;
+}
+
+.live-mode__seg {
+  flex: 0 0 auto;
+}
+
+.live-slider {
+  display: grid;
+  flex: 1 1 260px;
+  grid-template-columns: auto 1fr 72px;
+  gap: 12px;
+  align-items: center;
+  color: var(--muted);
+}
+
+.live-slider input {
+  width: 100%;
+  min-width: 0;
+}
+
+.live-slider strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Allenamento: blocco, watt e tempo sono già in grande sopra. */
+.live-workout .workout-timeline {
+  margin: 0 0 10px;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+.live-workout .workout-timeline__head {
+  justify-content: flex-end;
+  margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.live-workout .workout-timeline__head h3,
+.live-workout .workout-current {
+  display: none;
+}
+
+.live-workout .workout-timeline__timer {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.live-workout .timeline-list {
+  max-height: 180px;
+  overflow-y: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Grafico */
+.live-chart__bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.chip.live-serie::before {
+  content: "";
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--serie);
+}
+
+.chip.live-serie {
+  color: var(--text);
+}
+
+.chip.live-serie--off {
+  color: var(--faint);
+  --serie: var(--border) !important;
+}
+
+.live-serie--power {
+  --serie: var(--accent);
+}
+
+.live-serie--target {
+  --serie: var(--muted);
+}
+
+.live-serie--cadence {
+  --serie: var(--accent-2);
+}
+
+.live-serie--hr {
+  --serie: var(--c-red);
+}
+
+/* la legenda di uPlot serve solo per leggere i valori sotto il puntatore */
+.live-chart .u-legend {
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.live-chart .power-chart:hover .u-legend {
+  visibility: visible;
+}
+
+.live-chart .u-legend .u-marker {
+  display: none;
+}
+
+.live-physio {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px 20px;
+  margin: 0;
+}
+
+.live-physio dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.live-physio dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 720px) {
+  .card.live-hero {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .live-hero__cell--power {
+    grid-column: 1 / -1;
+  }
+
+  .live-bar__session {
+    margin-left: 0;
+  }
+}
+
+/* i segmenti e i chip non vanno a capo né si allungano in altezza */
+.live-mode .seg button,
+.live-chart .seg button {
+  flex: 0 0 auto;
+  padding: 4px 14px;
+  white-space: nowrap;
+}
+
+.live-chart__bar {
+  align-items: center;
+}

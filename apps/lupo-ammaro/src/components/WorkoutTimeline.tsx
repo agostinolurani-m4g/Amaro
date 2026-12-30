@@ -36,11 +36,8 @@ export function WorkoutTimeline({
   return (
     <div className="workout-timeline">
       <div className="workout-timeline__head">
-        <div>
-          <p className="eyebrow">{simMode ? "Salita · modalità SIM" : "Allenamento"}</p>
-          <h3>{workoutName}</h3>
-        </div>
-        <div className="workout-timeline__timer">
+        <h3>{workoutName}</h3>
+        <div className="workout-timeline__timer num">
           <span>{formatClock(elapsedSecs)}</span>
           <small>/ {formatDuration(total)}</small>
         </div>
@@ -51,7 +48,7 @@ export function WorkoutTimeline({
       </div>
 
       {current ? (
-        <div className="workout-current">
+        <div className="workout-current num">
           <div className="workout-current__main">
             <span className="workout-current__label">{current.label}</span>
             <strong>
@@ -81,7 +78,7 @@ export function WorkoutTimeline({
         <p className="muted-copy">Allenamento completato</p>
       )}
 
-      <div className="timeline-list">
+      <div className="timeline-list num">
         {timeline.map((step) => {
           const active =
             current &&
