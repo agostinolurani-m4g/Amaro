@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
+import { PACERS } from "../../shared/engine/worldPack.mjs";
 import { steadySpeed } from "../../shared/engine/worldPhysics.mjs";
+import { isClimbWorkout, isSimWorkout } from "../lib/climbModel";
+import { flattenWorkout, formatClock } from "../lib/workoutEngine";
+import { JERSEYS, loadWorldProgress, selectJersey, type WorldProgress } from "../lib/worldProgress";
 import { hasMap, loadRoads, pathFor, profileSpan, ROUTE_GROUPS, WORLD_ROUTES, type WorldRoute } from "../world/data";
+import { css } from "../world/pack";
 import type { Light } from "../world/scene";
+import type { Workout } from "../types";
 import "../styles/world.css";
 
 export interface WorldChoice {
@@ -10,11 +16,17 @@ export interface WorldChoice {
   /** Quanto della pendenza vera si sente sul rullo, 0–1. */
   realism: number;
   demo: boolean;
+  /** Il branco di lupi da inseguire. */
+  pack: boolean;
+  /** Allenamento a watt da seguire in ERG; null = salita libera. */
+  workout: Workout | null;
 }
 
 interface WorldPageProps {
   connected: boolean;
   riderKg: number;
+  /** L'allenamento selezionato nell'app, se c'è. */
+  workout?: Workout | null;
   onConnect: () => void;
   onStart: (choice: WorldChoice) => void;
 }
@@ -30,15 +42,16 @@ interface RouteInfo {
 
 const PREFS = "lupo_world_prefs";
 
-function loadPrefs(): { light: Light; realism: number } {
+function loadPrefs(): { light: Light; realism: number; pack: boolean } {
   try {
-    const raw = JSON.parse(localStorage.getItem(PREFS) ?? "{}") as { light?: string; realism?: number };
+    const raw = JSON.parse(localStorage.getItem(PREFS) ?? "{}") as { light?: string; realism?: number; pack?: boolean };
     return {
       light: raw.light === "giorno" ? "giorno" : "enrosadira",
       realism: typeof raw.realism === "number" && raw.realism >= 0 && raw.realism <= 1 ? raw.realism : 0.5,
+      pack: raw.pack !== false,
     };
   } catch {
-    return { light: "enrosadira", realism: 0.5 };
+    return { light: "enrosadira", realism: 0.5, pack: true };
   }
 }
 
@@ -49,8 +62,23 @@ function duration(minutes: number): string {
   return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
 }
 
-export function WorldPage({ connected, riderKg, onConnect, onStart }: WorldPageProps) {
+export function WorldPage({ connected, riderKg, workout, onConnect, onStart }: WorldPageProps) {
   const [prefs, setPrefs] = useState(loadPrefs);
+  const [progress, setProgress] = useState<WorldProgress | null>(null);
+  const [follow, setFollow] = useState(true);
+  // nel mondo si seguono solo gli allenamenti a blocchi di watt
+  const erg =
+    workout && !isClimbWorkout(workout) && !isSimWorkout(workout) && flattenWorkout(workout, 200).length > 0 ? workout : null;
+
+  useEffect(() => {
+    let alive = true;
+    void loadWorldProgress()
+      .then((p) => alive && setProgress(p))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [selected, setSelected] = useState(WORLD_ROUTES[0].id);
   const [info, setInfo] = useState<Record<string, RouteInfo> | null>(null);
   /** Percorsi la cui mappa non si apre: si nascondono, gli altri restano. */
@@ -112,7 +140,9 @@ export function WorldPage({ connected, riderKg, onConnect, onStart }: WorldPageP
   })).filter((g) => g.routes.length > 0);
   const visible = groups.flatMap((g) => g.routes);
   const route = visible.find((r) => r.id === selected) ?? visible[0];
-  const start = (demo: boolean) => route && onStart({ route, light: prefs.light, realism: prefs.realism, demo });
+  const start = (demo: boolean) =>
+    route &&
+    onStart({ route, light: prefs.light, realism: prefs.realism, demo, pack: prefs.pack, workout: follow ? erg : null });
 
   return (
     <section className="page world-page">
@@ -150,6 +180,11 @@ export function WorldPage({ connected, riderKg, onConnect, onStart }: WorldPageP
                   </span>
                   <span className="world-route__note">{r.note}</span>
                   {i && <span className="world-route__time">Circa {duration(i.minutes)} a 2,5 W/kg</span>}
+                  {progress?.records[r.id] && (
+                    <span className="world-route__record">
+                      Tuo record {formatClock(Math.floor(progress.records[r.id].seconds))}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -157,7 +192,62 @@ export function WorldPage({ connected, riderKg, onConnect, onStart }: WorldPageP
         </div>
       ))}
 
+      <h2 className="world-routes__title">La tua maglia</h2>
+      <div className="world-jerseys" role="radiogroup" aria-label="La tua maglia">
+        {JERSEYS.map((j) => {
+          const open = Boolean(progress?.unlocked[j.id]) || j.id === JERSEYS[0].id;
+          const on = (progress?.jersey ?? JERSEYS[0].id) === j.id;
+          return (
+            <button
+              key={j.id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              disabled={!open}
+              className={`world-jersey${on ? " world-jersey--on" : ""}`}
+              onClick={() => void selectJersey(j.id).then(setProgress).catch(() => undefined)}
+            >
+              <svg viewBox="0 0 40 36" aria-hidden>
+                <path d="M12 2 2 8l4 9 5-2v19h18V15l5 2 4-9-10-6c-2 4-14 4-16 0z" fill={css(j.color)} />
+                <rect x="11" y="18" width="18" height="6" fill={css(j.accent)} />
+              </svg>
+              <strong>{j.name}</strong>
+              <span>{open ? j.rule : `Bloccata · ${j.rule}`}</span>
+            </button>
+          );
+        })}
+      </div>
+
       <div className="world-options">
+        {erg && (
+          <fieldset>
+            <legend>Cosa fai</legend>
+            <div className="mode-tabs">
+              {[true, false].map((v) => (
+                <button
+                  key={String(v)}
+                  type="button"
+                  aria-pressed={follow === v}
+                  className={`mode-tab ${follow === v ? "mode-tab--active" : ""}`}
+                  onClick={() => setFollow(v)}
+                >
+                  {v ? `Allenamento: ${erg.name}` : "Salita libera"}
+                </button>
+              ))}
+            </div>
+            {follow && (
+              <p className="muted-copy">
+                Il rullo tiene i watt dei blocchi (ERG); il paesaggio va alla velocità che quei watt danno sulla pendenza vera.
+              </p>
+            )}
+          </fieldset>
+        )}
+        <label className="world-check">
+          <input type="checkbox" checked={prefs.pack} onChange={(e) => setPrefs((p) => ({ ...p, pack: e.target.checked }))} />
+          <span>
+            Il branco: {PACERS.map((p) => `${p.name} ${n1(p.wkg)}`).join(", ")} W/kg. A ruota risparmi.
+          </span>
+        </label>
         <fieldset>
           <legend>Luce</legend>
           <div className="mode-tabs">

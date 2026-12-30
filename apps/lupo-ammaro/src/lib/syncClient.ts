@@ -2,6 +2,8 @@ import { amaroJson } from "./amaroAuth";
 import { browserExportSyncSlice, browserImportSyncSlice } from "./browserStorage";
 import { isTauri } from "./runtime";
 import { mergeSyncBundles, type SyncBundle } from "./syncMerge";
+import { mergeWorldProgress } from "../../shared/engine/worldPackProgress.mjs";
+import type { WorldProgress } from "./worldProgress";
 import type { CalendarEntry, CoachMemory, GymWorkout, LifeBlock, UserProfile, Workout } from "../types";
 import { invoke } from "@tauri-apps/api/core";
 
@@ -14,13 +16,14 @@ async function tauriExportSlice(): Promise<SyncBundle> {
     invoke<UserProfile>("get_profile").catch(() => null),
     invoke<Workout[]>("list_workouts").catch(() => []),
   ]);
-  const [checkins, athleteSettings, chat, lifeBlocks, gymWorkouts, coachMemory] = await Promise.all([
+  const [checkins, athleteSettings, chat, lifeBlocks, gymWorkouts, coachMemory, worldProgress] = await Promise.all([
     invoke<unknown[] | null>("get_doc", { name: "checkins" }).catch(() => []),
     invoke<unknown | null>("get_doc", { name: "athlete_settings" }).catch(() => null),
     invoke<unknown[] | null>("get_doc", { name: "coach_chat" }).catch(() => []),
     invoke<LifeBlock[] | null>("get_doc", { name: "life_blocks" }).catch(() => []),
     invoke<GymWorkout[] | null>("get_doc", { name: "gym_workouts" }).catch(() => []),
     invoke<CoachMemory | null>("get_doc", { name: "coach_memory" }).catch(() => null),
+    invoke<WorldProgress | null>("get_doc", { name: "world_progress" }).catch(() => null),
   ]);
   return {
     calendar,
@@ -32,6 +35,7 @@ async function tauriExportSlice(): Promise<SyncBundle> {
     lifeBlocks: lifeBlocks ?? [],
     gymWorkouts: gymWorkouts ?? [],
     coachMemory: coachMemory ?? null,
+    worldProgress: worldProgress ?? null,
   };
 }
 
@@ -51,6 +55,12 @@ async function tauriImportSlice(bundle: SyncBundle): Promise<void> {
   if (bundle.lifeBlocks) await invoke("save_doc_cmd", { name: "life_blocks", value: bundle.lifeBlocks });
   if (bundle.gymWorkouts) await invoke("save_doc_cmd", { name: "gym_workouts", value: bundle.gymWorkouts });
   if (bundle.coachMemory) await invoke("save_doc_cmd", { name: "coach_memory", value: bundle.coachMemory });
+  if (bundle.worldProgress) {
+    // si rifonde con il documento di adesso: un'uscita salvata durante il sync non va persa
+    const now = await invoke<WorldProgress | null>("get_doc", { name: "world_progress" });
+    const value = mergeWorldProgress(now, bundle.worldProgress);
+    await invoke("save_doc_cmd", { name: "world_progress", value });
+  }
 }
 
 async function localSlice(): Promise<SyncBundle> {
@@ -65,6 +75,7 @@ async function localSlice(): Promise<SyncBundle> {
     lifeBlocks: (slice.lifeBlocks ?? []) as LifeBlock[],
     gymWorkouts: slice.gymWorkouts ?? [],
     coachMemory: slice.coachMemory ?? null,
+    worldProgress: slice.worldProgress ?? null,
     profile: slice.profile,
   };
 }
@@ -83,6 +94,7 @@ async function applySlice(bundle: SyncBundle): Promise<void> {
     lifeBlocks: bundle.lifeBlocks,
     gymWorkouts: bundle.gymWorkouts,
     coachMemory: bundle.coachMemory,
+    worldProgress: bundle.worldProgress,
     profile: (bundle.profile as UserProfile | null | undefined) ?? undefined,
   });
 }

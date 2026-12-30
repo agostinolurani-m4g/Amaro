@@ -27,6 +27,9 @@ export async function downloadEntryFit(entry: CalendarEntry): Promise<string | n
     durationSecs: entry.durationSecs,
     distanceM: entry.distanceM,
     sport: entry.sport,
+    elevationM: entry.elevationM,
+    // le uscite nel mondo 3D si riconoscono dal titolo (con un allenamento, il suo nome viene prima)
+    virtual: entry.title.includes("Amaralta · "),
     points: entry.series ?? [],
   });
   const fileName = fitFileName(entry);

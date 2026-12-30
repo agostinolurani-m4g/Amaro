@@ -1,6 +1,6 @@
 use crate::ble::sensors::SensorList;
 use crate::session::recorder::SessionStatus;
-use crate::session::{ControlMode, SessionSummary, SimulationParams};
+use crate::session::{ControlMode, SessionSummary, SimulationParams, VirtualState};
 use crate::state::AppState;
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
@@ -123,6 +123,16 @@ pub async fn start_session(state: State<'_, AppState>) -> Result<(), String> {
         return Err("Connect a trainer before starting".into());
     }
     state.recorder.lock().await.start();
+    Ok(())
+}
+
+/// Stato del mondo 3D per la registrazione; `None` torna ai dati del rullo.
+#[tauri::command]
+pub async fn set_virtual_state(
+    app_state: State<'_, AppState>,
+    state: Option<VirtualState>,
+) -> Result<(), String> {
+    app_state.recorder.lock().await.set_virtual_state(state);
     Ok(())
 }
 

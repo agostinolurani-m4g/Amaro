@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -110,6 +111,99 @@ def merge_coach_memory(current, incoming):
     }
 
 
+# Gemello di apps/lupo-ammaro/shared/engine/worldPackProgress.mjs (le maglie le ricalcola l'app).
+def _num(value) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 0
+    return value if math.isfinite(value) and value > 0 else 0
+
+
+def _text(value) -> str:
+    return value if isinstance(value, str) else ""
+
+
+def _items(value):
+    return [(k, v) for k, v in value.items() if k] if isinstance(value, dict) else []
+
+
+def _world_splits(points) -> list:
+    if not isinstance(points, list):
+        return []
+
+    def valid(p) -> bool:
+        return (
+            isinstance(p, list)
+            and len(p) >= 2
+            and all(
+                isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and x >= 0
+                for x in p[:2]
+            )
+        )
+
+    clean = [p[:2] for p in points if valid(p)]
+    if len(clean) <= 200:
+        return clean
+    return [clean[int(i * (len(clean) - 1) / 199 + 0.5)] for i in range(200)]
+
+
+def _record_key(rec: dict):
+    return (rec["seconds"], rec["date"], json.dumps(rec["splits"]))
+
+
+def merge_world_progress(current, incoming):
+    """Progressi Amaralta: record migliore, unione delle maglie, contatori per dispositivo al massimo."""
+    sides = [s for s in (current, incoming) if isinstance(s, dict)]
+    if not sides:
+        return None
+    records: dict[str, dict] = {}
+    devices: dict[str, dict] = {}
+    unlocked: dict[str, str] = {}
+    jersey_at, jersey, updated = "", "amaro", ""
+    for side in sides:
+        for route, raw in _items(side.get("records")):
+            if not isinstance(raw, dict) or not _num(raw.get("seconds")):
+                continue
+            rec = {
+                "seconds": raw["seconds"],
+                "date": _text(raw.get("date")),
+                "splits": _world_splits(raw.get("splits")),
+            }
+            if route not in records or _record_key(rec) < _record_key(records[route]):
+                records[route] = rec
+        for device, raw in _items(side.get("devices")):
+            raw = raw if isinstance(raw, dict) else {}
+            tally = devices.setdefault(device, {"rides": 0, "climbM": 0, "distanceM": 0, "finished": {}})
+            tally["rides"] = max(tally["rides"], int(_num(raw.get("rides"))))
+            for key in ("climbM", "distanceM"):
+                tally[key] = max(tally[key], _num(raw.get(key)))
+            for route, count in _items(raw.get("finished")):
+                if _num(count):
+                    tally["finished"][route] = max(tally["finished"].get(route, 0), int(_num(count)))
+        for jersey_id, date in _items(side.get("unlocked")):
+            if _text(date) and (jersey_id not in unlocked or date < unlocked[jersey_id]):
+                unlocked[jersey_id] = date
+        chosen = (_text(side.get("jerseyAt")), _text(side.get("jersey")) or "amaro")
+        if chosen > (jersey_at, jersey):
+            jersey_at, jersey = chosen
+        updated = max(updated, _text(side.get("updatedAt")))
+    finished: dict[str, int] = {}
+    for tally in devices.values():
+        for route, count in tally["finished"].items():
+            finished[route] = finished.get(route, 0) + count
+    return {
+        "records": records,
+        "totalClimbM": sum(t["climbM"] for t in devices.values()),
+        "totalDistanceM": sum(t["distanceM"] for t in devices.values()),
+        "rides": sum(t["rides"] for t in devices.values()),
+        "finished": finished,
+        "jersey": jersey,
+        "jerseyAt": jersey_at,
+        "unlocked": unlocked,
+        "devices": devices,
+        "updatedAt": updated,
+    }
+
+
 def get_member_sync(member_id: int, root: Path | None = None) -> dict:
     folder = _member_dir(member_id, root)
     return {
@@ -122,6 +216,7 @@ def get_member_sync(member_id: int, root: Path | None = None) -> dict:
         "workouts": _read_json(folder / "workouts.json", []),
         "gymWorkouts": _read_json(folder / "gym_workouts.json", []),
         "coachMemory": _read_json(folder / "coach_memory.json", None),
+        "worldProgress": _read_json(folder / "world_progress.json", None),
         "serverTime": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -140,6 +235,7 @@ def merge_member_sync(member_id: int, incoming: dict, root: Path | None = None) 
         # client vecchi non mandano la chiave: si conserva quanto salvato
         "gymWorkouts": merge_by_id(current["gymWorkouts"], body.get("gymWorkouts") or []),
         "coachMemory": merge_coach_memory(current["coachMemory"], body.get("coachMemory")),
+        "worldProgress": merge_world_progress(current["worldProgress"], body.get("worldProgress")),
     }
     folder = _member_dir(member_id, root)
     _write_json(folder / "calendar.json", nxt["calendar"])
@@ -154,6 +250,8 @@ def merge_member_sync(member_id: int, incoming: dict, root: Path | None = None) 
     _write_json(folder / "gym_workouts.json", nxt["gymWorkouts"])
     if nxt["coachMemory"]:
         _write_json(folder / "coach_memory.json", nxt["coachMemory"])
+    if nxt["worldProgress"]:
+        _write_json(folder / "world_progress.json", nxt["worldProgress"])
     return {**nxt, "serverTime": datetime.now(timezone.utc).isoformat()}
 
 

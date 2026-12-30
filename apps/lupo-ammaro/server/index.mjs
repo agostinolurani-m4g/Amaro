@@ -341,6 +341,9 @@ app.put(
         athleteSettings: body.athleteSettings ?? undefined,
         profile: body.profile ?? undefined,
         workouts: Array.isArray(body.workouts) ? body.workouts : undefined,
+        gymWorkouts: Array.isArray(body.gymWorkouts) ? body.gymWorkouts : undefined,
+        coachMemory: body.coachMemory ?? undefined,
+        worldProgress: body.worldProgress ?? undefined,
       });
       res.json(merged);
     } catch (error) {

@@ -37,7 +37,8 @@ export function approachSpeed(cornerMs, distanceM) {
 export function stepSpeed(v, s, dt) {
   const mass = Math.max(35, s.riderKg) + BIKE_KG;
   const theta = Math.atan(s.gradePercent / 100);
-  const drag = 0.5 * CDA * (1 - (s.draft ?? 0)) * airDensity(s.elevationM);
+  const draft = Math.min(0.3, Math.max(0, s.draft || 0));
+  const drag = 0.5 * CDA * (1 - draft) * airDensity(s.elevationM);
   const resist = mass * G * (Math.sin(theta) + CRR * Math.cos(theta));
   const limit = s.limitMs ?? MAX_SPEED_MS;
   let left = Math.max(0, dt);

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 const UP = new THREE.Vector3(0, 1, 0);
 const CRANK = 0.17;
@@ -25,14 +26,17 @@ function span(mesh: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3) {
 }
 
 /** Scritta sulla schiena: è il lato che si guarda per tutta la salita. */
-function backPrint(): THREE.CanvasTexture {
+function backPrint(accent: string): THREE.CanvasTexture {
   const c = document.createElement("canvas");
   c.width = 512;
   c.height = 384;
   const g = c.getContext("2d")!;
-  g.fillStyle = "#f6f1ee";
+  // la banda è del colore d'accento; la scritta resta leggibile, chiara o scura secondo il fondo
+  const band = new THREE.Color(accent);
+  const light = band.getHSL({ h: 0, s: 0, l: 0 }).l > 0.6;
+  g.fillStyle = light ? "#f6f1ee" : accent;
   g.fillRect(0, 96, 512, 150);
-  g.fillStyle = "#5c1244";
+  g.fillStyle = light ? "#5c1244" : "#ffffff";
   g.fillRect(0, 84, 512, 12);
   g.fillRect(0, 246, 512, 12);
   g.font = '700 112px "Space Grotesk", sans-serif';
@@ -49,6 +53,39 @@ function backPrint(): THREE.CanvasTexture {
   return t;
 }
 
+/** Unisce le parti ferme che hanno lo stesso materiale: con cinque ciclisti in strada contano le chiamate di disegno. */
+function merge(parts: THREE.Group, into: THREE.Group) {
+  parts.updateMatrixWorld(true);
+  const byMaterial = new Map<THREE.Material, { list: THREE.BufferGeometry[]; shadow: boolean }>();
+  const geometries = new Set<THREE.BufferGeometry>();
+  parts.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const material = mesh.material as THREE.Material;
+    const entry = byMaterial.get(material) ?? { list: [], shadow: false };
+    entry.list.push(mesh.geometry.clone().applyMatrix4(mesh.matrixWorld));
+    entry.shadow ||= mesh.castShadow;
+    byMaterial.set(material, entry);
+    geometries.add(mesh.geometry);
+  });
+  for (const [material, { list, shadow }] of byMaterial) {
+    const mesh = new THREE.Mesh(mergeGeometries(list), material);
+    mesh.castShadow = shadow;
+    into.add(mesh);
+    for (const g of list) g.dispose();
+  }
+  for (const g of geometries) g.dispose();
+}
+
+export interface RiderLook {
+  jersey?: string;
+  /** Scritta e righe della banda AMARO. */
+  accent?: string;
+  bike?: string;
+  /** Il fantasma del record: chiaro e trasparente, senza ombra. */
+  ghost?: boolean;
+}
+
 /** Ciclista con le gambe che girano davvero alla cadenza data. Avanti = +z, origine a terra. */
 export class Rider {
   readonly group = new THREE.Group();
@@ -59,8 +96,8 @@ export class Rider {
   private lean = 0;
   private sway = 0;
 
-  constructor(jersey = 0xff0a54, bike = 0x3a0a2a) {
-    const mat = (color: number) => new THREE.MeshLambertMaterial({ color });
+  constructor({ jersey = "#ff0a54", accent = "#5c1244", bike = "#3a0a2a", ghost = false }: RiderLook = {}) {
+    const mat = (color: THREE.ColorRepresentation) => new THREE.MeshLambertMaterial({ color });
     const kit = mat(jersey);
     const dark = mat(0x201820);
     const skin = mat(0xc98f70);
@@ -68,18 +105,21 @@ export class Rider {
     const metal = new THREE.MeshPhongMaterial({ color: 0xb9b4b8, shininess: 90, specular: 0xffffff });
     const white = new THREE.MeshPhongMaterial({ color: 0xf6f1ee, shininess: 50, specular: 0x555555 });
     this.group.add(this.body);
+    const still = new THREE.Group();
 
     for (const z of [-0.41, 0.59]) {
       const wheel = new THREE.Group();
+      const parts = new THREE.Group();
       const tyre = new THREE.Mesh(new THREE.TorusGeometry(WHEEL - 0.015, 0.017, 6, 28).rotateY(Math.PI / 2), dark);
       const rim = new THREE.Mesh(new THREE.TorusGeometry(WHEEL - 0.05, 0.018, 5, 28).rotateY(Math.PI / 2), kit);
       tyre.castShadow = true;
-      wheel.add(tyre, rim);
+      parts.add(tyre, rim);
       for (let i = 0; i < 8; i += 1) {
         const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.006, (WHEEL - 0.05) * 2, 0.006), metal);
         spoke.rotation.x = (i * Math.PI) / 8;
-        wheel.add(spoke);
+        parts.add(spoke);
       }
+      merge(parts, wheel);
       wheel.position.set(0, WHEEL, z);
       this.wheels.push(wheel);
       this.body.add(wheel);
@@ -88,7 +128,7 @@ export class Rider {
     const tube = (a: THREE.Vector3, b: THREE.Vector3, r: number, m: THREE.Material = frame) => {
       const mesh = limb(r, m);
       span(mesh, a, b);
-      this.body.add(mesh);
+      still.add(mesh);
     };
     const seat = V(0, 0.8, -0.17);
     const head = V(0, 0.82, 0.42);
@@ -103,7 +143,7 @@ export class Rider {
     tube(seat, V(0, 0.93, -0.2), 0.014, metal);
     const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.04, 0.27), dark);
     saddle.position.set(0, 0.94, -0.18);
-    this.body.add(saddle);
+    still.add(saddle);
     tube(V(-0.21, 0.92, 0.47), V(0.21, 0.92, 0.47), 0.014, dark);
     tube(head, V(0, 0.92, 0.47), 0.02, dark);
     // piega da corsa, borracce e guarnitura
@@ -111,13 +151,13 @@ export class Rider {
       const drop = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.014, 6, 12, Math.PI).rotateY(-Math.PI / 2), dark);
       drop.position.set(s * 0.21, 0.845, 0.5);
       drop.rotation.x = Math.PI / 2;
-      this.body.add(drop);
+      still.add(drop);
     }
     tube(V(0, 0.42, 0.13), V(0, 0.58, 0.29), 0.036, white);
     tube(V(0, 0.4, -0.02), V(0, 0.6, -0.08), 0.036, kit);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.008, 5, 24).rotateY(Math.PI / 2), metal);
     ring.position.copy(BB).add(V(0.045, 0, 0));
-    this.body.add(ring);
+    still.add(ring);
 
     const chest = V(0, 1.36, 0.2);
     const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.36, 8, 20), kit);
@@ -125,15 +165,15 @@ export class Rider {
     torso.position.copy(HIP).add(chest).multiplyScalar(0.5).add(V(0, 0.03, 0));
     torso.quaternion.setFromUnitVectors(UP, chest.clone().sub(HIP).normalize());
     torso.scale.set(1.12, 1, 0.82);
-    this.body.add(torso);
+    still.add(torso);
     const print = new THREE.Mesh(
       new THREE.CylinderGeometry(0.153, 0.153, 0.34, 20, 1, true, Math.PI * 0.62, Math.PI * 0.76),
-      new THREE.MeshLambertMaterial({ map: backPrint(), color: 0xffffff, transparent: true }),
+      new THREE.MeshLambertMaterial({ map: backPrint(accent), color: 0xffffff, transparent: true }),
     );
     torso.add(print);
     const hips = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), dark);
     hips.position.copy(HIP).add(V(0, 0.03, 0));
-    this.body.add(hips);
+    still.add(hips);
     for (const s of [-1, 1]) {
       const shoulder = V(s * 0.18, 1.4, 0.2);
       const elbow = V(s * 0.24, 1.14, 0.32);
@@ -144,7 +184,7 @@ export class Rider {
       const glove = new THREE.Mesh(new THREE.SphereGeometry(0.043, 10, 8), white);
       glove.position.set(s * 0.2, 0.97, 0.52);
       glove.scale.set(0.85, 0.8, 1.3);
-      this.body.add(cap, joint, glove);
+      still.add(cap, joint, glove);
       tube(shoulder, elbow, 0.05, kit);
       tube(elbow, V(s * 0.2, 0.97, 0.52), 0.036, skin);
     }
@@ -156,7 +196,7 @@ export class Rider {
     helmet.scale.set(0.92, 0.95, 1.25);
     helmet.rotation.x = 0.15;
     helmet.castShadow = true;
-    this.body.add(face, helmet);
+    still.add(face, helmet);
     // fascia sul casco e occhiali
     const band = new THREE.Mesh(new THREE.TorusGeometry(0.126, 0.012, 6, 24).rotateX(Math.PI / 2), kit);
     band.position.set(0, 1.635, 0.31);
@@ -167,7 +207,7 @@ export class Rider {
       new THREE.MeshPhongMaterial({ color: 0x2a1030, shininess: 120, specular: 0xffa0b8, side: THREE.DoubleSide }),
     );
     glasses.position.set(0, 1.605, 0.335);
-    this.body.add(band, glasses);
+    still.add(band, glasses);
 
     for (const side of [-1, 1]) {
       const leg = { thigh: limb(0.078, dark), shin: limb(0.054, skin), shoe: new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, 0.25), white), crank: limb(0.014, metal), side };
@@ -175,7 +215,24 @@ export class Rider {
       this.body.add(leg.thigh, leg.shin, leg.shoe, leg.crank);
       this.legs.push(leg);
     }
+    merge(still, this.body);
     this.pose();
+    if (ghost) this.fade();
+  }
+
+  private fade() {
+    this.group.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = false;
+      const m = mesh.material as THREE.MeshLambertMaterial;
+      m.transparent = true;
+      m.opacity = 0.4;
+      m.color.set(0xdcefff);
+      m.emissive.set(0x35507a);
+      if (m.map) m.map.dispose();
+      m.map = null;
+    });
   }
 
   private pose() {

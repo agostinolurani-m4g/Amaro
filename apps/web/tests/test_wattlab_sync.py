@@ -121,6 +121,39 @@ class WattlabSyncTests(unittest.TestCase):
             self.assertEqual(len(merged["gymWorkouts"]), 1)
             self.assertTrue(merged["gymWorkouts"][0].get("deleted"))
 
+    def test_world_progress_merge_is_repeatable_and_kept_by_old_clients(self):
+        def side(device, seconds, climb, date):
+            return {
+                "records": {"gavia": {"seconds": seconds, "date": date, "splits": [[0, 0], [100, seconds]]}},
+                "devices": {device: {"rides": 1, "climbM": climb, "distanceM": 1000, "finished": {"gavia": 1}}},
+                "unlocked": {"gavia": date},
+                "jersey": "gavia" if device == "tel" else "amaro",
+                "jerseyAt": date if device == "tel" else "",
+                "updatedAt": date,
+            }
+
+        a = side("pc", 900, 500, "2026-12-01T00:00:00Z")
+        b = side("tel", 800, 700, "2026-12-05T00:00:00Z")
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            self.assertIsNone(merge_member_sync(10, {"calendar": []}, root)["worldProgress"])
+            merge_member_sync(10, {"worldProgress": a}, root)
+            first = merge_member_sync(10, {"worldProgress": b}, root)["worldProgress"]
+            self.assertEqual(first["rides"], 2)
+            self.assertEqual(first["totalClimbM"], 1200)
+            self.assertEqual(first["finished"], {"gavia": 2})
+            self.assertEqual(first["records"]["gavia"]["seconds"], 800)
+            self.assertEqual(first["unlocked"]["gavia"], "2026-12-01T00:00:00Z")
+            self.assertEqual(first["jersey"], "gavia")
+            for body in ({"worldProgress": a}, {"worldProgress": first}, {"calendar": []}, {"worldProgress": "x"}):
+                self.assertEqual(merge_member_sync(10, body, root)["worldProgress"], first)
+            self.assertEqual(get_member_sync(10, root)["worldProgress"], first)
+
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            merge_member_sync(10, {"worldProgress": b}, root)
+            self.assertEqual(merge_member_sync(10, {"worldProgress": a}, root)["worldProgress"], first)
+
 
 if __name__ == "__main__":
     unittest.main()

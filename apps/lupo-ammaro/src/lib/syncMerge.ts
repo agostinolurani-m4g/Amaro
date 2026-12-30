@@ -1,4 +1,6 @@
 import type { CalendarEntry, CoachMemory, CoachNote, GymWorkout, LifeBlock, PainEntry, SessionAnalysisRecord, Workout } from "../types";
+import { mergeWorldProgress } from "../../shared/engine/worldPackProgress.mjs";
+import type { WorldProgress } from "./worldProgress";
 
 function stamp(entry: { updatedAt?: string; createdAt?: string; date?: string }): string {
   return entry.updatedAt ?? entry.createdAt ?? (entry.date ? `${entry.date}T00:00:00.000Z` : "");
@@ -103,6 +105,7 @@ export interface SyncBundle {
   workouts: Workout[];
   gymWorkouts?: GymWorkout[];
   coachMemory?: CoachMemory | null;
+  worldProgress?: WorldProgress | null;
   serverTime?: string;
 }
 
@@ -120,6 +123,7 @@ export function mergeSyncBundles(local: SyncBundle, remote: SyncBundle): SyncBun
     workouts: mergeWorkouts(local.workouts ?? [], remote.workouts ?? []),
     gymWorkouts: mergeGymWorkouts(local.gymWorkouts ?? [], remote.gymWorkouts ?? []),
     coachMemory: mergeCoachMemory(local.coachMemory, remote.coachMemory),
+    worldProgress: mergeWorldProgress(local.worldProgress, remote.worldProgress),
     serverTime: remote.serverTime ?? local.serverTime,
   };
 }

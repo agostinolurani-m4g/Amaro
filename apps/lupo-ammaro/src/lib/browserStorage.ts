@@ -9,6 +9,8 @@ import type {
   Workout,
 } from "../types";
 import { emptyPersonalRecords } from "./sessionStats";
+import { mergeWorldProgress } from "../../shared/engine/worldPackProgress.mjs";
+import type { WorldProgress } from "./worldProgress";
 
 const AUTH_KEY = "wattlab.auth";
 const PROFILE_KEY = "wattlab.profile";
@@ -101,6 +103,7 @@ export function browserExportSyncSlice(): {
   lifeBlocks: unknown[];
   gymWorkouts: GymWorkout[];
   coachMemory: CoachMemory | null;
+  worldProgress: WorldProgress | null;
   profile: UserProfile;
 } {
   return {
@@ -112,6 +115,7 @@ export function browserExportSyncSlice(): {
     lifeBlocks: read(`${DOC_PREFIX}life_blocks`, []),
     gymWorkouts: read(`${DOC_PREFIX}gym_workouts`, []),
     coachMemory: read(`${DOC_PREFIX}coach_memory`, null),
+    worldProgress: read(`${DOC_PREFIX}world_progress`, null),
     profile: read(PROFILE_KEY, {
       name: "",
       heightCm: 175,
@@ -130,6 +134,7 @@ export async function browserImportSyncSlice(bundle: {
   lifeBlocks?: unknown[];
   gymWorkouts?: GymWorkout[];
   coachMemory?: CoachMemory | null;
+  worldProgress?: WorldProgress | null;
   profile?: UserProfile | null;
 }): Promise<void> {
   if (bundle.calendar) write(CALENDAR_KEY, bundle.calendar);
@@ -140,6 +145,10 @@ export async function browserImportSyncSlice(bundle: {
   if (bundle.lifeBlocks) write(`${DOC_PREFIX}life_blocks`, bundle.lifeBlocks);
   if (bundle.gymWorkouts) write(`${DOC_PREFIX}gym_workouts`, bundle.gymWorkouts);
   if (bundle.coachMemory) write(`${DOC_PREFIX}coach_memory`, bundle.coachMemory);
+  if (bundle.worldProgress) {
+    const value = mergeWorldProgress(read(`${DOC_PREFIX}world_progress`, null), bundle.worldProgress);
+    write(`${DOC_PREFIX}world_progress`, value);
+  }
   if (bundle.profile) write(PROFILE_KEY, bundle.profile);
 }
 

@@ -1,13 +1,11 @@
 import * as THREE from "three";
-import {
-  approachSpeed,
-  cornerSpeed,
-  stepSpeed,
-} from "../../shared/engine/worldPhysics.mjs";
+import { stepSpeed } from "../../shared/engine/worldPhysics.mjs";
+import { ghostDistance, type WorldRecord } from "../lib/worldProgress";
 import { CAMERA_MODES, ChaseCamera, type CameraMode } from "./camera";
 import { loadWorld, pathFor, VALTELLINA, type Place, type WorldRoute } from "./data";
 import { Ground, type RoadsFile } from "./ground";
-import { Rider } from "./rider";
+import { Companions, cornerLimit, placeRider, SIDE_M, type PackOptions } from "./pack";
+import { Rider, type RiderLook } from "./rider";
 import { buildRoads, buildRouteDecor } from "./road";
 import type { RoadPath } from "./roadGraph";
 import { buildLakes, buildVerge, buildVillage } from "./scatter";
@@ -42,6 +40,18 @@ export interface RideState {
   finished: boolean;
   tunnel: boolean;
   fps: number;
+  /** Secondi di pedalata nel mondo, dalla prima pedalata; fermi in pausa e all'arrivo. */
+  timeS: number;
+  /** Quota di aria risparmiata a ruota, 0–0,3. */
+  draft: number;
+  /** Il branco rallenta per aspettare. */
+  waiting: boolean;
+  /** Distacco dal record nello stesso punto: positivo = sei in ritardo. */
+  recordDeltaS: number | null;
+}
+
+export interface SceneOptions extends PackOptions {
+  look: RiderLook;
 }
 
 export class WorldScene {
@@ -54,7 +64,17 @@ export class WorldScene {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene() as THREE.Scene & { fog: THREE.FogExp2 };
   private readonly chase: ChaseCamera;
-  private readonly rider = new Rider();
+  private readonly rider: Rider;
+  private readonly companions: Companions;
+  private readonly record: WorldRecord | null;
+  /** Parziali [metri dalla partenza, secondi] della pedalata in corso. */
+  readonly splits: [number, number][] = [];
+  private clock = 0;
+  private rolling = false;
+  private draft = 0;
+  private idle = 0;
+  /** L'ultimo fotogramma disegnato: diverso da `last` quando la strada scorre senza disegnare. */
+  private drawn = 0;
   private readonly terrain: Terrain;
   private readonly sun: THREE.DirectionalLight;
   private readonly labels: THREE.Sprite[] = [];
@@ -71,7 +91,7 @@ export class WorldScene {
   private slowFor = 0;
   private disposed = false;
 
-  static async create(host: HTMLElement, route: WorldRoute, light: Light): Promise<WorldScene> {
+  static async create(host: HTMLElement, route: WorldRoute, light: Light, options: SceneOptions): Promise<WorldScene> {
     const data = await loadWorld(route.region);
     const ground = new Ground(data.roads, data.terrain, data.cover);
     const { path, startM } = pathFor(data.roads, route);
@@ -82,7 +102,7 @@ export class WorldScene {
     const terrain = new Terrain(ground, data, QUALITY[2].trees, (m) => fail(new Error(m)));
     let world: WorldScene;
     try {
-      world = new WorldScene(host, route, light, ground, path, startM, terrain, data.roads);
+      world = new WorldScene(host, route, light, ground, path, startM, terrain, data.roads, options);
     } catch (e) {
       terrain.dispose();
       throw e;
@@ -111,7 +131,11 @@ export class WorldScene {
     startM: number,
     terrain: Terrain,
     roads: RoadsFile,
+    options: SceneOptions,
   ) {
+    this.rider = new Rider(options.look);
+    this.companions = new Companions(path, startM, options);
+    this.record = options.ghost;
     this.path = path;
     this.startM = startM;
     this.distance = startM + 2;
@@ -148,7 +172,7 @@ export class WorldScene {
     cam.far = 120;
     this.sun.shadow.normalBias = 0.05;
     this.scene.add(this.sun, this.sun.target, this.sky(l, dir), terrain.group, this.rider.group);
-    this.scene.add(buildRouteDecor(path, startM, route.finish, roads));
+    this.scene.add(buildRouteDecor(path, startM, route.finish, roads), this.companions.group);
 
     this.resizer = new ResizeObserver(() => this.resize());
     this.resizer.observe(host);
@@ -251,17 +275,27 @@ export class WorldScene {
   }
 
   private start() {
-    this.last = performance.now();
+    this.last = this.drawn = performance.now();
     const loop = (now: number) => {
       if (this.disposed) return;
       this.frame = requestAnimationFrame(loop);
       const dt = Math.min(1.5, (now - this.last) / 1000);
       this.last = now;
       this.advance(dt);
-      this.draw(dt);
-      this.watchSpeed(dt);
+      const sinceDraw = Math.min(1.5, (now - this.drawn) / 1000);
+      this.drawn = now;
+      this.draw(sinceDraw);
+      this.watchSpeed(sinceDraw);
     };
     this.frame = requestAnimationFrame(loop);
+    // a finestra nascosta i fotogrammi si fermano, ma la strada deve continuare a scorrere
+    this.idle = window.setInterval(() => {
+      const now = performance.now();
+      if (now - this.last < 500) return;
+      const dt = Math.min(1.5, (now - this.last) / 1000);
+      this.last = now;
+      this.advance(dt);
+    }, 500);
   }
 
   /** Se la scheda grafica non regge, si scende di qualità; non si risale, per non oscillare. */
@@ -280,19 +314,24 @@ export class WorldScene {
   private advance(dt: number) {
     if (!this.running || this.finished) {
       this.speed = this.finished ? Math.max(0, this.speed - dt * 3) : 0;
+      // chi è rimasto indietro finisce di salire e arriva
+      if (this.running && this.finished && this.rolling) {
+        for (let left = dt; left > 1e-6; left -= 0.1) {
+          this.companions.step(Math.min(0.1, left), this.distance, 3, this.input.riderKg);
+        }
+      }
       return;
     }
+    this.rolling ||= this.input.watts > 0;
     let left = dt;
     while (left > 1e-6) {
       const h = Math.min(0.1, left);
       left -= h;
       const s = this.path.sample(this.distance);
-      let limit = Infinity;
-      for (let i = this.path.indexAt(this.distance); i < this.path.d.length && this.path.d[i] < this.distance + 90; i += 1) {
-        if (this.path.radius[i] < 200) {
-          limit = Math.min(limit, approachSpeed(cornerSpeed(this.path.radius[i]), this.path.d[i] - this.distance));
-        }
-      }
+      const limit = cornerLimit(this.path, this.distance);
+      // il branco e il cronometro partono con la prima pedalata
+      if (this.rolling) this.companions.step(h, this.distance, this.speed, this.input.riderKg);
+      this.draft = this.companions.draft(this.distance, this.speed);
       this.speed = stepSpeed(
         this.speed,
         {
@@ -300,6 +339,7 @@ export class WorldScene {
           gradePercent: s.gradePercent,
           riderKg: this.input.riderKg,
           elevationM: s.y,
+          draft: this.draft,
           limitMs: Number.isFinite(limit) ? limit : undefined,
         },
         h,
@@ -307,10 +347,13 @@ export class WorldScene {
       const next = Math.min(this.path.length - 8, this.distance + this.speed * h);
       this.climbed += Math.max(0, this.path.sample(next).y - s.y);
       this.distance = next;
-      if (next >= this.path.length - 8) {
-        this.finished = true;
-        break;
+      if (this.rolling) this.clock += h;
+      this.finished = next >= this.path.length - 8;
+      const last = this.splits[this.splits.length - 1];
+      if (this.rolling && (!last || this.clock - last[1] >= 5 || this.finished)) {
+        this.splits.push([next - this.startM, this.clock]);
       }
+      if (this.finished) break;
     }
   }
 
@@ -319,13 +362,9 @@ export class WorldScene {
     const ahead = this.path.sample(this.distance + 14);
     const far = this.path.sample(this.distance + 120);
     // si pedala sulla destra
-    const side = 1.5;
+    const side = SIDE_M;
     const pose = { ...s, x: s.x - s.dz * side, z: s.z + s.dx * side };
-    const turn = Math.atan2(s.dx * ahead.dz - s.dz * ahead.dx, s.dx * ahead.dx + s.dz * ahead.dz) / 14;
-    const lean = Math.max(-0.5, Math.min(0.5, Math.atan((this.speed * this.speed * turn) / 9.81)));
-    this.rider.group.position.set(pose.x, pose.y, pose.z);
-    this.rider.group.rotation.set(-Math.atan(s.gradePercent / 100), Math.atan2(s.dx, s.dz), 0, "YXZ");
-    this.rider.update(dt, this.speed, this.running ? this.input.cadence : 0, lean);
+    placeRider(this.rider, this.path, this.distance, side, this.speed, dt, this.running ? this.input.cadence : 0);
 
     const dir = this.sun.userData.dir as THREE.Vector3;
     this.sun.target.position.set(pose.x, pose.y, pose.z);
@@ -344,6 +383,8 @@ export class WorldScene {
         o.visible = sphere.center.distanceTo(this.chase.camera.position) < sphere.radius + 260;
       }
     }
+    this.companions.haunt(this.clock, this.running && !this.finished ? dt : 0);
+    this.companions.draw(dt, this.distance, this.running, this.chase.camera, this.host.clientWidth, this.host.clientHeight);
     this.renderer.render(this.scene, this.chase.camera);
   }
 
@@ -359,7 +400,26 @@ export class WorldScene {
       finished: this.finished,
       tunnel: s.tunnel,
       fps: Math.round(this.fps),
+      timeS: this.clock,
+      draft: this.draft,
+      waiting: this.companions.waiting,
+      recordDeltaS: this.recordDelta(),
     };
+  }
+
+  /** Quanto prima o dopo del record si è arrivati qui. */
+  private recordDelta(): number | null {
+    const record = this.record;
+    const meters = this.distance - this.startM;
+    if (!record || !this.rolling || meters < 20) return null;
+    let lo = 0;
+    let hi = record.seconds;
+    for (let i = 0; i < 24; i += 1) {
+      const mid = (lo + hi) / 2;
+      if (ghostDistance(record, mid) < meters) lo = mid;
+      else hi = mid;
+    }
+    return this.clock - hi;
   }
 
   nextCamera(): CameraMode {
@@ -368,16 +428,23 @@ export class WorldScene {
     return this.chase.mode;
   }
 
-  /** Solo per la prova senza rullo: salta a un punto del percorso. */
-  jumpTo(distanceM: number) {
+  /** Solo per le prove in sviluppo: salta a un punto del percorso, volendo anche nel tempo. */
+  jumpTo(distanceM: number, seconds?: number) {
     this.distance = Math.min(this.path.length - 10, this.startM + Math.max(2, distanceM));
     this.finished = false;
+    if (seconds != null) {
+      this.clock = seconds;
+      this.rolling = true;
+    }
+    this.companions.reset(this.distance);
+    this.companions.haunt(this.clock, 0);
     this.chase.reset();
   }
 
   dispose() {
     this.disposed = true;
     cancelAnimationFrame(this.frame);
+    window.clearInterval(this.idle);
     this.resizer.disconnect();
     this.terrain.dispose();
     this.scene.traverse((o) => {

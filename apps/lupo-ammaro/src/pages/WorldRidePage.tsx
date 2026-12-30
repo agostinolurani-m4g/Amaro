@@ -1,18 +1,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { trainerGrade } from "../../shared/engine/worldPhysics.mjs";
-import { connectTrainer, endSession, pauseSession, resumeSession, setControlMode, startSession } from "../hooks/useBle";
+import {
+  connectTrainer,
+  endSession,
+  pauseSession,
+  resumeSession,
+  setControlMode,
+  setVirtualState,
+  startSession,
+} from "../hooks/useBle";
 import { useWBalance } from "../hooks/useLivePhysio";
-import { FINISH_CHEER, pickCheer } from "../lib/worldCheers";
-import { formatClock } from "../lib/workoutEngine";
+import { FINISH_CHEER, pickCheer, RECORD_CHEER } from "../lib/worldCheers";
+import { flattenWorkout, formatClock, getTimelineStepAt, MIN_TARGET_WATTS, shiftTimelineWatts } from "../lib/workoutEngine";
+import { JERSEYS, loadWorldProgress, saveWorldRide } from "../lib/worldProgress";
 import { profileSpan } from "../world/data";
+import { css } from "../world/pack";
 import { WorldScene, type RideState } from "../world/scene";
 import type { WorldChoice } from "./WorldPage";
-import type { ConnectionState, SessionSummary, Telemetry, UserProfile } from "../types";
+import type { ConnectionState, SessionSummary, Telemetry, UserProfile, Workout } from "../types";
 import "../styles/world.css";
 
 export interface WorldRideResult {
   title: string;
   distanceM: number;
+  climbedM: number;
+  /** Allenamento seguito in ERG, se c'era: la voce di calendario resta collegata. */
+  workout: Workout | null;
 }
 
 interface WorldRidePageProps {
@@ -26,24 +39,43 @@ interface WorldRidePageProps {
 
 type Phase = "loading" | "ready" | "riding" | "paused" | "ending";
 
+type Command = { mode: "erg" | "sim"; value: number };
+type SaveResult = Awaited<ReturnType<typeof saveWorldRide>>;
+
+const WATT_STEP = 5;
+const MAX_TARGET_WATTS = 2000;
+
 const n1 = (v: number) => v.toFixed(1).replace(".", ",");
 /** Dopo tanto silenzio del rullo i watt valgono zero: niente pedalate fantasma. */
 const STALE_MS = 3000;
 /** Oltre questo il rullo è caduto: Rust non sempre se ne accorge, quindi lo si capisce dal silenzio. */
 const LOST_MS = 8000;
 
+/** "+12 s", "−1:05": positivo = più lento del record. */
+function delta(seconds: number): string {
+  const s = Math.round(Math.abs(seconds));
+  return `${seconds < 0 && s > 0 ? "−" : "+"}${s < 60 ? `${s} s` : formatClock(s)}`;
+}
+
 export function WorldRidePage({ choice, connection, telemetry, profile, onExit, onSessionEnd }: WorldRidePageProps) {
   const host = useRef<HTMLDivElement>(null);
   const world = useRef<WorldScene | null>(null);
   const [phase, setPhase] = useState<Phase>("loading");
   const [ride, setRide] = useState<RideState | null>(null);
-  const [elapsed, setElapsed] = useState(0);
+  /** Secondi pedalati, per i blocchi dell'allenamento: in pausa non avanzano. */
+  const [trainingSecs, setTrainingSecs] = useState(0);
+  const [wattOffset, setWattOffset] = useState(0);
+  const [skippedSecs, setSkippedSecs] = useState(0);
+  const [result, setResult] = useState<SaveResult | null>(null);
+  const saved = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [fatal, setFatal] = useState(false);
   const [hud, setHud] = useState(true);
   const [demoWatts, setDemoWatts] = useState(() => Math.round((profile.weightKg * 3) / 5) * 5);
   const [shape, setShape] = useState<[number, number][]>([]);
-  const lastGrade = useRef<number | null>(null);
+  const lastSent = useRef<Command | null>(null);
+  /** Cambia quando si azzera `lastSent`: un invio partito prima non lo riempie più. */
+  const generation = useRef(0);
   const sending = useRef(false);
   const lastSeen = useRef(0);
   const starting = useRef(false);
@@ -55,23 +87,51 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
   /** secondi di pedalata prima del prossimo incitamento */
   const cheerIn = useRef(4);
 
-  const watts = choice.demo ? demoWatts : (telemetry?.power ?? 0);
-  const cadence = choice.demo ? (demoWatts > 0 ? 84 : 0) : (telemetry?.cadence ?? (watts > 0 ? 80 : 0));
+  const timeline = useMemo(
+    () =>
+      choice.workout
+        ? shiftTimelineWatts(flattenWorkout(choice.workout, profile.ftpWatts), wattOffset, profile.ftpWatts)
+        : [],
+    [choice.workout, profile.ftpWatts, wattOffset],
+  );
+  const workoutElapsed = trainingSecs + skippedSecs;
+  const workoutDone = timeline.length > 0 && workoutElapsed >= timeline[timeline.length - 1].blockEndSecs;
+  const step = getTimelineStepAt(timeline, workoutElapsed);
+  /** Con un blocco in corso il rullo segue i watt, altrimenti la pendenza. */
+  const current = workoutDone ? null : step.current;
+  const erg = useRef<number | null>(null);
+  erg.current = current?.targetWatts ?? null;
+
+  const watts = choice.demo ? (current?.targetWatts ?? demoWatts) : (telemetry?.power ?? 0);
+  const cadence = choice.demo ? (watts > 0 ? 84 : 0) : (telemetry?.cadence ?? (watts > 0 ? 80 : 0));
   const riding = phase === "riding";
   const wbal = useWBalance(profile, telemetry, riding && !choice.demo);
 
   useEffect(() => {
     let alive = true;
     let scene: WorldScene | null = null;
-    WorldScene.create(host.current!, choice.route, choice.light)
+    void loadWorldProgress()
+      .catch(() => null)
+      .then((progress) => {
+        if (!alive) return null;
+        const jersey = JERSEYS.find((j) => j.id === progress?.jersey) ?? JERSEYS[0];
+        return WorldScene.create(host.current!, choice.route, choice.light, {
+          look: { jersey: css(jersey.color), accent: css(jersey.accent) },
+          pacers: choice.pack,
+          ghost: progress?.records[choice.route.id] ?? null,
+        });
+      })
       .then((s) => {
+        if (!s) return;
         if (!alive) {
           s.dispose();
           return;
         }
         scene = s;
         world.current = s;
-        if (import.meta.env.DEV) (window as unknown as { __world?: WorldScene }).__world = s;
+        // il salto nel percorso solo senza rullo (o col rullo finto del banco di prova)
+        const dev = window as unknown as { __world?: WorldScene; __rulloFinto?: boolean };
+        if (import.meta.env.DEV && (choice.demo || dev.__rulloFinto)) dev.__world = s;
         setShape(s.path.profile(s.startM, s.path.length, 200));
         setRide(s.state);
         setPhase("ready");
@@ -89,6 +149,12 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
     };
   }, [choice]);
 
+  // all'uscita il registratore torna ai dati del rullo
+  useEffect(() => {
+    if (choice.demo) return;
+    return () => void setVirtualState(null).catch(() => undefined);
+  }, [choice.demo]);
+
   useEffect(() => {
     if (telemetry) lastSeen.current = Date.now();
   }, [telemetry]);
@@ -104,23 +170,70 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
     s.running = riding;
   }, [watts, cadence, riding, profile.weightKg, phase]);
 
-  const sendGrade = useCallback(
-    async (grade: number) => {
-      if (choice.demo || sending.current) return;
-      const next = trainerGrade(grade, choice.realism);
-      if (lastGrade.current != null && Math.abs(next - lastGrade.current) < 0.2) return;
-      sending.current = true;
-      try {
-        await setControlMode("sim", { simulation: { gradePercent: next, windSpeedMs: 0 } });
-        lastGrade.current = next;
-      } catch (e) {
-        setError(String(e));
-      } finally {
-        sending.current = false;
-      }
-    },
-    [choice],
-  );
+  /** Manda al rullo il comando del momento: i watt del blocco oppure la pendenza. */
+  const sendCommand = useCallback(async () => {
+    const state = world.current?.state;
+    if (choice.demo || sending.current || !state) return;
+    const next: Command =
+      erg.current != null
+        ? { mode: "erg", value: erg.current }
+        : { mode: "sim", value: trainerGrade(state.finished ? 0 : state.gradePercent, choice.realism) };
+    const last = lastSent.current;
+    if (last && last.mode === next.mode && Math.abs(next.value - last.value) < (next.mode === "sim" ? 0.2 : 0.5)) return;
+    sending.current = true;
+    const sent = generation.current;
+    try {
+      if (next.mode === "erg") await setControlMode("erg", { targetPower: next.value });
+      else await setControlMode("sim", { simulation: { gradePercent: next.value, windSpeedMs: 0 } });
+      if (sent === generation.current) lastSent.current = next;
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      sending.current = false;
+    }
+  }, [choice]);
+
+  /** Alla partenza, alla ripresa e dopo una riconnessione il comando va rimandato subito. */
+  const resend = useCallback(() => {
+    generation.current += 1;
+    lastSent.current = null;
+    void sendCommand();
+  }, [sendCommand]);
+
+  const sendVirtual = useCallback(() => {
+    const s = world.current?.state;
+    if (choice.demo || !s) return;
+    // se non riesce, la pedalata va avanti lo stesso
+    void setVirtualState({ speedKmh: s.speedMs * 3.6, distanceM: s.distanceM, elevationM: s.elevationM }).catch((e) =>
+      console.warn("Amaralta: stato del mondo non salvato", e),
+    );
+  }, [choice.demo]);
+
+  /** Record e totali: una sola volta per uscita, all'arrivo o quando si termina prima. */
+  const saveRide = useCallback(async () => {
+    const s = world.current;
+    if (choice.demo || saved.current || !s) return;
+    const state = s.state;
+    if (state.timeS <= 0) return;
+    saved.current = true;
+    const splits: [number, number][] = [...s.splits];
+    if (!state.finished) splits.push([state.distanceM, state.timeS]);
+    try {
+      setResult(
+        await saveWorldRide({
+          routeId: choice.route.id,
+          seconds: state.timeS,
+          distanceM: state.distanceM,
+          climbedM: state.climbedM,
+          finished: state.finished,
+          splits,
+        }),
+      );
+    } catch (e) {
+      saved.current = false;
+      setError(`Progressi non salvati: ${String(e)}`);
+    }
+  }, [choice]);
 
   const pause = useCallback(async () => {
     setPhase("paused");
@@ -133,11 +246,13 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
     void pause();
   }, [pause]);
 
-  // schermo e cronometro 4 volte al secondo, pendenza al rullo una volta
+  // schermo e allenamento 4 volte al secondo; pendenza e registratore una volta
   useEffect(() => {
     if (!riding) return;
     let last = performance.now();
     let sinceGrade = 1;
+    let sinceVirtual = 0;
+    let arrived = false;
     const id = window.setInterval(() => {
       const s = world.current;
       if (!s) return;
@@ -151,23 +266,42 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
       }
       const state = s.state;
       setRide(state);
-      if (!state.finished) setElapsed((t) => t + dt);
+      setTrainingSecs((t) => t + dt);
+      if (state.finished && !arrived) {
+        arrived = true;
+        void saveRide();
+      }
       cheerIn.current -= dt;
       if (cheerIn.current <= 0 && !state.finished && s.input.watts > 0) {
         const effort = s.input.watts / Math.max(80, profile.ftpWatts);
-        const text = pickCheer({ gradePercent: state.gradePercent, leftM: state.leftM, effort }, lastCheer.current);
+        const text = pickCheer(
+          {
+            gradePercent: state.gradePercent,
+            leftM: state.leftM,
+            effort,
+            drafting: state.draft >= 0.05,
+            chasingRecord: state.recordDeltaS != null && state.recordDeltaS < 0,
+          },
+          lastCheer.current,
+        );
         lastCheer.current = text;
         setCheer(text);
         cheerIn.current = 40 + Math.random() * 35;
       }
       sinceGrade += dt;
-      if (sinceGrade >= 1) {
+      // i watt cambiano di blocco in blocco e vanno subito; la pendenza basta una volta al secondo
+      if (erg.current != null || sinceGrade >= 1) {
         sinceGrade = 0;
-        void sendGrade(state.finished ? 0 : state.gradePercent);
+        void sendCommand();
+      }
+      sinceVirtual += dt;
+      if (sinceVirtual >= 1) {
+        sinceVirtual -= 1;
+        sendVirtual();
       }
     }, 250);
     return () => window.clearInterval(id);
-  }, [riding, choice.demo, sendGrade, trainerLost, profile.ftpWatts]);
+  }, [riding, choice.demo, sendCommand, sendVirtual, saveRide, trainerLost, profile.ftpWatts]);
 
   useEffect(() => {
     if (!cheer) return;
@@ -187,6 +321,7 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
     try {
       await connectTrainer(deviceId.current);
       setLost(false);
+      resend();
     } catch (e) {
       setError(String(e));
     } finally {
@@ -202,8 +337,9 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
       if (!choice.demo) {
         if (phase === "paused") await resumeSession();
         else await startSession();
-        lastGrade.current = null;
         lastSeen.current = Date.now();
+        resend();
+        sendVirtual();
       }
       setPhase("riding");
     } catch (e) {
@@ -221,14 +357,26 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
     }
     setPhase("ending");
     try {
+      await saveRide();
       const summary = await endSession();
+      await setVirtualState(null).catch(() => undefined);
       // il rullo non deve restare in salita
       await setControlMode("sim", { simulation: { gradePercent: 0, windSpeedMs: 0 } }).catch(() => undefined);
-      onSessionEnd(summary, { title: `Amaralta · ${choice.route.name}`, distanceM: state?.distanceM ?? 0 });
+      const route = `Amaralta · ${choice.route.name}`;
+      onSessionEnd(summary, {
+        title: choice.workout ? `${choice.workout.name} · ${route}` : route,
+        distanceM: state?.distanceM ?? 0,
+        climbedM: state?.climbedM ?? 0,
+        workout: choice.workout,
+      });
     } catch (e) {
       setError(String(e));
       setPhase("paused");
     }
+  }
+
+  function skipBlock() {
+    if (current) setSkippedSecs(current.blockEndSecs - trainingSecs);
   }
 
   useEffect(() => {
@@ -303,8 +451,61 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
             </strong>
             <span>{n1(ride.speedMs * 3.6)} km/h</span>
             <span>{Math.round(ride.elevationM)} m</span>
-            <span>{formatClock(Math.floor(elapsed))}</span>
+            <span>{formatClock(Math.floor(ride.timeS))}</span>
+            {ride.draft >= 0.03 && !ride.finished && (
+              <span className="world-hud__draft">a ruota −{Math.round(ride.draft * 100)}%</span>
+            )}
+            {ride.recordDeltaS != null && !ride.finished && (
+              <span className={ride.recordDeltaS <= 0 ? "world-hud__ahead" : "world-hud__behind"}>
+                {delta(ride.recordDeltaS)} sul tuo record
+              </span>
+            )}
           </div>
+
+          {current && (
+            <div className="world-hud world-hud--workout">
+              <span className="world-workout__name">{choice.workout?.name}</span>
+              <span className="world-workout__label">
+                {current.label} · {formatClock(Math.ceil(Math.max(0, current.startOffsetSecs + current.durationSecs - workoutElapsed)))}
+              </span>
+              <div className="world-workout__target">
+                <button
+                  type="button"
+                  className="btn btn--small"
+                  aria-label={`Abbassa di ${WATT_STEP} watt`}
+                  disabled={current.targetWatts <= MIN_TARGET_WATTS}
+                  onClick={() => setWattOffset((w) => w - WATT_STEP)}
+                >
+                  ▼
+                </button>
+                <strong>
+                  {current.targetWatts}
+                  <small>W</small>
+                </strong>
+                <button
+                  type="button"
+                  className="btn btn--small"
+                  aria-label={`Alza di ${WATT_STEP} watt`}
+                  disabled={current.targetWatts >= MAX_TARGET_WATTS}
+                  onClick={() => setWattOffset((w) => w + WATT_STEP)}
+                >
+                  ▲
+                </button>
+              </div>
+              {step.next && <span className="world-workout__next">Poi: {step.next.label} · {step.next.targetWatts} W</span>}
+              <div className="world-workout__row">
+                <button type="button" className="btn btn--small" onClick={skipBlock}>
+                  Salta blocco
+                </button>
+                {wattOffset !== 0 && (
+                  <button type="button" className="btn btn--small" onClick={() => setWattOffset(0)}>
+                    {wattOffset > 0 ? "+" : "−"}
+                    {Math.abs(wattOffset)} W · azzera
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           {chart && (
             <div className="world-hud world-hud--profile">
@@ -332,20 +533,45 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
         </p>
       )}
 
-      {ride?.finished && phase === "riding" && (
+      {hud && workoutDone && riding && !ride?.finished && workoutElapsed - timeline[timeline.length - 1].blockEndSecs < 8 && (
+        <p className="world-note">Allenamento finito: ora salita libera.</p>
+      )}
+
+      {hud && ride?.waiting && riding && !ride.finished && <p className="world-note">Il branco ti aspetta!</p>}
+
+      {ride?.finished && phase !== "loading" && (
         <div className="world__center world__center--finish">
           <h2>{FINISH_CHEER}</h2>
           <p>{choice.route.finish}</p>
           <p>
-            {formatClock(Math.floor(elapsed))} · {n1(ride.distanceM / 1000)} km · {Math.round(ride.climbedM)} m di salita
+            {formatClock(Math.floor(ride.timeS))} · {n1(ride.distanceM / 1000)} km · {Math.round(ride.climbedM)} m di salita
           </p>
+          {result?.newRecord && (
+            <p className="world-finish__record">
+              {result.previousSecs == null
+                ? "Primo record su questa salita!"
+                : `${RECORD_CHEER} ${delta(ride.timeS - result.previousSecs)}`}
+            </p>
+          )}
+          {result && !result.newRecord && result.previousSecs != null && (
+            <p>
+              Il tuo record resta {formatClock(Math.floor(result.previousSecs))} ({delta(ride.timeS - result.previousSecs)})
+            </p>
+          )}
+          {result?.unlocked.map((j) => (
+            <p className="world-finish__jersey" key={j.id}>
+              <i style={{ background: css(j.color), borderColor: css(j.accent) }} />
+              Maglia sbloccata: <strong>{j.name}</strong>
+            </p>
+          ))}
+          {choice.demo && <p className="muted-copy">Prova senza rullo: non si salva niente.</p>}
         </div>
       )}
 
       {phase !== "loading" && (
         <div className="world-controls">
           {error && <p className="error-banner">{error}</p>}
-          {choice.demo && (
+          {choice.demo && !current && (
             <label className="world-demo">
               <span>Prova: {demoWatts} W</span>
               <input

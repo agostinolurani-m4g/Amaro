@@ -79,6 +79,9 @@ export interface SessionSample {
   speedKmh?: number;
   heartRate?: number;
   targetPower?: number;
+  /** Solo nel mondo 3D: distanza cumulata e quota */
+  distanceM?: number;
+  elevationM?: number;
 }
 
 export interface PowerWindowBest {

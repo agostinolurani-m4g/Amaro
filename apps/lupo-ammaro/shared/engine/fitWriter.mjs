@@ -24,11 +24,13 @@ const le = (value, size) => Array.from({ length: size }, (_, i) => Math.floor(va
 /**
  * @param {{
  *   startMs: number, durationSecs?: number, distanceM?: number, sport?: string,
+ *   elevationM?: number, virtual?: boolean,
  *   points: { t: number, power?: number, hr?: number, cadence?: number }[],
- * }} activity `t` in secondi dall'inizio; senza `sport` l'uscita è sul rullo
+ * }} activity `t` in secondi dall'inizio; senza `sport` l'uscita è sul rullo;
+ *   `elevationM` è il dislivello positivo, `virtual` un'uscita nel mondo 3D (senza coordinate)
  * @returns {Uint8Array}
  */
-export function buildFit({ startMs, durationSecs, distanceM, sport, points }) {
+export function buildFit({ startMs, durationSecs, distanceM, sport, elevationM, virtual, points }) {
   const data = [];
   const defined = new Set();
   const message = (local, global, fields) => {
@@ -55,7 +57,10 @@ export function buildFit({ startMs, durationSecs, distanceM, sport, points }) {
   const timer = durationSecs || elapsed;
   const end = start + Math.round(elapsed);
   const power = list("power"), hr = list("hr").filter((v) => v > 0), cadence = list("cadence");
-  const [sportId, subSport] = SPORTS[sport ?? "virtual_ride"] ?? SPORTS.other;
+  // 58 = attività virtuale
+  const [sportId, subSport] = virtual ? [2, 58] : (SPORTS[sport ?? "virtual_ride"] ?? SPORTS.other);
+  // total_ascent ha numero diverso in giro e sessione; il campo c'è solo se il dislivello è noto
+  const ascent = (number) => (Number.isFinite(elevationM) && elevationM >= 0 ? [[number, U16, elevationM]] : []);
 
   message(0, 0, [[0, ENUM, 4], [1, U16, 255], [2, U16, 0], [4, U32, start]]);
   message(1, 21, [[253, U32, start], [0, ENUM, 0], [1, ENUM, 0]]);
@@ -67,10 +72,10 @@ export function buildFit({ startMs, durationSecs, distanceM, sport, points }) {
     [253, U32, end], [2, U32, start], [7, U32, elapsed * 1000], [8, U32, timer * 1000],
     [9, U32, distanceM ? distanceM * 100 : undefined],
   ];
-  message(3, 19, [...totals, [15, U8, avg(hr)], [16, U8, max(hr)], [17, U8, avg(cadence)], [19, U16, avg(power)], [20, U16, max(power)]]);
+  message(3, 19, [...totals, [15, U8, avg(hr)], [16, U8, max(hr)], [17, U8, avg(cadence)], [19, U16, avg(power)], [20, U16, max(power)], ...ascent(21)]);
   message(4, 18, [
     ...totals, [16, U8, avg(hr)], [17, U8, max(hr)], [18, U8, avg(cadence)], [20, U16, avg(power)], [21, U16, max(power)],
-    [5, ENUM, sportId], [6, ENUM, subSport], [25, U16, 0], [26, U16, 1],
+    [5, ENUM, sportId], [6, ENUM, subSport], [25, U16, 0], [26, U16, 1], ...ascent(22),
   ]);
   message(5, 34, [[253, U32, end], [0, U32, timer * 1000], [1, U16, 1], [2, ENUM, 0], [3, ENUM, 26], [4, ENUM, 1]]);
 

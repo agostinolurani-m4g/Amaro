@@ -42,6 +42,7 @@ pub fn run() {
             commands::set_control_mode,
             commands::set_target_power,
             commands::start_session,
+            commands::set_virtual_state,
             commands::pause_session,
             commands::resume_session,
             commands::end_session,

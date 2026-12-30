@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { mergeWorldProgress } from "../shared/engine/worldPackProgress.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SYNC_DIR = path.resolve(process.env.WATTLAB_SYNC_DIR ?? path.join(__dirname, "sync_data"));
@@ -90,6 +91,7 @@ export function getMemberSync(memberId) {
     workouts: readJson(path.join(dir, "workouts.json"), []),
     gymWorkouts: readJson(path.join(dir, "gym_workouts.json"), []),
     coachMemory: readJson(path.join(dir, "coach_memory.json"), null),
+    worldProgress: readJson(path.join(dir, "world_progress.json"), null),
     serverTime: new Date().toISOString(),
   };
 }
@@ -107,6 +109,7 @@ export function mergeMemberSync(memberId, incoming) {
     // client vecchi non mandano la chiave: si conserva quanto salvato
     gymWorkouts: mergeById(current.gymWorkouts, incoming.gymWorkouts ?? []),
     coachMemory: mergeCoachMemory(current.coachMemory, incoming.coachMemory),
+    worldProgress: mergeWorldProgress(current.worldProgress, incoming.worldProgress),
   };
 
   const dir = memberDir(memberId);
@@ -119,6 +122,7 @@ export function mergeMemberSync(memberId, incoming) {
   writeJson(path.join(dir, "workouts.json"), next.workouts);
   writeJson(path.join(dir, "gym_workouts.json"), next.gymWorkouts);
   if (next.coachMemory) writeJson(path.join(dir, "coach_memory.json"), next.coachMemory);
+  if (next.worldProgress) writeJson(path.join(dir, "world_progress.json"), next.worldProgress);
 
   return { ...next, serverTime: new Date().toISOString() };
 }

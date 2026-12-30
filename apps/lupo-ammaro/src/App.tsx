@@ -170,8 +170,8 @@ function App() {
   }
 
   async function handleSessionEnd(s: SessionSummary, world?: WorldRideResult) {
-    // Nel mondo non si segue l'allenamento scelto: l'uscita prende il nome del percorso.
-    const workout = world ? null : activeWorkout;
+    // Nel mondo vale l'allenamento solo se è stato scelto lì; altrimenti l'uscita prende il nome del percorso.
+    const workout = world ? world.workout : activeWorkout;
     const title = world?.title ?? workout?.name ?? "Sessione libera";
     setSummary(s);
     setSessionStats(null);
@@ -242,6 +242,7 @@ function App() {
         avgPower: metrics?.avgPower ?? s.avgPower,
         maxPower: metrics?.maxPower ?? s.maxPower,
         distanceM: stats?.distanceM,
+        ...(world ? { elevationM: Math.round(world.climbedM), sport: "virtual_ride" } : {}),
         series,
         plannedEntryId: plannedToday?.id,
         plannedTss: plannedToday?.plannedTss,
@@ -396,6 +397,7 @@ function App() {
             <WorldPage
               connected={connection.status === "connected"}
               riderKg={profile.weightKg}
+              workout={activeWorkout}
               onConnect={() => setScreen("connect")}
               onStart={(choice) => {
                 setWorldChoice(choice);

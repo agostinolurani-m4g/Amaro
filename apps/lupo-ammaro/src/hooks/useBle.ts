@@ -96,6 +96,13 @@ export async function startSession() {
   await invoke("start_session");
 }
 
+/** Velocità, distanza e quota del mondo 3D per la registrazione (scade dopo 5 s); `null` lo spegne. */
+export async function setVirtualState(
+  state: { speedKmh: number; distanceM: number; elevationM: number } | null,
+): Promise<void> {
+  await invoke("set_virtual_state", { state });
+}
+
 export async function pauseSession() {
   await invoke("pause_session");
 }
