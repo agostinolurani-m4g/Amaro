@@ -586,7 +586,7 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
                   <b>{formatGap(m.gapM)}</b>
                 </span>
               ))}
-              {!reachable && <span className="world-members__off">branco non raggiungibile</span>}
+              {!reachable && <span className="world-members__off">altri soci non raggiungibili</span>}
             </div>
           )}
 
@@ -620,7 +620,7 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
         <p className="world-note">Allenamento finito: ora salita libera.</p>
       )}
 
-      {hud && ride?.waiting && riding && !ride.finished && <p className="world-note">Il branco ti aspetta!</p>}
+      {hud && ride?.waiting && riding && !ride.finished && <p className="world-note">I lupi ti aspettano!</p>}
 
       {ride?.finished && phase !== "loading" && (
         <div className="world__center world__center--finish">

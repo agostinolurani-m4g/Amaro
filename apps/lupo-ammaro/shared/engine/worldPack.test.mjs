@@ -4,7 +4,7 @@ import { draftSaving, PACERS, pacerWatts } from "./worldPack.mjs";
 import { steadySpeed, stepSpeed } from "./worldPhysics.mjs";
 
 test("tre lupi con ritmi crescenti e colori distinti dal ciclista", () => {
-  assert.deepEqual(PACERS.map((p) => [p.name, p.wkg]), [["Lupetto", 1.5], ["Lupo", 2.2], ["Capobranco", 3]]);
+  assert.deepEqual(PACERS.map((p) => [p.name, p.wkg]), [["Lupetto", 1.5], ["Lupo", 2.2], ["Lupone", 3]]);
   assert.equal(new Set(PACERS.map((p) => p.color)).size, 3);
   assert.ok(PACERS.every((p) => p.color !== 0xff0a54));
 });

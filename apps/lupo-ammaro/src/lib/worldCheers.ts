@@ -7,7 +7,7 @@ const ANYTIME = [
   "A tutta!!",
   "Dai dai dai!",
   "Mena! Mena!",
-  "Auuuuu! Il branco è con te",
+  "Auuuuu! Dai che ci sei!",
   "Non si molla un watt!",
   "Che gamba, oh!",
 ];
@@ -26,7 +26,7 @@ export interface CheerMoment {
   leftM: number;
   /** watt attuali rispetto alla soglia */
   effort: number;
-  /** a ruota del branco */
+  /** a ruota dei lupi */
   drafting?: boolean;
   /** davanti al proprio record */
   chasingRecord?: boolean;

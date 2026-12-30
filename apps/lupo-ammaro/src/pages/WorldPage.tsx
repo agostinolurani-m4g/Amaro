@@ -18,7 +18,7 @@ export interface WorldChoice {
   /** Quanto della pendenza vera si sente sul rullo, 0–1. */
   realism: number;
   demo: boolean;
-  /** Il branco di lupi da inseguire. */
+  /** I lupi da inseguire. */
   pack: boolean;
   /** Farsi vedere dagli altri soci e vederli. */
   together: boolean;
@@ -294,7 +294,7 @@ export function WorldPage({ connected, riderKg, workout, onConnect, onStart }: W
         <label className="world-check">
           <input type="checkbox" checked={prefs.pack} onChange={(e) => setPrefs((p) => ({ ...p, pack: e.target.checked }))} />
           <span>
-            Il branco: {PACERS.map((p) => `${p.name} ${n1(p.wkg)}`).join(", ")} W/kg. A ruota risparmi.
+            I lupi: {PACERS.map((p) => `${p.name} ${n1(p.wkg)}`).join(", ")} W/kg. A ruota risparmi.
           </span>
         </label>
         <fieldset>

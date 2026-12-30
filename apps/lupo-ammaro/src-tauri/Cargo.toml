@@ -1,6 +1,6 @@
 [package]
 name = "wattlab"
-version = "0.1.9"
+version = "0.1.10"
 description = "Smart trainer control and recording"
 authors = ["agolu"]
 edition = "2021"

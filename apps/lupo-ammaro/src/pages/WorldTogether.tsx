@@ -48,11 +48,11 @@ export function WorldOnRoad({ on, connected, members, routeOf, lengthOf, onConne
             className="btn btn--small"
             onClick={() => document.getElementById("pedalare-insieme")?.scrollIntoView({ behavior: "smooth" })}
           >
-            Vai a "Fatti vedere dal branco"
+            Vai a "Fatti vedere dagli altri soci"
           </button>
         </p>
       )}
-      {on && !members && <p className="muted-copy">Cerco il branco…</p>}
+      {on && !members && <p className="muted-copy">Cerco gli altri soci…</p>}
       {on && members && !rows.length && (
         <p className="muted-copy">Nessun socio in strada. Parti tu: chi apre Amaralta ti vede e può raggiungerti.</p>
       )}
@@ -96,7 +96,7 @@ export function WorldOnRoad({ on, connected, members, routeOf, lengthOf, onConne
   );
 }
 
-/** Scelta "Fatti vedere dal branco" e classifica dei tempi del percorso scelto. */
+/** Scelta "Fatti vedere dagli altri soci" e classifica dei tempi del percorso scelto. */
 export function WorldTogether({ on, onChange, route }: WorldTogetherProps) {
   /** null = sto caricando, "error" = server non raggiungibile. */
   const [times, setTimes] = useState<TimeEntry[] | "error" | null>(null);
@@ -137,7 +137,7 @@ export function WorldTogether({ on, onChange, route }: WorldTogetherProps) {
       <h2 className="world-routes__title">Pedalare insieme</h2>
       <label className="world-check">
         <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} />
-        <span>Fatti vedere dal branco</span>
+        <span>Fatti vedere dagli altri soci</span>
       </label>
       <p className="muted-copy">
         Mentre pedali, gli altri soci che l'hanno acceso vedono il tuo nome con l'iniziale del cognome, su che strada sei e
@@ -170,7 +170,7 @@ export function WorldTogether({ on, onChange, route }: WorldTogetherProps) {
         <>
           <h3>Classifica · {route.name}</h3>
           {times === null && <p className="muted-copy">Carico i tempi…</p>}
-          {times === "error" && <p className="muted-copy">Branco non raggiungibile: la classifica torna con la rete.</p>}
+          {times === "error" && <p className="muted-copy">Server non raggiungibile: la classifica torna con la rete.</p>}
           {Array.isArray(times) && !times.length && <p className="muted-copy">Ancora nessun tempo: il primo può essere il tuo.</p>}
           {shown.length > 0 && (
             <ol className="world-times">
