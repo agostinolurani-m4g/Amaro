@@ -1,4 +1,4 @@
-"""Sincronizzazione calendario, profilo e coach per Lupo Ammaro."""
+"""Sincronizzazione calendario, profilo e coach per Amaro Lab."""
 
 from __future__ import annotations
 
@@ -151,7 +151,7 @@ def _record_key(rec: dict):
 
 
 def merge_world_progress(current, incoming):
-    """Progressi Amaralta: record migliore, unione delle maglie, contatori per dispositivo al massimo."""
+    """Progressi dei Percorsi: record migliore, unione delle maglie, contatori per dispositivo al massimo."""
     sides = [s for s in (current, incoming) if isinstance(s, dict)]
     if not sides:
         return None

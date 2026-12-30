@@ -6,6 +6,7 @@ import {
   stopScan,
 } from "../hooks/useBle";
 import { SensorsPanel } from "../components/SensorsPanel";
+import { Alert, Card, EmptyState, PageHeader } from "../components/ui";
 import { openDownloadPortal } from "../lib/amaroAuth";
 import { isTauri } from "../lib/runtime";
 import type { ConnectionState, ScanResult } from "../types";
@@ -80,105 +81,110 @@ export function ConnectPage({
 
   if (!isTauri()) {
     return (
-      <section className="page connect-page">
-        <header className="hero">
-          <p className="eyebrow">Bluetooth</p>
-          <h1>Collega il rullo</h1>
-          <p className="hero__copy">
-            Il rullo si collega solo dall'app desktop di Lupo Ammaro per Windows. Dal browser puoi
-            usare calendario, allenamenti, coach e storico.
-          </p>
-        </header>
-        <div className="connect-panel">
-          <div className="connect-panel__actions">
+      <section className="page page--narrow connect-page">
+        <PageHeader title="Rullo" />
+        <Card>
+          <EmptyState
+            title="Il rullo si collega dall'app per Windows"
+            text="Dal browser hai calendario, allenamenti, coach e storico."
+          >
             <button type="button" className="btn btn--primary" onClick={() => void openDownloadPortal()}>
               Scarica l'app desktop
             </button>
-          </div>
-        </div>
+          </EmptyState>
+        </Card>
       </section>
     );
   }
 
-  return (
-    <section className="page connect-page">
-      <header className="hero">
-        <p className="eyebrow">Bluetooth</p>
-        <h1>Collega il rullo</h1>
-        <p className="hero__copy">
-          Collega un rullo FTMS via Bluetooth, controlla la potenza in live e
-          registra la sessione.
-        </p>
-      </header>
+  const connected = connection.status === "connected";
+  const scanning = connection.status === "scanning";
+  const connecting = connection.status === "connecting";
+  const failure = error || connection.error;
 
-      <div className="connect-panel">
-        <div className="connect-panel__actions">
-          {connection.status !== "connected" ? (
+  return (
+    <section className="page page--narrow connect-page">
+      <PageHeader title="Rullo" />
+
+      <Card>
+        <div className="trainer-status">
+          <span
+            className={`trainer-status__dot${connected ? " trainer-status__dot--on" : scanning || connecting ? " trainer-status__dot--busy" : ""}`}
+            aria-hidden
+          />
+          <div aria-live="polite">
+            <strong>
+              {connected
+                ? connection.deviceName
+                : connecting
+                  ? "Connessione in corso…"
+                  : scanning
+                    ? "Cerco dispositivi FTMS…"
+                    : "Nessun rullo collegato"}
+            </strong>
+            <span>
+              {connected
+                ? "Collegato"
+                : connecting
+                  ? "Pedala sul rullo per tenerlo sveglio via Bluetooth."
+                  : "Rullo smart Bluetooth (FTMS)"}
+            </span>
+          </div>
+        </div>
+
+        <div className="connect-actions">
+          {connected ? (
             <>
-              <button
-                type="button"
-                className="btn btn--primary"
-                disabled={busy || connection.status === "scanning"}
-                onClick={() => void handleScan()}
-              >
-                {connection.status === "scanning" ? "Scansione..." : "Cerca rulli"}
+              <button type="button" className="btn btn--primary btn--large" onClick={onConnected}>
+                Vai alla sessione live
               </button>
-              {connection.status === "scanning" && (
-                <button
-                  type="button"
-                  className="btn btn--ghost"
-                  disabled={busy}
-                  onClick={() => void handleStopScan()}
-                >
-                  Stop scan
-                </button>
-              )}
-            </>
-          ) : (
-            <>
-              <p className="connected-label">
-                Connesso a <strong>{connection.deviceName}</strong>
-              </p>
               <button
                 type="button"
-                className="btn btn--ghost"
+                className="btn btn--ghost btn--large"
                 disabled={busy}
                 onClick={() => void handleDisconnect()}
               >
                 Disconnetti
               </button>
-              <button type="button" className="btn btn--primary" onClick={onConnected}>
-                Vai alla sessione live
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="btn btn--primary btn--large"
+                disabled={busy || scanning}
+                onClick={() => void handleScan()}
+              >
+                {scanning ? "Scansione..." : "Cerca rulli"}
               </button>
+              {scanning && (
+                <button
+                  type="button"
+                  className="btn btn--ghost btn--large"
+                  disabled={busy}
+                  onClick={() => void handleStopScan()}
+                >
+                  Ferma
+                </button>
+              )}
             </>
           )}
         </div>
 
-        {(error || connection.error) && (
-          <p className="error-banner">{error || connection.error}</p>
-        )}
+        {failure && <Alert>{failure}</Alert>}
 
-        {connection.status === "connecting" && (
-          <p className="connect-hint">
-            Connessione in corso… Pedala sul rullo per tenerlo sveglio via Bluetooth.
-          </p>
-        )}
-
-        {connection.status !== "connected" && (
-          <ul className="device-list">
-            {scanResults.length === 0 && connection.status === "scanning" && (
-              <li className="device-list__empty">Cerco dispositivi FTMS...</li>
-            )}
+        {!connected && scanResults.length > 0 && (
+          <ul className="list">
             {scanResults.map((device) => (
-              <li key={device.id} className="device-item">
-                <div>
+              <li key={device.id} className="list__item">
+                <div className="list__main">
                   <strong>{device.name}</strong>
-                  <span>{device.hasFtms ? "FTMS" : "No FTMS"}</span>
+                  <span className="list__sub">{device.hasFtms ? "FTMS" : "No FTMS"}</span>
                 </div>
                 <button
                   type="button"
-                  className="btn btn--small"
-                  disabled={busy || connection.status === "connecting"}
+                  className="btn btn--tonal btn--small"
+                  disabled={busy || connecting}
                   onClick={() => void handleConnect(device.id)}
                 >
                   Connetti
@@ -187,11 +193,9 @@ export function ConnectPage({
             ))}
           </ul>
         )}
-      </div>
+      </Card>
 
-      <SensorsPanel
-        trainerId={connection.status === "connected" ? connection.deviceId : undefined}
-      />
+      <SensorsPanel trainerId={connected ? connection.deviceId : undefined} />
     </section>
   );
 }

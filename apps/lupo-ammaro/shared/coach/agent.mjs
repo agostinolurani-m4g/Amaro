@@ -11,7 +11,7 @@ import { anthropicTools, availableTools, athleteSnapshot, engineFor, limitersFor
 import { describeExecution } from "../engine/execution.mjs";
 import { modelSummary } from "../engine/physiology.mjs";
 
-export const COACH_SYSTEM = `Sei il coach di ciclismo di Lupo Ammaro: un preparatore esperto di allenamento con la potenza, fisiologia (lattato, VO2max, VLamax, CP/W') e periodizzazione. Segui davvero l'atleta, come un allenatore personale.
+export const COACH_SYSTEM = `Sei il coach di ciclismo di Amaro Lab: un preparatore esperto di allenamento con la potenza, fisiologia (lattato, VO2max, VLamax, CP/W') e periodizzazione. Segui davvero l'atleta, come un allenatore personale.
 
 COME LAVORI
 - Prima di rispondere su dati, carico, forma o piano, consulta gli strumenti: non rispondere a memoria.
@@ -158,7 +158,7 @@ const REFUSAL_REPLY = "Su questo non posso aiutarti: chiedimi di allenamento, re
 async function runAgent({ llm, message, history = [], ctx, toolset, preface = "", system = COACH_SYSTEM, maxSteps = 6, state, emit, signal }) {
   // Le regole (`system`) non cambiano mai: restano in cache insieme agli strumenti.
   // L'istantanea dell'atleta cambia a ogni richiesta e viaggia a parte (`context`).
-  const context = `ISTANTANEA ATLETA (dal motore Lupo Ammaro):\n${snapshot(ctx)}${preface ? `\n\nRISULTATI GIÀ CALCOLATI:\n${preface}` : ""}`;
+  const context = `ISTANTANEA ATLETA (dal motore Amaro Lab):\n${snapshot(ctx)}${preface ? `\n\nRISULTATI GIÀ CALCOLATI:\n${preface}` : ""}`;
   /** @type {any[]} */
   const messages = [...cleanHistory(history), { role: "user", content: String(message ?? "").slice(0, 4000) }];
   const tools = toolset?.length ? anthropicTools(toolset) : undefined;
@@ -271,7 +271,7 @@ export async function coachSessionComment({ llm, context, session, planned, eval
   const activity = (ctx.activities ?? []).find((a) => a.id === session?.id) ?? (session?.id ? { id: session.id, sport: session.sport } : null);
   const exec = activity ? sessionExecution(ctx, activity) : null;
   const parsed = await completeJson(llm, {
-    system: `Sei il coach di Lupo Ammaro. Commenta l'allenamento svolto in italiano, in tre righe brevi separate da a capo, con queste etichette esatte:
+    system: `Sei il coach di Amaro Lab. Commenta l'allenamento svolto in italiano, in tre righe brevi separate da a capo, con queste etichette esatte:
 Com'è andata: il giudizio in una frase con i numeri che contano (confronto col pianificato se c'è).
 Da correggere: il rilievo più importante tra quelli forniti in "esecuzione" (se sono tutti positivi, scrivi cosa consolidare).
 La prossima volta: un'istruzione pratica e misurabile (watt, cadenza, durata, alimentazione).
@@ -300,7 +300,7 @@ Output JSON: { "comment": "..." }`,
 export async function coachMorning({ llm, context }) {
   const ctx = context ?? {};
   const parsed = await completeJson(llm, {
-    system: `Sei il coach di Lupo Ammaro. Scrivi il messaggio del mattino per l'atleta: massimo due frasi in italiano, dirette, senza saluti né markdown.
+    system: `Sei il coach di Amaro Lab. Scrivi il messaggio del mattino per l'atleta: massimo due frasi in italiano, dirette, senza saluti né markdown.
 Di' cosa fare oggi (seduta pianificata con durata e watt o zona, oppure riposo) e, solo se serve, un avviso: prontezza bassa, TSB molto negativo, dolore attivo, seduta di ieri saltata. Usa solo i dati forniti e rispetta i limiti da dolore.
 Output JSON: { "text": "..." }`,
     user: snapshot(ctx),
@@ -329,7 +329,7 @@ export async function coachWeeklyReview({ llm, context, constraints = [] }) {
       tipo: a.sessionType ?? null,
     }));
   const parsed = await completeJson(llm, {
-    system: `Sei il coach di Lupo Ammaro. Analizza le ultime 4 settimane e produci:
+    system: `Sei il coach di Amaro Lab. Analizza le ultime 4 settimane e produci:
 - athleteProfile: { strengths: string[], weaknesses: string[], consistency: string, preferredDays: string[], ftpTrend: string }
 - weekReview: bilancio della settimana passata e indicazioni per la prossima (4-6 frasi, italiano, numeri reali).
 Output JSON con sole queste chiavi.`,

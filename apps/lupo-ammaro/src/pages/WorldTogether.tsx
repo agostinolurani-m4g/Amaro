@@ -54,7 +54,7 @@ export function WorldOnRoad({ on, connected, members, routeOf, lengthOf, onConne
       )}
       {on && !members && <p className="muted-copy">Cerco gli altri soci…</p>}
       {on && members && !rows.length && (
-        <p className="muted-copy">Nessun socio in strada. Parti tu: chi apre Amaralta ti vede e può raggiungerti.</p>
+        <p className="muted-copy">Nessun socio in strada. Parti tu: chi apre Percorsi ti vede e può raggiungerti.</p>
       )}
       {on && rows.length > 0 && (
         <ul>

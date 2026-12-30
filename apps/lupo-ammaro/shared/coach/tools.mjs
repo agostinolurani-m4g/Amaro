@@ -180,7 +180,7 @@ export const TOOLS = [
   fn("predici_allenamento", "Predice TSS, IF, kJ, CHO, W'bal minimo e lattato di un workout a blocchi senza salvarlo.", {
     blocks: blockSchema,
   }, ["blocks"]),
-  fn("lista_allenamenti", "Allenamenti salvati in WattLab.", {}),
+  fn("lista_allenamenti", "Allenamenti salvati in Amaro Lab.", {}),
   fn("genera_piano", "Genera il piano periodizzato (eventi, disponibilità, preferenze atleta) per le prossime settimane, con workout e TSS previsti.", {
     settimane: { type: "integer", description: "1-8 (default 4)" },
   }),
@@ -223,7 +223,7 @@ export const TOOLS = [
     wattMedi: { type: "number" },
     tipo: { type: "string", enum: TYPE_KEYS },
   }, ["durataMin"]),
-  fn("consulta_knowledge", "Schede scientifiche WattLab (allenamento, fisiologia, nutrizione).", {
+  fn("consulta_knowledge", "Schede scientifiche Amaro Lab (allenamento, fisiologia, nutrizione).", {
     query: { type: "string" },
   }, ["query"]),
   fn("cerca_web", "Cerca sul web (studi, metodi, eventi). Query generica, senza dati personali.", {

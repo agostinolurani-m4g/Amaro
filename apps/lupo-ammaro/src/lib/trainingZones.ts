@@ -4,11 +4,11 @@ import { COGGAN_ZONES as ENGINE_COGGAN, normalizedPower as npFrom1Hz, resample1H
 export const COGGAN_ZONES = ENGINE_COGGAN;
 
 export const HR_ZONES = [
-  { id: "hr1", label: "FC1 Recupero", minPct: 0, maxPct: 60, color: "#8a93a8" },
-  { id: "hr2", label: "FC2 Aerobica", minPct: 60, maxPct: 70, color: "#60a5fa" },
-  { id: "hr3", label: "FC3 Tempo", minPct: 70, maxPct: 80, color: "#4ade80" },
-  { id: "hr4", label: "FC4 Soglia", minPct: 80, maxPct: 90, color: "#facc15" },
-  { id: "hr5", label: "FC5 VO2", minPct: 90, maxPct: 110, color: "#ff0a54" },
+  { id: "hr1", label: "FC1 Recupero", minPct: 0, maxPct: 60, color: "var(--c-grey)" },
+  { id: "hr2", label: "FC2 Aerobica", minPct: 60, maxPct: 70, color: "var(--c-blue)" },
+  { id: "hr3", label: "FC3 Tempo", minPct: 70, maxPct: 80, color: "var(--c-green)" },
+  { id: "hr4", label: "FC4 Soglia", minPct: 80, maxPct: 90, color: "var(--c-yellow)" },
+  { id: "hr5", label: "FC5 VO2", minPct: 90, maxPct: 110, color: "var(--c-red)" },
 ] as const;
 
 function bucketShares(

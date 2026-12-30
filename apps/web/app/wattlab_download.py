@@ -58,6 +58,11 @@ def installer_version(path: Path) -> tuple[int, ...]:
     return tuple(int(part) for part in match.group(1).split(".")) if match else ()
 
 
+def download_filename(path: Path) -> str:
+    """Nome con cui il socio scarica l'installer: su disco resta `WattLab_*`."""
+    return re.sub(r"^WattLab_", "Amaro-Lab_", path.name)
+
+
 def format_bytes(size: int) -> str:
     if size <= 0:
         return "—"
@@ -72,6 +77,7 @@ def wattlab_installer_info() -> dict[str, object]:
         "version": ".".join(map(str, installer_version(installer))) if installer and installer_version(installer) else settings.wattlab_version,
         "platform": "windows",
         "filename": filename,
+        "downloadName": download_filename(Path(filename)),
         "sizeBytes": size,
         "sizeLabel": format_bytes(size),
         "available": installer is not None,

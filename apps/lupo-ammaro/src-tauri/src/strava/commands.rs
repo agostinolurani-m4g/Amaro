@@ -56,6 +56,6 @@ pub async fn strava_last_session_fit(
     let fit_bytes = build_activity_fit(started_at, &samples);
     Ok(StravaFitPayload {
         fit_base64: STANDARD.encode(fit_bytes),
-        name: format!("WattLab {}", started_at.format("%Y-%m-%d %H:%M")),
+        name: format!("Amaro Lab {}", started_at.format("%Y-%m-%d %H:%M")),
     })
 }

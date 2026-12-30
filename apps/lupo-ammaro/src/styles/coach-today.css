@@ -1,62 +1,108 @@
-/* Schermata Oggi: riga del mattino, ultima uscita, proposta, dolori. */
+/* Schermata Oggi e finestra "Ho male" */
+
+.today-grid {
+  display: grid;
+  gap: 0 16px;
+}
+
+@media (min-width: 960px) {
+  .today-grid {
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
 
 .coach-morning {
-  margin: 0 0 14px;
+  margin: 0 0 16px;
   padding: 2px 0 2px 12px;
   border-left: 3px solid var(--accent-2);
   color: var(--text-2);
   white-space: pre-line;
 }
 
+.today-plan__item + .today-plan__item {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.today-plan__title {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.today-plan__meta {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.today-plan__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
 .coach-last__comment {
-  margin: 8px 0;
+  margin: 8px 0 0;
   white-space: pre-line;
 }
 
 .coach-findings {
-  list-style: none;
-  margin: 10px 0 0;
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
   padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  list-style: none;
 }
 
 .coach-finding {
-  padding: 3px 9px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  font-size: 0.82rem;
-  line-height: 1.35;
-  background: var(--surface);
-}
-
-.coach-finding--good {
-  border-color: var(--ok);
-  color: var(--ok);
-}
-
-.coach-finding--info {
-  border-color: var(--accent-2);
+  position: relative;
+  padding-left: 18px;
   color: var(--text-2);
+  font-size: 0.86rem;
+  line-height: 1.45;
 }
 
-.coach-finding--warn {
-  border-color: #ffb454;
-  color: #ffb454;
+.coach-finding::before {
+  content: "";
+  position: absolute;
+  top: 0.45em;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-2);
 }
 
-/* Proposta (la regola globale vale solo sul mobile: qui vale ovunque nella pagina Oggi) */
+.coach-finding--good::before {
+  background: var(--ok);
+}
+
+.coach-finding--warn::before {
+  background: var(--warn);
+}
+
+/* Proposta (vale per la pagina Oggi) */
 .mobile-page .proposal-card {
-  margin: 12px 0 16px;
-  padding: 14px;
-  border: 1px solid var(--accent);
+  margin: 0 0 16px;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
   border-radius: var(--radius);
-  background: rgba(255, 10, 84, 0.1);
+  background: var(--surface);
 }
 
 .mobile-page .proposal-card h3 {
   margin: 4px 0;
+}
+
+.mobile-page .proposal-card p {
+  margin-bottom: 0;
 }
 
 .mobile-page .proposal-card__actions {
@@ -68,11 +114,11 @@
 
 /* Dolori */
 .coach-pain__list {
-  list-style: none;
-  margin: 12px 0 0;
-  padding: 0;
   display: grid;
-  gap: 8px;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .coach-pain__list li {
@@ -91,8 +137,8 @@
 .coach-pain__doctor {
   margin: 12px 0 0;
   padding: 8px 10px;
-  border-left: 3px solid #ffb454;
-  background: rgba(255, 180, 84, 0.1);
+  border-left: 3px solid var(--warn);
+  background: var(--warn-dim);
 }
 
 /* Finestra "Ho male" */
@@ -103,7 +149,7 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.55);
+  background: var(--backdrop);
 }
 
 .pain-dialog {
@@ -111,21 +157,15 @@
   max-width: 520px;
   max-height: 92dvh;
   overflow-y: auto;
-  padding: 18px 16px 20px;
+  padding: 18px 16px calc(20px + var(--safe-bottom));
   border: 1px solid var(--border);
   border-radius: var(--radius) var(--radius) 0 0;
-  background: var(--bg-1);
-  box-shadow: var(--shadow-lg);
-}
-
-.pain-dialog:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }
 
 .pain-dialog h2 {
   margin: 0 0 12px;
-  font-size: 1.2rem;
 }
 
 .pain-dialog__grid {
@@ -141,12 +181,10 @@
 }
 
 .pain-dialog__scale .btn {
-  display: flex;
   flex-direction: column;
-  align-items: center;
   gap: 2px;
   padding-inline: 2px;
-  font-size: 0.75rem;
+  font-size: 0.72rem;
 }
 
 .pain-dialog__scale .btn strong {
@@ -186,4 +224,21 @@
   .pain-dialog__grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+
+/* Check-in */
+.mobile-page .checkin-grid {
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+
+.checkin-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.checkin-note textarea {
+  flex: 1 1 100%;
+  resize: vertical;
 }

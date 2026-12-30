@@ -1,3 +1,4 @@
+import { BrandMark, ThemeButton } from "../components/ui";
 import { openDownloadPortal } from "../lib/amaroAuth";
 import "../styles/login.css";
 
@@ -11,29 +12,32 @@ export function MembershipBlockedPage({
   onBackToLogin,
 }: MembershipBlockedPageProps) {
   return (
-    <div className="login-shell">
-      <section className="page login-page">
-        <header className="hero hero--compact">
-          <h1>Tessera non attiva</h1>
-          <p className="hero__copy">{message}</p>
-        </header>
+    <main className="login-shell">
+      <ThemeButton className="login-theme" />
+      <div className="login-page">
+        <div className="login-brand">
+          <BrandMark />
+          <span>Amaro Lab</span>
+        </div>
+        <h1>Tessera non attiva</h1>
+        <p className="login-page__sub">{message}</p>
+        <p className="login-page__sub">Rinnova la quota, poi accedi di nuovo.</p>
 
-        <div className="form-panel login-form">
-          <p className="muted-copy">
-            Quando la quota è in regola, torna qui e accedi di nuovo.
-          </p>
-          <button type="button" className="btn btn--primary" onClick={onBackToLogin}>
-            Torna al login
-          </button>
+        <div className="login-form">
           <button
             type="button"
-            className="btn btn--ghost"
+            className="btn btn--primary btn--large btn--block"
             onClick={() => void openDownloadPortal()}
           >
-            Area tesserati
+            Apri l&apos;area tesserati
           </button>
         </div>
-      </section>
-    </div>
+        <div className="login-form--footer">
+          <button type="button" className="btn btn--ghost btn--block" onClick={onBackToLogin}>
+            Torna al login
+          </button>
+        </div>
+      </div>
+    </main>
   );
 }

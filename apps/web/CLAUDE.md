@@ -23,14 +23,14 @@ Config: `app/config.py` (pydantic settings, tutte da env). DB: `app/database.py`
 | `m4g_auth.py` | Accesso protetto da password al sito M4G (`M4G_SITE_PASSWORD`, `M4G_SITE_PUBLIC`) |
 | `m4g_config.py` | Contenuti/costanti M4G, `M4G_PUBLIC_HOSTS` (rewrite host move-4-gaza.com) |
 | `m4g_common.py`, `m4g_cms.py`, `m4g_mail.py`, `m4g_menu.py`, `m4g_qr.py`, `m4g_share.py` | Helper M4G (CMS, email, menu bar, QR, share) |
-| `wattlab_auth.py` | `/api/wattlab/login|me|logout|download/*` — JWT per Lupo Ammaro, solo soci con pagamento ok |
+| `wattlab_auth.py` | `/api/wattlab/login|me|logout|download/*` — JWT per Amaro Lab, solo soci con pagamento ok |
 | `wattlab_sync.py` | `GET/PUT /api/wattlab/sync` — bundle calendario/profilo/chat su disco `UPLOAD_PATH/wattlab-sync` |
 | `wattlab_strava.py` | OAuth Strava + upload FIT (`/api/wattlab/strava/*`) |
-| `wattlab_strava_read.py` + `wattlab_strava_cache.py` | Lettura attività Strava per Lupo Ammaro (`activities`, `activities/{id}` con serie, `athlete`, `changes`, `synced`, `invalidate`), cache su disco in `wattlab-sync/<id>/strava-cache/`; serve lo scope di lettura (`members.strava_scope`), i soci collegati prima devono ricollegare |
+| `wattlab_strava_read.py` + `wattlab_strava_cache.py` | Lettura attività Strava per Amaro Lab (`activities`, `activities/{id}` con serie, `athlete`, `changes`, `synced`, `invalidate`), cache su disco in `wattlab-sync/<id>/strava-cache/`; serve lo scope di lettura (`members.strava_scope`), i soci collegati prima devono ricollegare |
 | `wattlab_coach.py` | Proxy del coach verso Claude Haiku (`/api/wattlab/coach/*`): limite di chiamate al giorno per socio, `system` fisso in cache + `context` atleta, registro dei token; `health` verifica che la chiave sia accettata; `docs` = fonti web (`wattlab_websearch.py`) |
 | `wattlab_leaderboard.py` | Classifica: `POST /api/wattlab/sessions` (sessione al rullo inviata dall'app) e `GET /api/wattlab/leaderboard`, file `wattlab-sync/_club_sessions.json`, solo soci in regola della stessa società |
-| `wattlab_world.py` | Amaralta (mondo 3D): `/api/wattlab/world/presence` e `/online` (presenze solo in memoria, scadono in 15 s), `/times` (miglior tempo per socio e percorso, file `wattlab-sync/_world_times.json`), solo soci in regola della stessa società |
-| `wattlab_download.py` | Risolve installer (`WATTLAB_RELEASES_DIR`, fallback `releases/wattlab/`) |
+| `wattlab_world.py` | Percorsi (mondo 3D): `/api/wattlab/world/presence` e `/online` (presenze solo in memoria, scadono in 15 s), `/times` (miglior tempo per socio e percorso, file `wattlab-sync/_world_times.json`), solo soci in regola della stessa società |
+| `wattlab_download.py` | Risolve installer (`WATTLAB_RELEASES_DIR`, fallback `releases/wattlab/`); su disco `WattLab_*`, scaricato come `Amaro-Lab_*` |
 
 ## Gestionale (`app/gestionale/`)
 

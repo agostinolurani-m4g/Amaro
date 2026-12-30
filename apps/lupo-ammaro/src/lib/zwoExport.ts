@@ -102,7 +102,7 @@ export function workoutToZwo(
   return [
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<workout_file>`,
-    `  <author>${esc(opts.author ?? "Lupo Ammaro")}</author>`,
+    `  <author>${esc(opts.author ?? "Amaro Lab")}</author>`,
     `  <name>${esc(workout.name || "Allenamento")}</name>`,
     `  <description>${esc(description)}</description>`,
     `  <sportType>bike</sportType>`,

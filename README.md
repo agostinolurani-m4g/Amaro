@@ -56,7 +56,7 @@ Metti le foto nelle cartelle Drive indicate (eventi e galleria generale); la pag
 - Quota annuale: **50 €**, include assicurazione base e accesso alle attività.
 - Per tesserarti servono carta d'identità, tessera sanitaria, certificato medico e pagamento via Nexi/XPay.
 - Durante l'invio viene generata una password per l'area soci. È necessaria per accedere a `/area-tesserati` e scaricare i documenti caricati.
-- I tesserati con pagamento completato trovano **Lupo Ammaro** nell'area personale (`/area-tesserati#wattlab`) con download diretto dell'installer Windows.
+- I tesserati con pagamento completato trovano **Amaro Lab** nell'area personale (`/area-tesserati#wattlab`) con download diretto dell'installer Windows.
 - I documenti vengono salvati in `apps/web/app/uploads/` e protetti: il download richiede login con l'account del socio.
 - Schema del database aggiornato automaticamente all'avvio (`ensure_member_schema`) per includere i nuovi campi del socio (dati anagrafici, password hash, documenti).
 
@@ -143,9 +143,9 @@ SMTP_FROM=...
 
 Template Excel: `apps/web/app/static/files/Modello_tesseramento_ACSI_NUOVO.xlsx`
 
-## Lupo Ammaro (app desktop tesserati)
+## Amaro Lab (app desktop tesserati)
 
-I tesserati con pagamento completato scaricano **Lupo Ammaro** dall'**area personale** (`/area-tesserati#wattlab`). Il codice sorgente dell'app è in `apps/lupo-ammaro/`.
+I tesserati con pagamento completato scaricano **Amaro Lab** dall'**area personale** (`/area-tesserati#wattlab`). Il codice sorgente dell'app è in `apps/lupo-ammaro/`.
 
 ### Pubblicare una nuova versione
 
@@ -160,7 +160,7 @@ I tesserati con pagamento completato scaricano **Lupo Ammaro** dall'**area perso
 3. L'installer finisce in `apps/web/releases/wattlab/`.
 4. In produzione (Render) usa il disco persistente in `/data/releases/wattlab/` (`WATTLAB_RELEASES_DIR`). Se la cartella sul disco è vuota, il server usa comunque l'eventuale installer nel repo.
 
-L'API WattLab (`/api/wattlab/*`) è usata dall'app desktop per il login. Il download web passa dalla sessione dell'area tesserati (`/area-tesserati/wattlab/download`).
+L'API Amaro Lab (`/api/wattlab/*`) è usata dall'app desktop per il login. Il download web passa dalla sessione dell'area tesserati (`/area-tesserati/wattlab/download`).
 
 ### Coach sul telefono
 
@@ -175,7 +175,7 @@ npm run build:web
 
 Il risultato va in `apps/web/app/static/lupo/` e va committato: il build Render è solo Python e non ricompila il frontend. Login e sync sono sul server Amaro. La chat del coach, in produzione, risponde solo se sul server è attivo il motore coach (`/api/wattlab/coach/*`).
 
-Collegamento Strava (un bottone in Lupo Ammaro, credenziali solo sul server):
+Collegamento Strava (un bottone in Amaro Lab, credenziali solo sul server):
 
 ```
 APP_PUBLIC_URL=https://amarobici.it

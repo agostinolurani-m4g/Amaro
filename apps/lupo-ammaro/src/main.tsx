@@ -1,3 +1,7 @@
+// tema e stili per primi: il tema va applicato prima del primo disegno, i CSS di pagina vengono dopo
+import "./lib/theme";
+import "./styles/global.css";
+import "./styles/training.css";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";

@@ -1,4 +1,4 @@
-"""Letture Strava per Lupo Ammaro: stesso contratto del server Node `server/strava.mjs`.
+"""Letture Strava per Amaro Lab: stesso contratto del server Node `server/strava.mjs`.
 
 Rotte: activities, activities/{id}, athlete, changes, synced, invalidate.
 Niente webhook: `changes` funziona a polling (vedi `wattlab_strava_cache.changes_pending`).
@@ -108,7 +108,7 @@ def _strava_get(
     if response.status_code == 401:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Ricollega Strava dal profilo WattLab.",
+            detail="Ricollega Strava dal profilo Amaro Lab.",
         )
     if response.status_code >= 400:
         raise HTTPException(

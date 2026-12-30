@@ -116,7 +116,7 @@ downloadBtn.addEventListener("click", async () => {
     const blob = await res.blob();
     const disposition = res.headers.get("Content-Disposition") ?? "";
     const match = disposition.match(/filename="?([^"]+)"?/i);
-    const filename = match?.[1] ?? "WattLab-setup.exe";
+    const filename = match?.[1] ?? "Amaro-Lab-setup.exe";
 
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");

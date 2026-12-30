@@ -325,7 +325,7 @@ function callbackHtml(title, message) {
 <body style="font-family:system-ui,sans-serif;padding:2rem;max-width:32rem;margin:auto;">
   <h1>${title}</h1>
   <p>${message}</p>
-  <p>Puoi chiudere questa finestra e tornare a WattLab.</p>
+  <p>Puoi chiudere questa finestra e tornare ad Amaro Lab.</p>
 </body>
 </html>`;
 }
@@ -390,7 +390,7 @@ export function mountStravaRoutes(app, { requireAuth, requireActiveMember }) {
     OAUTH_STATES.delete(state);
 
     if (!pending || pending.expiresAt < Date.now()) {
-      res.status(400).send(callbackHtml("Strava", "Link scaduto o non valido. Riprova da WattLab."));
+      res.status(400).send(callbackHtml("Strava", "Link scaduto o non valido. Riprova da Amaro Lab."));
       return;
     }
 
@@ -535,7 +535,7 @@ export function mountStravaRoutes(app, { requireAuth, requireActiveMember }) {
     async (req, res) => {
       const memberId = req.auth.member.id;
       const fitBase64 = String(req.body?.fitBase64 ?? "");
-      const name = String(req.body?.name ?? "WattLab indoor").slice(0, 80);
+      const name = String(req.body?.name ?? "Amaro Lab indoor").slice(0, 80);
       const description = req.body?.description
         ? String(req.body.description).slice(0, 1000)
         : undefined;
@@ -546,7 +546,7 @@ export function mountStravaRoutes(app, { requireAuth, requireActiveMember }) {
       }
 
       if (!connectedStatus(memberId).connected) {
-        res.status(400).json({ detail: "Collega Strava dal profilo WattLab." });
+        res.status(400).json({ detail: "Collega Strava dal profilo Amaro Lab." });
         return;
       }
 

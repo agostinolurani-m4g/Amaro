@@ -1,4 +1,4 @@
-/** I compagni di pedalata di Amaralta: ritmo costante e scia. */
+/** I compagni di pedalata dei Percorsi: ritmo costante e scia. */
 
 /** `color` è un numero RGB (come le maglie), diverso dal rosso #ff0a54 del ciclista. */
 export const PACERS = Object.freeze([

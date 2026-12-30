@@ -1,4 +1,4 @@
-/** Fisica di Amaralta: dai watt alla velocità su strada, e dalla strada alla pendenza per il rullo. */
+/** Fisica dei Percorsi: dai watt alla velocità su strada, e dalla strada alla pendenza per il rullo. */
 
 const G = 9.80665;
 const CRR = 0.0045;

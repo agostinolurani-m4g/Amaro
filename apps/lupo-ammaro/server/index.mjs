@@ -98,7 +98,7 @@ function requireAuth(req, res, next) {
 function requireActiveMember(req, res, next) {
   if (!isActiveMembership(req.auth.member.membershipStatus)) {
     res.status(403).json({
-      detail: "Tessera non attiva. Rinnova la quota per accedere a WattLab.",
+      detail: "Tessera non attiva. Rinnova la quota per accedere ad Amaro Lab.",
     });
     return;
   }
@@ -138,7 +138,7 @@ app.post("/api/wattlab/login", (req, res) => {
 
   if (!isActiveMembership(member.membershipStatus)) {
     res.status(403).json({
-      detail: "Tessera non attiva. Rinnova la quota per accedere a WattLab.",
+      detail: "Tessera non attiva. Rinnova la quota per accedere ad Amaro Lab.",
     });
     return;
   }
@@ -154,7 +154,7 @@ app.post("/api/wattlab/login", (req, res) => {
 app.get("/api/wattlab/me", requireAuth, (req, res) => {
   if (!isActiveMembership(req.auth.member.membershipStatus)) {
     res.status(403).json({
-      detail: "Tessera non attiva. Rinnova la quota per accedere a WattLab.",
+      detail: "Tessera non attiva. Rinnova la quota per accedere ad Amaro Lab.",
     });
     return;
   }
@@ -397,7 +397,7 @@ const server = app.listen(PORT, "0.0.0.0", (listenError) => {
   const stravaReady = Boolean(
     process.env.STRAVA_CLIENT_ID && process.env.STRAVA_CLIENT_SECRET,
   );
-  console.log(`Amaro WattLab API listening on http://127.0.0.1:${PORT}`);
+  console.log(`Amaro Lab API listening on http://127.0.0.1:${PORT}`);
   console.log(
     `Download portal: http://127.0.0.1:${PORT}/tesserati/wattlab/`,
   );
@@ -417,7 +417,7 @@ const server = app.listen(PORT, "0.0.0.0", (listenError) => {
 server.on("error", (error) => {
   if (error?.code === "EADDRINUSE") {
     console.error(
-      `Porta ${PORT} già in uso. Un WattLab precedente è ancora acceso: chiudi quel processo (Gestione attività → node.exe) oppure esegui: Get-NetTCPConnection -LocalPort ${PORT} | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }`,
+      `Porta ${PORT} già in uso. Un Amaro Lab precedente è ancora acceso: chiudi quel processo (Gestione attività → node.exe) oppure esegui: Get-NetTCPConnection -LocalPort ${PORT} | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }`,
     );
   } else {
     console.error(error);

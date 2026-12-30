@@ -161,7 +161,7 @@
 }
 
 .world-route__online {
-  color: #7be3a0;
+  color: var(--ok);
   font-size: 0.9rem;
   font-weight: 600;
 }
@@ -181,7 +181,7 @@
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
-  border: 1px solid rgba(255, 154, 190, 0.25);
+  border: 1px solid var(--border);
   border-radius: 8px;
 }
 
@@ -283,7 +283,7 @@
   inset: 14% auto auto 50%;
   transform: translateX(-50%);
   padding: 20px 32px;
-  background: rgba(58, 10, 42, 0.96);
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
   border-radius: var(--radius);
 }
 
@@ -293,7 +293,7 @@
 
 .world-hud {
   position: absolute;
-  background: rgba(58, 10, 42, 0.72);
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
   border-radius: var(--radius);
   font-variant-numeric: tabular-nums;
 }
@@ -330,12 +330,12 @@
 
 .world-hud__draft,
 .world-hud__ahead {
-  color: #7be3a0;
+  color: var(--ok);
   font-weight: 700;
 }
 
 .world-hud__behind {
-  color: #ffc24d;
+  color: var(--warn);
   font-weight: 700;
 }
 
@@ -428,13 +428,13 @@
   padding: 6px 16px;
   font-weight: 700;
   white-space: nowrap;
-  background: rgba(58, 10, 42, 0.86);
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
   border-radius: var(--radius);
   transform: translateX(-50%);
 }
 
 .world__center--finish p.world-finish__record {
-  color: #7be3a0;
+  color: var(--ok);
   font-size: 1.35rem;
   font-weight: 700;
 }
@@ -459,7 +459,7 @@
   width: min(540px, calc(100% - 40px));
   padding: 8px 16px 10px;
   /* più trasparente: chi affianca il ciclista si intravede */
-  background: rgba(58, 10, 42, 0.55);
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
   transform: translateX(-50%);
 }
 
@@ -506,7 +506,7 @@
   line-height: 1.1;
   text-align: center;
   text-wrap: balance;
-  text-shadow: 0 2px 0 var(--accent), 0 4px 18px rgba(58, 10, 42, 0.85);
+  text-shadow: 0 2px 0 var(--accent), 0 4px 18px color-mix(in srgb, var(--bg) 85%, transparent);
   pointer-events: none;
   transform: translateX(-50%) rotate(-2deg);
   animation: world-cheer 4.5s both;
@@ -544,12 +544,12 @@
 
 .world-controls .btn--small {
   color: var(--text);
-  background: rgba(58, 10, 42, 0.72);
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
 }
 
 .world-controls .error-banner {
   margin: 0;
-  background: rgba(58, 10, 42, 0.92);
+  background: color-mix(in srgb, var(--bg) 92%, transparent);
 }
 
 .world-demo {
@@ -559,7 +559,7 @@
   gap: 2px 12px;
   width: 100%;
   padding: 6px 14px;
-  background: rgba(58, 10, 42, 0.72);
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
   border-radius: var(--radius);
 }
 

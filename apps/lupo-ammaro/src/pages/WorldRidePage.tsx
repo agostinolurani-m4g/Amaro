@@ -1,3 +1,4 @@
+import "../lib/worldFont";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { applyRide } from "../../shared/engine/worldPackProgress.mjs";
 import { trainerGrade } from "../../shared/engine/worldPhysics.mjs";
@@ -246,7 +247,7 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
     if (choice.demo || !s) return;
     // se non riesce, la pedalata va avanti lo stesso
     void setVirtualState({ speedKmh: s.speedMs * 3.6, distanceM: s.riddenM, elevationM: s.elevationM }).catch((e) =>
-      console.warn("Amaralta: stato del mondo non salvato", e),
+      console.warn("Percorsi: stato del mondo non salvato", e),
     );
   }, [choice.demo]);
 
@@ -432,7 +433,7 @@ export function WorldRidePage({ choice, connection, telemetry, profile, onExit, 
       await setVirtualState(null).catch(() => undefined);
       // il rullo non deve restare in salita
       await setControlMode("sim", { simulation: { gradePercent: 0, windSpeedMs: 0 } }).catch(() => undefined);
-      const route = `Amaralta · ${choice.route.name}`;
+      const route = `Percorso · ${choice.route.name}`;
       onSessionEnd(summary, {
         title: choice.workout ? `${choice.workout.name} · ${route}` : route,
         distanceM: state?.riddenM ?? 0,

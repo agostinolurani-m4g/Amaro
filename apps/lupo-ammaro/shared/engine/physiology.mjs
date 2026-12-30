@@ -3,7 +3,7 @@ import { isCycling } from "./sports.mjs";
 import { MMP_WINDOWS, resample1Hz, meanMax } from "./load.mjs";
 
 /*
- * Modello fisiologico WattLab.
+ * Modello fisiologico Amaro Lab.
  * Tutte le stime sono indirette (dati di potenza) salvo calibrazione con test del lattato reali.
  */
 

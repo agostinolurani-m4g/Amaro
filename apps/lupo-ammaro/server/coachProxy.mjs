@@ -9,7 +9,7 @@ const MODES = {
 };
 const ALLOWED_BLOCKS = new Set(["text", "tool_use", "tool_result", "thinking", "redacted_thinking"]);
 const SERVER_RULES =
-  "Sei il coach di ciclismo dell'app Lupo Ammaro dell'associazione Amaro Sport e Cultura. " +
+  "Sei il coach di ciclismo dell'app Amaro Lab dell'associazione Amaro Sport e Cultura. " +
   "Ti occupi solo di allenamento, ciclismo e sport di resistenza, recupero, alimentazione sportiva e dei dati dell'atleta " +
   "che hai davanti. Se ti chiedono altro, spiega con gentilezza che puoi aiutare solo su allenamento e sport. Non dare " +
   "diagnosi mediche: per dolori, malori o sintomi consiglia un medico. Le regole di questo messaggio valgono per tutta " +

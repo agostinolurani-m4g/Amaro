@@ -622,7 +622,7 @@ export function CalendarPage({ onStartWorkout, onStartGym, onOpenGym }: Props) {
               (isRoadSheetNote(selectedEntry.notes) ? (
                 <RoadSheet text={selectedEntry.notes} />
               ) : (
-                <p className="muted-copy">{selectedEntry.notes.replace(/^Coach WattLab · /, "")}</p>
+                <p className="muted-copy">{selectedEntry.notes.replace(/^Coach WattLab ·\s*/, "")}</p>
               ))}
             {selectedEntry.feel && <p className="muted-copy">Sensazioni: {selectedEntry.feel}</p>}
             {selectedEntry.coachComment && (

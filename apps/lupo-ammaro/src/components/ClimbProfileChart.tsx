@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { wattsForClimb } from "../lib/climbPhysics";
 import { chartPoints, type ClimbProfile } from "../lib/climbProfiles";
 import { chartTheme } from "../lib/chartTheme";
+import { useTheme } from "../lib/theme";
 
 interface ClimbProfileChartProps {
   profile: ClimbProfile;
@@ -22,6 +23,7 @@ export function ClimbProfileChart({
   const plotRef = useRef<uPlot | null>(null);
   const distanceRef = useRef(distanceM);
   distanceRef.current = distanceM;
+  const theme = useTheme();
 
   const data = useMemo(() => {
     const samples = chartPoints(profile, 20);
@@ -131,7 +133,7 @@ export function ClimbProfileChart({
       plotRef.current?.destroy();
       plotRef.current = null;
     };
-  }, [data, height, profile.lengthM]);
+  }, [data, height, profile.lengthM, theme]);
 
   useEffect(() => {
     plotRef.current?.redraw();

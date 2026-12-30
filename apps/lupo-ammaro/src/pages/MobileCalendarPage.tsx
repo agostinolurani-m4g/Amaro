@@ -177,7 +177,7 @@ export function MobileCalendarPage({ onStartGym, onOpenGym }: Props) {
         )}
         {plannedAll.map((entry) => {
           const gym = isGymEntry(entry) && entry.workoutId ? gymById.get(entry.workoutId) : undefined;
-          const notes = entry.notes?.replace(/^Coach WattLab · /, "");
+          const notes = entry.notes?.replace(/^Coach WattLab ·\s*/, "");
           return (
             <div key={entry.id} className="mobile-session-card">
               <p className="eyebrow">Pianificato{entry.sport ? ` · ${sportLabel(entry.sport)}` : ""}</p>

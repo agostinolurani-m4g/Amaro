@@ -29,7 +29,7 @@ STRAVA_AUTH_URL = "https://www.strava.com/oauth/authorize"
 STRAVA_TOKEN_URL = "https://www.strava.com/oauth/token"
 STRAVA_DEAUTHORIZE_URL = "https://www.strava.com/oauth/deauthorize"
 STRAVA_UPLOAD_URL = "https://www.strava.com/api/v3/uploads"
-# Lettura attività (sync verso Lupo Ammaro) + scrittura (upload FIT). Strava lascia
+# Lettura attività (sync verso Amaro Lab) + scrittura (upload FIT). Strava lascia
 # all'utente la possibilità di togliere i permessi: lo scope concesso torna nel callback.
 OAUTH_SCOPE = "read,activity:read_all,profile:read_all,activity:write"
 OAUTH_TTL_SECS = 600
@@ -200,7 +200,7 @@ def ensure_strava_access_token(member: Member, session: Session) -> str:
     if not member.strava_access_token:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Ricollega Strava dal profilo WattLab.",
+            detail="Ricollega Strava dal profilo Amaro Lab.",
         )
     return member.strava_access_token
 
@@ -256,7 +256,7 @@ def strava_callback(
         return HTMLResponse(
             _callback_html(
                 "Autorizzazione Strava annullata",
-                "Puoi chiudere questa finestra e tornare a WattLab.",
+                "Puoi chiudere questa finestra e tornare ad Amaro Lab.",
             )
         )
 
@@ -265,7 +265,7 @@ def strava_callback(
         return HTMLResponse(
             _callback_html(
                 "Collegamento Strava non valido",
-                "Lo stato OAuth è scaduto o non valido. Riprova da WattLab.",
+                "Lo stato OAuth è scaduto o non valido. Riprova da Amaro Lab.",
             ),
             status_code=400,
         )
@@ -274,7 +274,7 @@ def strava_callback(
         return HTMLResponse(
             _callback_html(
                 "Codice Strava mancante",
-                "Riprova a collegare Strava da WattLab.",
+                "Riprova a collegare Strava da Amaro Lab.",
             ),
             status_code=400,
         )
@@ -284,7 +284,7 @@ def strava_callback(
         return HTMLResponse(
             _callback_html(
                 "Account non trovato",
-                "Accedi di nuovo a WattLab e riprova.",
+                "Accedi di nuovo ad Amaro Lab e riprova.",
             ),
             status_code=400,
         )
@@ -306,8 +306,8 @@ def strava_callback(
 
     return HTMLResponse(
         _callback_html(
-            "WattLab collegato a Strava",
-            "Puoi chiudere questa finestra e tornare a WattLab.",
+            "Amaro Lab collegato a Strava",
+            "Puoi chiudere questa finestra e tornare ad Amaro Lab.",
         )
     )
 
@@ -338,7 +338,7 @@ def strava_upload(
     authorization: str | None = Header(None),
     session: Session = Depends(get_session),
     file: UploadFile = File(...),
-    name: str = Form("WattLab"),
+    name: str = Form("Amaro Lab"),
 ) -> dict[str, int]:
     member = require_wattlab_member(authorization, session)
     access_token = ensure_strava_access_token(member, session)

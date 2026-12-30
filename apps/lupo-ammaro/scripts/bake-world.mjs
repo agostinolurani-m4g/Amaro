@@ -1,5 +1,5 @@
 /**
- * Prepara le mappe di Amaralta in src/world/data/<zona>/: l'Alta Valtellina e le "Salite Amaro".
+ * Prepara le mappe dei Percorsi in src/world/data/<zona>/: l'Alta Valtellina e le "Salite Amaro".
  * Scarica una volta sola in .world-cache/ e poi lavora sempre da lì:
  *   node scripts/bake-world.mjs [zona …]     (senza nomi: tutte)
  * I giri del club (`giro`) partono da un tracciato registrato, da copiare in .world-cache/<zona>/track.gpx:

@@ -59,7 +59,7 @@ export function LeaderboardPage({ member }: LeaderboardPageProps) {
         <p className="eyebrow">Tesserati Amaro</p>
         <h1>Classifica</h1>
         <p className="hero__copy">
-          Km, ore in sella e lavoro tra i partecipanti WattLab. Ogni sessione indoor
+          Km, ore in sella e lavoro tra i partecipanti Amaro Lab. Ogni sessione indoor
           completata entra in classifica.
         </p>
       </header>

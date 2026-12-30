@@ -1,4 +1,4 @@
-"""Cache su disco per le letture Strava di Lupo Ammaro (limite Strava: 100 richieste/15 min).
+"""Cache su disco per le letture Strava di Amaro Lab (limite Strava: 100 richieste/15 min).
 
 Per ogni socio, sotto `wattlab-sync/<id>/strava-cache/`:
 - `state.json`: liste attività, profilo atleta e metadati di sync (un solo file);

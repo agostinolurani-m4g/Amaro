@@ -1,6 +1,6 @@
-# Lupo Ammaro
+# Amaro Lab
 
-App desktop (Tauri) e web coach/calendario per i tesserati Amaro. Il nome visibile è **Lupo Ammaro**; le API restano su `/api/wattlab/*` per compatibilità con gli installer già distribuiti.
+App desktop (Tauri) e web coach/calendario per i tesserati Amaro. Il nome visibile è **Amaro Lab**; le API restano su `/api/wattlab/*` per compatibilità con gli installer già distribuiti.
 
 ## Sviluppo locale
 
@@ -19,4 +19,4 @@ npm run tauri:build
 node ../../scripts/copy-wattlab-release.mjs
 ```
 
-Vedi anche il README principale del repo Amaro, sezione Lupo Ammaro.
+Vedi anche il README principale del repo Amaro, sezione Amaro Lab.

@@ -40,6 +40,44 @@ class WattlabDownloadTests(unittest.TestCase):
                 self.assertEqual(wattlab_download.resolve_wattlab_installer(), new)
                 self.assertEqual(wattlab_installer_info()["version"], "0.1.10")
 
+    def test_download_filename(self) -> None:
+        nome = wattlab_download.download_filename
+        self.assertEqual(nome(Path("WattLab_0.2.0_x64-setup.exe")), "Amaro-Lab_0.2.0_x64-setup.exe")
+        self.assertEqual(nome(Path("altro.exe")), "altro.exe")
+
+
+class WattlabDownloadNameTests(unittest.TestCase):
+    """Su disco resta `WattLab_*`, il socio scarica `Amaro-Lab_*`."""
+
+    def _check(self, url: str, target: str, member) -> None:
+        from fastapi.testclient import TestClient
+
+        from app.main import app
+
+        with tempfile.TemporaryDirectory() as tmp:
+            installer = Path(tmp) / "WattLab_0.2.0_x64-setup.exe"
+            installer.write_bytes(b"MZ")
+            module = target.rsplit(".", 1)[0]
+            with mock.patch(target, return_value=member), mock.patch(
+                f"{module}.resolve_wattlab_installer", return_value=installer
+            ):
+                response = TestClient(app).get(url)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(
+                response.headers["content-disposition"],
+                'attachment; filename="Amaro-Lab_0.2.0_x64-setup.exe"',
+            )
+            self.assertEqual(response.content, b"MZ")
+
+    def test_member_area(self) -> None:
+        member = mock.Mock(payment_status="paid")
+        self._check("/area-tesserati/wattlab/download", "app.main._member_from_session", member)
+
+    def test_api(self) -> None:
+        self._check(
+            "/api/wattlab/download/windows", "app.wattlab_auth.require_wattlab_member", mock.Mock()
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

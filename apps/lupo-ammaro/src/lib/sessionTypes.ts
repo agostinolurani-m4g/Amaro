@@ -1,19 +1,19 @@
 import type { CalendarEntry, SessionType } from "../types";
 
 export const SESSION_TYPE_META: Record<SessionType, { label: string; short: string; color: string }> = {
-  recovery: { label: "Recupero attivo", short: "REC", color: "#8a93a8" },
-  z2: { label: "Endurance Z2", short: "Z2", color: "#60a5fa" },
-  tempo: { label: "Tempo", short: "TEMPO", color: "#4ade80" },
-  sst: { label: "Sweet spot", short: "SST", color: "#a3e635" },
-  threshold: { label: "Soglia", short: "SOGLIA", color: "#facc15" },
-  overunder: { label: "Over-under", short: "O/U", color: "#fbbf24" },
-  vo2: { label: "VO2max", short: "VO2", color: "#fb923c" },
-  vo2_30_30: { label: "VO2 30/30", short: "30/30", color: "#f97316" },
-  anaerobic: { label: "Capacità anaerobica", short: "ANA", color: "#ff0a54" },
-  lowcadence: { label: "Forza (bassa cadenza)", short: "FORZA", color: "#e879f9" },
-  durability: { label: "Lungo + durabilità", short: "LUNGO", color: "#38bdf8" },
-  ftp_test: { label: "Test FTP", short: "TEST", color: "#c084fc" },
-  openers: { label: "Attivazione pre-gara", short: "OPEN", color: "#f472b6" },
+  recovery: { label: "Recupero attivo", short: "REC", color: "var(--c-grey)" },
+  z2: { label: "Endurance Z2", short: "Z2", color: "var(--c-blue)" },
+  tempo: { label: "Tempo", short: "TEMPO", color: "var(--c-green)" },
+  sst: { label: "Sweet spot", short: "SST", color: "var(--c-lime)" },
+  threshold: { label: "Soglia", short: "SOGLIA", color: "var(--c-yellow)" },
+  overunder: { label: "Over-under", short: "O/U", color: "var(--c-amber)" },
+  vo2: { label: "VO2max", short: "VO2", color: "var(--c-orange)" },
+  vo2_30_30: { label: "VO2 30/30", short: "30/30", color: "var(--c-orange)" },
+  anaerobic: { label: "Capacità anaerobica", short: "ANA", color: "var(--c-red)" },
+  lowcadence: { label: "Forza (bassa cadenza)", short: "FORZA", color: "var(--c-pink)" },
+  durability: { label: "Lungo + durabilità", short: "LUNGO", color: "var(--c-sky)" },
+  ftp_test: { label: "Test FTP", short: "TEST", color: "var(--c-purple)" },
+  openers: { label: "Attivazione pre-gara", short: "OPEN", color: "var(--c-pink)" },
 };
 
 export const SESSION_TYPE_KEYS = Object.keys(SESSION_TYPE_META) as SessionType[];
@@ -33,7 +33,7 @@ export function entrySessionType(entry: Pick<CalendarEntry, "sessionType" | "ifa
 
 export function sessionColor(entry: Pick<CalendarEntry, "sessionType" | "ifactor">): string {
   const t = entrySessionType(entry);
-  return t ? SESSION_TYPE_META[t].color : "#fdcaca";
+  return t ? SESSION_TYPE_META[t].color : "var(--c-stone)";
 }
 
 export type ComplianceLevel = "good" | "warn" | "bad";

@@ -1,4 +1,5 @@
 /* Sessioni di palestra e nuova sessione nel calendario */
+
 .gym-newsession {
   margin-top: 16px;
   padding-top: 12px;
@@ -35,7 +36,7 @@
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  background: rgba(0, 0, 0, 0.28);
+  background: var(--elev);
   border: 1px solid var(--border);
   border-radius: 8px;
   color: inherit;

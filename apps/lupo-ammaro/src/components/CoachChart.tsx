@@ -3,7 +3,8 @@ import uPlot from "uplot";
 import { useEffect, useMemo, useRef } from "react";
 import { SessionSeriesChart } from "./SessionSeriesChart";
 import type { CoachChartData } from "../types";
-import { chartTheme } from "../lib/chartTheme";
+import { chartTheme, resolveColor } from "../lib/chartTheme";
+import { useTheme } from "../lib/theme";
 
 interface CoachChartProps {
   chart: CoachChartData;
@@ -35,6 +36,7 @@ export function CoachChart({ chart, height = 240 }: CoachChartProps) {
 function CoachUPlotChart({ chart, height }: { chart: CoachChartData; height: number }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const plotRef = useRef<uPlot | null>(null);
+  const theme = useTheme();
 
   const chartData = useMemo(() => {
     const useIndex = chart.x.some((v) => typeof v === "string");
@@ -73,7 +75,7 @@ function CoachUPlotChart({ chart, height }: { chart: CoachChartData; height: num
         plotRef.current = null;
       }
 
-      const colors = chart.series.map((s) => s.color ?? chartTheme.power);
+      const colors = chart.series.map((s) => (s.color ? resolveColor(s.color) : chartTheme.power));
       const opts: uPlot.Options = {
         width,
         height,
@@ -142,7 +144,7 @@ function CoachUPlotChart({ chart, height }: { chart: CoachChartData; height: num
       plotRef.current?.destroy();
       plotRef.current = null;
     };
-  }, [chart, chartData, height]);
+  }, [chart, chartData, height, theme]);
 
   return (
     <div className="coach-chart">

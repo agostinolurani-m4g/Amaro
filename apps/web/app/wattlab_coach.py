@@ -1,4 +1,4 @@
-"""Coach AI di Lupo Ammaro: tramite verso Claude (Haiku) per i tesserati.
+"""Coach AI di Amaro Lab: tramite verso Claude (Haiku) per i tesserati.
 
 L'agente (strumenti, motore di calcolo, prompt) gira nell'app: qui arrivano solo le
 singole richieste al modello. Il server aggiunge la chiave API, fissa modello e limiti,
@@ -41,7 +41,7 @@ MODES = {
 }
 
 SERVER_RULES = (
-    "Sei il coach di ciclismo dell'app Lupo Ammaro dell'associazione Amaro Sport e Cultura. "
+    "Sei il coach di ciclismo dell'app Amaro Lab dell'associazione Amaro Sport e Cultura. "
     "Ti occupi solo di allenamento, ciclismo e sport di resistenza, recupero, alimentazione "
     "sportiva e dei dati dell'atleta che hai davanti. Se ti chiedono altro, spiega con gentilezza "
     "che puoi aiutare solo su allenamento e sport. Non dare diagnosi mediche: per dolori, malori "

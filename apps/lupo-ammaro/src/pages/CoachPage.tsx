@@ -69,12 +69,12 @@ interface PendingPlan {
 type Adaptation = ReturnType<typeof adaptSession>;
 
 const PHASE_COLORS: Record<PlanPhaseWeek["phase"], string> = {
-  base: "#60a5fa",
-  build: "#facc15",
-  peak: "#fb923c",
-  taper: "#4ade80",
-  race: "#ff0a54",
-  recovery: "#8a93a8",
+  base: "var(--c-blue)",
+  build: "var(--c-yellow)",
+  peak: "var(--c-orange)",
+  taper: "var(--c-green)",
+  race: "var(--c-red)",
+  recovery: "var(--c-grey)",
 };
 
 const QUICK_PROMPTS = [
@@ -476,10 +476,10 @@ export function CoachPage({ onStartWorkout, onOpenProfile, compact }: CoachPageP
     return (
       <section className="page coach-page">
         <header className="hero hero--compact">
-          <p className="eyebrow">Coach WattLab</p>
+          <p className="eyebrow">Coach</p>
           <h1>{settings.onboarded ? "Preferenze e obiettivi" : "Configuriamo il tuo coach"}</h1>
           <p className="hero__copy">
-            Il piano viene calcolato dal motore WattLab su obiettivo, eventi, disponibilità e preferenze; il coach AI lo spiega e
+            Il piano viene calcolato dal motore di Amaro Lab su obiettivo, eventi, disponibilità e preferenze; il coach AI lo spiega e
             lo adatta ogni giorno.
           </p>
         </header>
@@ -492,7 +492,7 @@ export function CoachPage({ onStartWorkout, onOpenProfile, compact }: CoachPageP
   return (
     <section className="page coach-page">
       <header className="hero hero--compact">
-        <p className="eyebrow">Coach WattLab</p>
+        <p className="eyebrow">Coach</p>
         <h1>Coach adattivo</h1>
         <p className="hero__copy">
           {settings?.goal ? `Obiettivo: ${settings.goal}` : "Imposta un obiettivo per generare il piano."}
@@ -677,7 +677,7 @@ export function CoachPage({ onStartWorkout, onOpenProfile, compact }: CoachPageP
           <div className="chat-log">
             {messages.length === 0 && (
               <p className="muted-copy">
-                Chiedi analisi, workout, piani, lattato, alimentazione. I numeri arrivano dal motore WattLab, il coach li spiega.
+                Chiedi analisi, workout, piani, lattato, alimentazione. I numeri arrivano dal motore di Amaro Lab, il coach li spiega.
               </p>
             )}
             {messages.map((m, i) => (

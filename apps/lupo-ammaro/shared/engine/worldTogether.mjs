@@ -1,5 +1,5 @@
 /**
- * Pedalare insieme in Amaralta: parte pura (attese fra le chiamate, movimento degli altri soci).
+ * Pedalare insieme nei Percorsi: parte pura (attese fra le chiamate, movimento degli altri soci).
  * Tempi in secondi e distanze in metri sul percorso, salvo dove il nome dice millisecondi.
  */
 

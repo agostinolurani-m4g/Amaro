@@ -4,6 +4,7 @@ import {
   login,
   openDownloadPortal,
 } from "../lib/amaroAuth";
+import { Alert, BrandMark, ThemeButton } from "../components/ui";
 import type { AuthSession } from "../types";
 import "../styles/login.css";
 
@@ -46,18 +47,18 @@ export function LoginPage({ onLogin, onMembershipBlocked }: LoginPageProps) {
   }
 
   return (
-    <div className="login-shell">
-      <section className="page login-page">
-        <header className="hero hero--compact">
-          <h1>Lupo Ammaro</h1>
-          <p className="hero__copy">
-            Entra con email e password dell&apos;area tesserati. Sul telefono
-            trovi coach e calendario; sul PC anche il rullo.
-          </p>
-        </header>
+    <main className="login-shell">
+      <ThemeButton className="login-theme" />
+      <div className="login-page">
+        <div className="login-brand">
+          <BrandMark />
+          <span>Amaro Lab</span>
+        </div>
+        <h1>Accedi</h1>
+        <p className="login-page__sub">Con l&apos;account dell&apos;area tesserati.</p>
 
-        <form className="form-panel login-form" onSubmit={(e) => void handleSubmit(e)}>
-          <label className="form-row">
+        <form className="login-form" onSubmit={(e) => void handleSubmit(e)}>
+          <label className="field">
             <span>Email</span>
             <input
               type="email"
@@ -69,8 +70,8 @@ export function LoginPage({ onLogin, onMembershipBlocked }: LoginPageProps) {
             />
           </label>
 
-          <label className="form-row">
-            <span>Password area tesserati</span>
+          <label className="field">
+            <span>Password</span>
             <input
               type="password"
               autoComplete="current-password"
@@ -80,26 +81,19 @@ export function LoginPage({ onLogin, onMembershipBlocked }: LoginPageProps) {
             />
           </label>
 
-          <button type="submit" className="btn btn--primary" disabled={loading}>
+          <button type="submit" className="btn btn--primary btn--large btn--block" disabled={loading}>
             {loading ? "Accesso in corso..." : "Entra"}
           </button>
 
-          {error && <p className="error-banner">{error}</p>}
+          {error && <Alert>{error}</Alert>}
         </form>
 
-        <div className="login-form login-form--footer">
-          <p className="muted-copy">
-            Non hai ancora Lupo Ammaro sul PC?
-          </p>
-          <button
-            type="button"
-            className="btn btn--ghost"
-            onClick={() => void openDownloadPortal()}
-          >
-            Scarica dall&apos;area tesserati
+        <div className="login-form--footer">
+          <button type="button" className="btn btn--ghost btn--block" onClick={() => void openDownloadPortal()}>
+            Scarica Amaro Lab per PC
           </button>
         </div>
-      </section>
-    </div>
+      </div>
+    </main>
   );
 }

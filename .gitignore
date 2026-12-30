@@ -14,13 +14,13 @@ apps/web/mobile-screenshots/
 .env.local
 *.exe
 *.msi
-# Installer Lupo Ammaro pubblicato col deploy (vedi scripts/copy-wattlab-release.mjs)
+# Installer Amaro Lab pubblicato col deploy (vedi scripts/copy-wattlab-release.mjs)
 !apps/web/releases/wattlab/WattLab_*_x64-setup.exe
 *.db
 *.sqlite3
 apps/web/app/uploads/
 
-# Lupo Ammaro app (local build / secrets)
+# Amaro Lab app (local build / secrets)
 apps/lupo-ammaro/node_modules/
 apps/lupo-ammaro/dist/
 apps/lupo-ammaro/.tools/

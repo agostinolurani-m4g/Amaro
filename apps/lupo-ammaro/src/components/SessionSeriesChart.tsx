@@ -3,6 +3,7 @@ import uPlot from "uplot";
 import { useEffect, useMemo, useRef } from "react";
 import type { SessionSeriesPoint } from "../types";
 import { chartTheme } from "../lib/chartTheme";
+import { useTheme } from "../lib/theme";
 
 interface SessionSeriesChartProps {
   series: SessionSeriesPoint[];
@@ -15,6 +16,7 @@ export function SessionSeriesChart({
 }: SessionSeriesChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const plotRef = useRef<uPlot | null>(null);
+  const theme = useTheme();
 
   const data = useMemo(() => {
     const t = series.map((p) => p.t);
@@ -109,7 +111,7 @@ export function SessionSeriesChart({
       plotRef.current?.destroy();
       plotRef.current = null;
     };
-  }, [height, series.length]);
+  }, [height, series.length, theme]);
 
   useEffect(() => {
     if (!plotRef.current || series.length === 0) return;

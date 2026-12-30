@@ -3,6 +3,7 @@ import uPlot from "uplot";
 import { useEffect, useRef, useState } from "react";
 import type { Telemetry } from "../types";
 import { chartTheme } from "../lib/chartTheme";
+import { useTheme } from "../lib/theme";
 
 interface PowerChartProps {
   telemetry: Telemetry | null;
@@ -54,6 +55,9 @@ export function PowerChart({
     hr: true,
   });
   windowRef.current = windowMode;
+  const theme = useTheme();
+  const seriesRef = useRef(series);
+  seriesRef.current = series;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -139,6 +143,8 @@ export function PowerChart({
     };
 
     plotRef.current = new uPlot(opts, [[], [], [], [], []], container);
+    const shown = seriesRef.current;
+    [shown.power, shown.target, shown.cadence, shown.hr].forEach((show, i) => plotRef.current?.setSeries(i + 1, { show }));
     if (dataRef.current.t.length > 0) {
       plotRef.current.setData([
         dataRef.current.t,
@@ -169,7 +175,7 @@ export function PowerChart({
       plotRef.current?.destroy();
       plotRef.current = null;
     };
-  }, []);
+  }, [theme]);
 
   useEffect(() => {
     if (!plotRef.current) return;

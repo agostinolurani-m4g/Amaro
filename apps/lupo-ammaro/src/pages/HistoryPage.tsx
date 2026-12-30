@@ -44,7 +44,7 @@ function wbalChart(entry: CalendarEntry, cp: number, wPrime: number): CoachChart
     title: `W' balance (min ${wb.minPct}% · CP ${cp} W · W' ${(wPrime / 1000).toFixed(1)} kJ)`,
     x,
     yLabel: "kJ (x = minuti)",
-    series: [{ label: "W' bal kJ", data: bal, color: "#facc15" }],
+    series: [{ label: "W' bal kJ", data: bal, color: "var(--c-yellow)" }],
   };
 }
 
@@ -150,11 +150,11 @@ export function HistoryPage() {
       x: rows.map((p) => p.date),
       yLabel: "CTL / ATL / TSB",
       series: [
-        { label: "CTL", data: rows.map((p) => (p.projected ? null : p.ctl)), color: "#4ade80" },
-        { label: "ATL", data: rows.map((p) => (p.projected ? null : p.atl)), color: "#ff0a54" },
-        { label: "TSB", data: rows.map((p) => (p.projected ? null : p.tsb)), color: "#60a5fa" },
-        { label: "CTL previsto", data: rows.map((p) => (p.projected || p.date === today ? p.ctl : null)), color: "#86efac" },
-        { label: "TSB previsto", data: rows.map((p) => (p.projected || p.date === today ? p.tsb : null)), color: "#93c5fd" },
+        { label: "CTL", data: rows.map((p) => (p.projected ? null : p.ctl)), color: "var(--c-green)" },
+        { label: "ATL", data: rows.map((p) => (p.projected ? null : p.atl)), color: "var(--c-red)" },
+        { label: "TSB", data: rows.map((p) => (p.projected ? null : p.tsb)), color: "var(--c-blue)" },
+        { label: "CTL previsto", data: rows.map((p) => (p.projected || p.date === today ? p.ctl : null)), color: "var(--c-lime)" },
+        { label: "TSB previsto", data: rows.map((p) => (p.projected || p.date === today ? p.tsb : null)), color: "var(--c-sky)" },
       ],
     };
   }, [pmc, today]);
@@ -168,8 +168,8 @@ export function HistoryPage() {
       x: weekly.map((w) => w.weekStart),
       yLabel: "TSS",
       series: [
-        { label: "Svolto", data: weekly.map((w) => w.doneTss), color: "#ff0a54" },
-        { label: "Pianificato", data: weekly.map((w) => w.plannedTss), color: "#8a93a8" },
+        { label: "Svolto", data: weekly.map((w) => w.doneTss), color: "var(--c-red)" },
+        { label: "Pianificato", data: weekly.map((w) => w.plannedTss), color: "var(--c-grey)" },
       ],
     }),
     [weekly],
@@ -205,18 +205,18 @@ export function HistoryPage() {
       x: points.map((p) => p.date),
       yLabel: "W",
       series: [
-        { label: "CP", data: points.map((p) => p.cp), color: "#60a5fa" },
-        { label: "FTP (95% 20')", data: points.map((p) => p.ftp), color: "#ff0a54" },
+        { label: "CP", data: points.map((p) => p.cp), color: "var(--c-blue)" },
+        { label: "FTP (95% 20')", data: points.map((p) => p.ftp), color: "var(--c-red)" },
       ],
     };
   }, [done, today]);
 
   const curveChart: CoachChartData | null = useMemo(() => {
     const periods = [
-      { label: "30 g", days: 30, color: "#ff0a54" },
-      { label: "90 g", days: 90, color: "#facc15" },
-      { label: "12 mesi", days: 365, color: "#60a5fa" },
-      { label: "Storico", days: 36500, color: "#8a93a8" },
+      { label: "30 g", days: 30, color: "var(--c-red)" },
+      { label: "90 g", days: 90, color: "var(--c-yellow)" },
+      { label: "12 mesi", days: 365, color: "var(--c-blue)" },
+      { label: "Storico", days: 36500, color: "var(--c-grey)" },
     ];
     const rows = periods.map((p) => bestMmp(done, { days: p.days, today }).map((b) => b.watts));
     const idx = MMP_WINDOWS.map((_, i) => i).filter((i) => rows.some((r) => r[i] > 0));
@@ -233,7 +233,7 @@ export function HistoryPage() {
               {
                 label: "Modello CP",
                 data: idx.map((i) => (MMP_WINDOWS[i] >= 120 ? Math.round(model.cp + model.wPrime / MMP_WINDOWS[i]) : null)),
-                color: "#4ade80",
+                color: "var(--c-green)",
               },
             ]
           : []),
@@ -287,7 +287,7 @@ export function HistoryPage() {
             </select>
             <select value={source} onChange={(e) => setSource(e.target.value as typeof source)}>
               <option value="all">Tutte le fonti</option>
-              <option value="completed">Rullo WattLab</option>
+              <option value="completed">Rullo Amaro Lab</option>
               <option value="imported">Importate</option>
             </select>
             <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as SessionType | "all")}>

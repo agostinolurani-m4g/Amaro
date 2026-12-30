@@ -80,7 +80,7 @@ export async function parseAmaroError(res: Response): Promise<string> {
 function assertActiveMember(member: AmaroMember): void {
   if (!isActiveMember(member)) {
     throw new AmaroAuthError(
-      "Tessera non attiva. Rinnova la quota per accedere a WattLab.",
+      "Tessera non attiva. Rinnova la quota per accedere ad Amaro Lab.",
       403,
     );
   }

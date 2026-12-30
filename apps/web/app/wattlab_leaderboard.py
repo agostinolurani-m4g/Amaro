@@ -1,4 +1,4 @@
-"""Classifica di Lupo Ammaro: sessioni al rullo inviate dai tesserati.
+"""Classifica di Amaro Lab: sessioni al rullo inviate dai tesserati.
 
 Stesso contratto del server Node di sviluppo (`apps/lupo-ammaro/server/index.mjs`):
 POST /api/wattlab/sessions e GET /api/wattlab/leaderboard?period=week|month|all.

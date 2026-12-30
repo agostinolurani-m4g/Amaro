@@ -1,16 +1,16 @@
 export const SPORT_META = {
-  ride: { label: "Strada", short: "STR", color: "#60a5fa", cycling: true },
-  mtb: { label: "MTB", short: "MTB", color: "#4ade80", cycling: true },
-  gravel: { label: "Gravel", short: "GRV", color: "#facc15", cycling: true },
-  virtual_ride: { label: "Indoor", short: "IND", color: "#c084fc", cycling: true },
-  ebike: { label: "E-bike", short: "E", color: "#22d3ee", cycling: true },
-  run: { label: "Corsa", short: "RUN", color: "#fb923c", cycling: false },
-  trail_run: { label: "Trail", short: "TRL", color: "#f97316", cycling: false },
-  walk: { label: "Camminata", short: "WALK", color: "#a3a3a3", cycling: false },
-  hike: { label: "Escursione", short: "HIK", color: "#a8a29e", cycling: false },
-  swim: { label: "Nuoto", short: "SWM", color: "#38bdf8", cycling: false },
-  strength: { label: "Forza", short: "GYM", color: "#f472b6", cycling: false },
-  other: { label: "Altro", short: "ALT", color: "#8a93a8", cycling: false },
+  ride: { label: "Strada", short: "STR", color: "var(--c-blue)", cycling: true },
+  mtb: { label: "MTB", short: "MTB", color: "var(--c-green)", cycling: true },
+  gravel: { label: "Gravel", short: "GRV", color: "var(--c-yellow)", cycling: true },
+  virtual_ride: { label: "Indoor", short: "IND", color: "var(--c-purple)", cycling: true },
+  ebike: { label: "E-bike", short: "E", color: "var(--c-cyan)", cycling: true },
+  run: { label: "Corsa", short: "RUN", color: "var(--c-orange)", cycling: false },
+  trail_run: { label: "Trail", short: "TRL", color: "var(--c-orange)", cycling: false },
+  walk: { label: "Camminata", short: "WALK", color: "var(--c-grey)", cycling: false },
+  hike: { label: "Escursione", short: "HIK", color: "var(--c-stone)", cycling: false },
+  swim: { label: "Nuoto", short: "SWM", color: "var(--c-sky)", cycling: false },
+  strength: { label: "Forza", short: "GYM", color: "var(--c-pink)", cycling: false },
+  other: { label: "Altro", short: "ALT", color: "var(--c-grey)", cycling: false },
 };
 
 const STRAVA_MAP = {
@@ -45,5 +45,5 @@ export function sportLabel(sport?: string): string {
 }
 
 export function sportColor(sport?: string): string {
-  return (SPORT_META as Record<string, { color: string }>)[sport ?? ""]?.color ?? "#60a5fa";
+  return (SPORT_META as Record<string, { color: string }>)[sport ?? ""]?.color ?? "var(--c-blue)";
 }

@@ -25,7 +25,8 @@ import {
 import { loadAthleteProfile, loadCoachGoal, saveLastEval } from "./lib/coachStore";
 import { ensureWeeklyReview } from "./lib/coachBriefing";
 import { submitClubSession } from "./hooks/useLeaderboard";
-import { AppNav } from "./components/AppNav";
+import { AppNav, SectionTabs } from "./components/AppNav";
+import { Card, Skeleton, ThemeSwitch } from "./components/ui";
 import { ConnectPage } from "./pages/ConnectPage";
 import { LiveRidePage } from "./pages/LiveRidePage";
 import { LoginPage } from "./pages/LoginPage";
@@ -59,9 +60,6 @@ import type {
   UserProfile,
   Workout,
 } from "./types";
-import "./styles/global.css";
-import "./styles/training.css";
-import "./styles/login.css";
 
 // Three.js e la mappa si caricano solo entrando nel mondo; nella build web non ci sono proprio.
 const WorldPage = WORLD_ENABLED
@@ -130,7 +128,7 @@ function App() {
 
   useEffect(() => {
     if (!auth || !mobileShell || isTauri()) return;
-    if (screen === "connect" || screen === "history") {
+    if (screen === "connect") {
       setScreen("today");
     }
   }, [auth, mobileShell, screen]);
@@ -324,9 +322,9 @@ function App() {
   if (authLoading) {
     return (
       <div className="login-shell">
-        <section className="page login-page">
-          <p className="muted-copy">Caricamento...</p>
-        </section>
+        <div className="login-page">
+          <Skeleton rows={4} />
+        </div>
       </div>
     );
   }
@@ -364,25 +362,29 @@ function App() {
     );
   }
 
-  const navScreen: Screen =
-    screen === "live" || screen === "summary" ? "connect" : screen;
+  const navigate = (next: Screen) => {
+    if (next === "live" && connection.status === "connected") {
+      setScreen("live");
+    } else if (next !== "live") {
+      setScreen(next);
+    }
+  };
+  // La finestra stretta dell'app desktop tiene la colonna: lì servono Pedala, Storico e Progressi.
+  const phone = mobileShell && !isTauri();
+  const navProps = {
+    current: screen,
+    connected: connection.status === "connected",
+    mobile: phone,
+    onNavigate: navigate,
+  };
 
   return (
-    <div className={`app-shell${mobileShell ? " app-shell--mobile" : ""}`}>
-      <AppNav
-        current={navScreen}
-        connected={connection.status === "connected"}
-        mobile={mobileShell}
-        onNavigate={(next) => {
-          if (next === "live" && connection.status === "connected") {
-            setScreen("live");
-          } else if (next !== "live") {
-            setScreen(next);
-          }
-        }}
-      />
+    <div className={`app-shell${phone ? " app-shell--mobile" : ""}`}>
+      <AppNav {...navProps} />
 
       <main className="app-main">
+        <SectionTabs {...navProps} />
+
         {screen === "connect" && (
           <ConnectPage
             scanResults={scanResults}
@@ -443,7 +445,12 @@ function App() {
         )}
 
         {screen === "profile" && (
-          <ProfilePage member={auth.member} onLogout={() => void handleLogout()} />
+          <>
+            <ProfilePage member={auth.member} onLogout={() => void handleLogout()} />
+            <Card title="Aspetto" className="page">
+              <ThemeSwitch />
+            </Card>
+          </>
         )}
 
         {screen === "workouts" && (
@@ -460,7 +467,21 @@ function App() {
           />
         )}
 
-        {screen === "today" && <TodayPage onStartGym={startGym} onOpenGym={() => setScreen("gym")} />}
+        {screen === "today" && (
+          <TodayPage
+            onStartGym={startGym}
+            onOpenGym={() => setScreen("gym")}
+            onStartWorkout={
+              // sul telefono (web) il rullo non c'è
+              mobileShell && !isTauri()
+                ? undefined
+                : (workout) => {
+                    setActiveWorkout(workout);
+                    setScreen(connection.status === "connected" ? "live" : "connect");
+                  }
+            }
+          />
+        )}
 
         {screen === "gym" && <GymPage startRequest={gymStart} onStartHandled={clearGymStart} />}
 

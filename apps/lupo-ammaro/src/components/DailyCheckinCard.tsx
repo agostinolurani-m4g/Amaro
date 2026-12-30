@@ -79,7 +79,7 @@ export function DailyCheckinCard({ date, initial, readiness, onSave }: Props) {
           />
         </label>
       </div>
-      <div className="chat-input" style={{ marginTop: 10 }}>
+      <div className="checkin-note">
         <textarea
           rows={1}
           placeholder="Note (es. raffreddore, viaggio, gambe pesanti)…"
@@ -89,7 +89,7 @@ export function DailyCheckinCard({ date, initial, readiness, onSave }: Props) {
             setDirty(true);
           }}
         />
-        <button type="button" className="btn btn--primary btn--small" disabled={!dirty} onClick={() => onSave({ ...c, date })}>
+        <button type="button" className="btn btn--tonal btn--block" disabled={!dirty} onClick={() => onSave({ ...c, date })}>
           {initial && !dirty ? "Salvato" : "Salva check-in"}
         </button>
       </div>

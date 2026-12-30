@@ -17,12 +17,12 @@ export function CoachProposalCard({ proposal, busy, onApply, onDismiss }: Props)
       <p className="muted-copy">{proposal.reason}</p>
       <div className="proposal-card__actions">
         {infoOnly ? (
-          <button type="button" className="btn btn--primary btn--small" disabled={busy} onClick={onDismiss}>
+          <button type="button" className="btn btn--tonal btn--small" disabled={busy} onClick={onDismiss}>
             Ok, capito
           </button>
         ) : (
           <>
-            <button type="button" className="btn btn--primary btn--small" disabled={busy} onClick={onApply}>
+            <button type="button" className="btn btn--tonal btn--small" disabled={busy} onClick={onApply}>
               Accetta
             </button>
             <button type="button" className="btn btn--ghost btn--small" disabled={busy} onClick={onDismiss}>

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { pctFtpToGrade } from "../lib/climbModel";
 import type { TimelineStep } from "../types";
 import { chartTheme } from "../lib/chartTheme";
+import { useTheme } from "../lib/theme";
 
 interface WorkoutProfileChartProps {
   timeline: TimelineStep[];
@@ -62,6 +63,7 @@ export function WorkoutProfileChart({
   const plotRef = useRef<uPlot | null>(null);
   const elapsedRef = useRef(elapsedSecs);
   elapsedRef.current = elapsedSecs;
+  const theme = useTheme();
   const chartData = useMemo(
     () => buildStepData(timeline, showGrade, ftp),
     [timeline, showGrade, ftp],
@@ -88,9 +90,9 @@ export function WorkoutProfileChart({
           {},
           {
             label: showGrade ? "Pendenza" : ftp ? "Target W" : "Target %FTP",
-            stroke: chartTheme.target,
+            stroke: chartTheme.power,
             width: chartTheme.width.main,
-            fill: chartTheme.elevationFill,
+            fill: chartTheme.powerFill,
             paths: uPlot.paths.stepped!({ align: 1 }),
             points: { show: false },
           },
@@ -128,7 +130,7 @@ export function WorkoutProfileChart({
                   const ctx = u.ctx;
                   const px = u.valToPos(elapsed, "x", true);
                   ctx.save();
-                  ctx.strokeStyle = chartTheme.power;
+                  ctx.strokeStyle = chartTheme.cursor;
                   ctx.lineWidth = 2;
                   ctx.setLineDash([4, 4]);
                   ctx.beginPath();
@@ -168,7 +170,7 @@ export function WorkoutProfileChart({
       plotRef.current?.destroy();
       plotRef.current = null;
     };
-  }, [chartData, height, total, showCursor, showGrade, ftp, timeline.length]);
+  }, [chartData, height, total, showCursor, showGrade, ftp, timeline.length, theme]);
 
   useEffect(() => {
     plotRef.current?.redraw();

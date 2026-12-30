@@ -8,7 +8,7 @@
       <header class="member-head">
         <div>
           <h1>Ciao {{ member.first_name or member.name }}</h1>
-          <p class="muted">Area tesserati: tessera, prossime uscite, documenti, certificato medico e Lupo Ammaro.</p>
+          <p class="muted">Area tesserati: tessera, prossime uscite, documenti, certificato medico e le app Amaro Explore e Amaro Lab.</p>
         </div>
         <form method="post" action="/area-tesserati/logout">
           <button class="btn btn-secondary" type="submit">Esci</button>
@@ -35,7 +35,7 @@
       {% if member.payment_status == "paid" %}
         <nav class="pill-nav" aria-label="Sezioni dell'area tesserati">
           <a class="pill" href="#uscite">Uscite</a>
-          <a class="pill" href="#lupo">Lupo Ammaro</a>
+          <a class="pill" href="#lupo">App</a>
           <a class="pill" href="#documenti">Documenti</a>
           <a class="pill" href="#dati">Profilo</a>
         </nav>
@@ -174,25 +174,25 @@
 
       <section class="section" id="lupo">
         <header class="section__header">
-          <h2>Lupo Ammaro</h2>
-          <p class="muted">Allenamento e uscite per i tesserati. Entri con le credenziali dell'area tesserati, senza altri account.</p>
+          <h2>Le app di Amaro</h2>
+          <p class="muted">Due app per i tesserati: Amaro Explore per andare in strada, Amaro Lab per allenarsi. Entri con le credenziali dell'area tesserati, senza altri account.</p>
         </header>
         <div class="split">
           <article class="card card--accent">
-            <h3>Lupo Companion</h3>
+            <h3>Amaro Explore</h3>
             <p class="muted">
-              Pianifica i giri, esplora percorsi e condizioni, organizza le uscite con il gruppo.
+              Percorsi, mappe e uscite: pianifica i giri, guarda le condizioni e organizzati con il gruppo.
             </p>
             <div class="hero__actions">
-              <a class="btn btn-primary" href="/area-tesserati/companion">Apri Lupo Companion</a>
+              <a class="btn btn-primary" href="/area-tesserati/companion">Apri Amaro Explore</a>
             </div>
           </article>
 
           {% if wattlab_info %}
             <article class="card card--accent" id="wattlab">
-              <h3>Coach e app per il rullo</h3>
+              <h3>Amaro Lab</h3>
               <p class="muted">
-                Sul telefono apri coach e calendario, sul PC scarica l'app per il rullo.
+                Rullo, allenamenti e coach: sul telefono apri coach e calendario, sul PC scarica l'app per il rullo.
               </p>
               <div class="hero__actions">
                 <a class="btn btn-primary" href="/lupo/">Apri sul telefono</a>
@@ -207,7 +207,7 @@
                   <dt>Piattaforma</dt>
                   <dd>Windows</dd>
                   <dt>File</dt>
-                  <dd>{{ wattlab_info.filename }}</dd>
+                  <dd>{{ wattlab_info.downloadName }}</dd>
                   <dt>Dimensione</dt>
                   <dd>{{ wattlab_info.sizeLabel }}</dd>
                 </dl>
@@ -491,7 +491,7 @@
               <dd>{% if member.access_code %}<span class="secret">{{ member.access_code }}</span>{% else %}—{% endif %}</dd>
             </dl>
             <p class="muted small">
-              Le stesse credenziali valgono per l'area tesserati e per Lupo Ammaro.
+              Le stesse credenziali valgono per l'area tesserati e per Amaro Lab.
               Per rigenerare la password contatta la segreteria.
             </p>
           </div>
@@ -502,7 +502,7 @@
     <section class="section">
       <header class="section__header">
         <h1>Area tesserati</h1>
-        <p>Documenti, certificato medico e Lupo Ammaro per i soci Amaro.</p>
+        <p>Documenti, certificato medico, Amaro Explore e Amaro Lab per i soci Amaro.</p>
       </header>
 
       {% if login_error or reset_notice %}

@@ -1,4 +1,4 @@
-"""Amaralta, il mondo 3D di Lupo Ammaro: i soci pedalano vedendosi a vicenda.
+"""Percorsi, il mondo 3D di Amaro Lab: i soci pedalano vedendosi a vicenda.
 
 - Presenze (`/api/wattlab/world/presence`, `/online`): solo in memoria (il server è un
   unico processo uvicorn), mai su disco; una voce scade dopo 15 s senza aggiornamenti.

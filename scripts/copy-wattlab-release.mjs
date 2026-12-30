@@ -11,7 +11,7 @@ function listInstallers(dir) {
   if (!fs.existsSync(dir)) return [];
   return fs
     .readdirSync(dir)
-    .filter((name) => /^(WattLab|Lupo Ammaro)_/.test(name) && /\.(exe|msi)$/i.test(name))
+    .filter((name) => /^(WattLab|Lupo Ammaro|Amaro Lab)_/.test(name) && /\.(exe|msi)$/i.test(name))
     .map((name) => path.join(dir, name));
 }
 
@@ -54,7 +54,7 @@ function findInstaller() {
 
 const source = findInstaller();
 if (!source) {
-  console.error("Installer WattLab non trovato.");
+  console.error("Installer Amaro Lab non trovato.");
   console.error("1. In wattlab: npm run tauri:build:clean");
   console.error("2. Poi rilancia questo script.");
   process.exit(1);
@@ -64,8 +64,9 @@ if (!fs.existsSync(targetDir)) {
   fs.mkdirSync(targetDir, { recursive: true });
 }
 
-// Il sito e gli installer distribuiti cercano "WattLab_*": il bundle Tauri ora si chiama "Lupo Ammaro_*".
-const target = path.join(targetDir, path.basename(source).replace(/^Lupo Ammaro_/, "WattLab_"));
+// Il sito e gli installer distribuiti cercano "WattLab_*": il bundle Tauri si chiama "Amaro Lab_*"
+// (prima "Lupo Ammaro_*"). Il socio lo scarica come "Amaro-Lab_*" (lo rinomina il sito).
+const target = path.join(targetDir, path.basename(source).replace(/^(Lupo Ammaro|Amaro Lab)_/, "WattLab_"));
 for (const old of listInstallers(targetDir)) {
   if (path.basename(old) !== path.basename(target)) fs.rmSync(old);
 }

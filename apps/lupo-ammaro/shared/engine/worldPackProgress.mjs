@@ -1,5 +1,5 @@
 /**
- * Progressi di Amaralta: parte pura (validazione, fusione fra dispositivi, record, maglie).
+ * Progressi dei Percorsi: parte pura (validazione, fusione fra dispositivi, record, maglie).
  * La usano l'app (`src/lib/worldProgress.ts`, `syncMerge.ts`) e il server Node; la fusione ha
  * un gemello in `apps/web/app/wattlab_sync.py`: se cambia qui, cambia anche lì.
  *

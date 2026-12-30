@@ -188,7 +188,7 @@ export function ProfilePage({ member, onLogout }: ProfilePageProps) {
         ))}
         <p className="muted-copy">
           LTHR = FC media degli ultimi 20' di un test di 30' da solo. Serve per zone FC e TSS da frequenza cardiaca. I test del
-          lattato si inseriscono nel Laboratorio.
+          lattato si inseriscono nella pagina Analisi.
         </p>
 
         <div className="profile-stats">

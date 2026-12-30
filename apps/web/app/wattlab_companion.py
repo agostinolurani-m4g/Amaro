@@ -1,4 +1,4 @@
-"""Accesso dei tesserati a Lupo Companion (companion.amarobici.it).
+"""Accesso dei tesserati ad Amaro Explore (companion.amarobici.it).
 
 Flusso (simile a un OAuth "authorization code"):
 1. Il tesserato, già dentro l'area tesserati, apre `/area-tesserati/companion`.
@@ -8,7 +8,7 @@ Flusso (simile a un OAuth "authorization code"):
 
 Nessun segreto condiviso: il codice lo firma e lo verifica solo Amaro.
 La chiave è derivata da SESSION_SECRET con un suffisso, così un codice Companion
-non vale come token Lupo Ammaro (e viceversa).
+non vale come token Amaro Lab (e viceversa).
 """
 
 from __future__ import annotations

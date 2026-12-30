@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Card, EmptyState, PageHeader } from "../components/ui";
 import { DailyCheckinCard } from "../components/DailyCheckinCard";
 import { CoachProposalCard } from "../components/CoachProposalCard";
 import { PainDialog } from "../components/PainDialog";
@@ -60,9 +61,11 @@ function zoneLabel(zone: string): string {
 interface Props {
   onStartGym?: (workout: GymWorkout, plannedEntry?: CalendarEntry) => void;
   onOpenGym?: () => void;
+  /** Assente sul telefono, dove non c'è il rullo. */
+  onStartWorkout?: (workout: Workout) => void;
 }
 
-export function TodayPage({ onStartGym, onOpenGym }: Props) {
+export function TodayPage({ onStartGym, onOpenGym, onStartWorkout }: Props) {
   const today = todayIso();
   const [entries, setEntries] = useState<CalendarEntry[]>([]);
   const [lifeBlocks, setLifeBlocks] = useState<LifeBlock[]>([]);
@@ -169,18 +172,29 @@ export function TodayPage({ onStartGym, onOpenGym }: Props) {
   const plannedWorkout = planned?.workoutId ? workouts.find((w) => w.id === planned.workoutId) : undefined;
   const seeDoctor = !!(painRestrictions(pains, today) as { seeDoctor: boolean }).seeDoctor;
 
+  const gymDone = (id: string) => entries.some((e) => e.entryType !== "planned" && e.plannedEntryId === id);
+  // Una sola azione principale: il rullo se c'è un allenamento in programma, altrimenti la palestra.
+  const rideIsPrimary = !!(plannedWorkout && onStartWorkout);
+  const primaryGymId = rideIsPrimary ? undefined : gymToday.find((e) => !gymDone(e.id))?.id;
+  const sessionLabel = planned?.sessionType
+    ? SESSION_TYPE_META[planned.sessionType as keyof typeof SESSION_TYPE_META]?.label
+    : undefined;
+  const plannedMeta = [
+    sessionLabel,
+    planned?.durationSecs ? `${Math.round(planned.durationSecs / 60)} min` : "",
+    planned?.plannedTss != null ? `TSS previsto ${planned.plannedTss}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const dateLabel = new Date(`${today}T12:00:00`).toLocaleDateString("it-IT", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+
   return (
     <section className="page mobile-page">
-      <header className="mobile-page__header">
-        <h1>Oggi</h1>
-        <p className="muted-copy">
-          {new Date(`${today}T12:00:00`).toLocaleDateString("it-IT", {
-            weekday: "long",
-            day: "numeric",
-            month: "long",
-          })}
-        </p>
-      </header>
+      <PageHeader title="Oggi" sub={dateLabel.charAt(0).toUpperCase() + dateLabel.slice(1)} />
 
       {morning && (
         <p className="coach-morning" aria-label="Il coach dice">
@@ -188,145 +202,181 @@ export function TodayPage({ onStartGym, onOpenGym }: Props) {
         </p>
       )}
 
-      <div className="panel">
-        <h3>Allenamento</h3>
-        {gymToday.map((entry) => {
-          const gym = entry.workoutId ? gymById.get(entry.workoutId) : undefined;
-          const doneGym = entries.some((e) => e.entryType !== "planned" && e.plannedEntryId === entry.id);
-          return (
-            <div key={entry.id}>
-              <p>
-                <strong>{entry.title}</strong> · Palestra
-              </p>
-              {gym && (
-                <p className="muted-copy gym-today-meta">
-                  {gym.exercises.length} esercizi · ~{Math.round(gymDurationSecs(gym) / 60)} min
+      <div className="today-grid">
+        <div>
+          <Card
+            title="Allenamento"
+            tone={planned || gymToday.length ? "accent" : undefined}
+            actions={
+              onOpenGym &&
+              gymToday.length === 0 && (
+                <button type="button" className="btn btn--ghost btn--small" onClick={onOpenGym}>
+                  Palestra
+                </button>
+              )
+            }
+          >
+            {planned && (
+              <div className="today-plan__item">
+                <p className="today-plan__title">{planned.title}</p>
+                {plannedMeta && <p className="today-plan__meta">{plannedMeta}</p>}
+                {plannedWorkout && (
+                  <div className="today-plan__actions">
+                    {onStartWorkout && (
+                      <button
+                        type="button"
+                        className="btn btn--primary btn--large"
+                        onClick={() => onStartWorkout(plannedWorkout)}
+                      >
+                        Inizia sul rullo
+                      </button>
+                    )}
+                    <ZwiftButton workout={plannedWorkout} />
+                  </div>
+                )}
+                {isRoadSheetNote(planned.notes) && <RoadSheet text={planned.notes ?? ""} />}
+              </div>
+            )}
+            {gymToday.map((entry) => {
+              const gym = entry.workoutId ? gymById.get(entry.workoutId) : undefined;
+              const doneGym = gymDone(entry.id);
+              return (
+                <div key={entry.id} className="today-plan__item">
+                  <p className="today-plan__title">{entry.title}</p>
+                  <p className="today-plan__meta">
+                    Palestra
+                    {gym && ` · ${gym.exercises.length} esercizi · ~${Math.round(gymDurationSecs(gym) / 60)} min`}
+                  </p>
+                  {doneGym ? (
+                    <div className="today-plan__actions">
+                      <span className="chip chip--ok">Fatta ✓</span>
+                    </div>
+                  ) : (
+                    gym &&
+                    onStartGym && (
+                      <div className="today-plan__actions">
+                        <button
+                          type="button"
+                          className={entry.id === primaryGymId ? "btn btn--primary btn--large" : "btn"}
+                          onClick={() => onStartGym(gym, entry)}
+                        >
+                          Avvia palestra
+                        </button>
+                      </div>
+                    )
+                  )}
+                </div>
+              );
+            })}
+            {!planned && gymToday.length === 0 && (
+              <EmptyState title="Niente in programma" text="Chiedi al coach o controlla il calendario." />
+            )}
+          </Card>
+
+          {proposal && (
+            <CoachProposalCard
+              proposal={proposal}
+              busy={busy}
+              onApply={() => void applyProposal()}
+              onDismiss={dismissProposal}
+            />
+          )}
+
+          {lastOuting && (
+            <Card
+              title="Ultima uscita"
+              className="coach-last"
+              actions={<span className="muted-copy num">{shortDate(lastOuting.date)}</span>}
+            >
+              <strong>{lastOuting.title}</strong>
+              {lastOuting.coachComment ? (
+                <p className="coach-last__comment">{lastOuting.coachComment}</p>
+              ) : cycleRunning ? (
+                <p className="muted-copy" role="status">
+                  Il coach sta guardando l'uscita…
                 </p>
+              ) : null}
+              {analysis && analysis.findings.length > 0 && (
+                <ul className="coach-findings" aria-label="Rilievi del coach">
+                  {analysis.findings.map((f) => (
+                    <li key={f.code} className={`coach-finding coach-finding--${f.severity}`}>
+                      {f.text}
+                    </li>
+                  ))}
+                </ul>
               )}
-              {doneGym ? (
-                <p className="gym-done">Fatta ✓</p>
-              ) : (
-                gym &&
-                onStartGym && (
-                  <button type="button" className="btn btn--primary btn--small" onClick={() => onStartGym(gym, entry)}>
-                    Avvia palestra
-                  </button>
-                )
-              )}
-            </div>
-          );
-        })}
-        {planned ? (
-          <>
-            <p>
-              <strong>{planned.title}</strong>
-              {planned.sessionType && SESSION_TYPE_META[planned.sessionType as keyof typeof SESSION_TYPE_META]
-                ? ` · ${SESSION_TYPE_META[planned.sessionType as keyof typeof SESSION_TYPE_META].label}`
-                : ""}
-            </p>
-            {planned.plannedTss != null && <p className="muted-copy">TSS previsto {planned.plannedTss}</p>}
-            {plannedWorkout && <ZwiftButton workout={plannedWorkout} />}
-            {isRoadSheetNote(planned.notes) && <RoadSheet text={planned.notes ?? ""} />}
-          </>
-        ) : gymToday.length === 0 ? (
-          <p className="muted-copy">Nessuna sessione pianificata. Chiedi al coach o controlla il calendario.</p>
-        ) : null}
-        {onOpenGym && gymToday.length === 0 && (
-          <button type="button" className="btn btn--ghost btn--small" onClick={onOpenGym}>
-            Palestra
-          </button>
-        )}
-      </div>
-
-      {todayLife.length > 0 && (
-        <div className="panel">
-          <h3>Impegni</h3>
-          <ul className="life-block-list">
-            {todayLife.map((b) => (
-              <li key={b.id}>
-                {b.label}
-                {b.kind === "window" ? " (fascia libera)" : ""}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {lastOuting && (
-        <div className="panel coach-last">
-          <h3>Ultima uscita</h3>
-          <p>
-            <strong>{lastOuting.title}</strong> · {shortDate(lastOuting.date)}
-          </p>
-          {lastOuting.coachComment ? (
-            <p className="coach-last__comment">{lastOuting.coachComment}</p>
-          ) : cycleRunning ? (
-            <p className="muted-copy" role="status">
-              Il coach sta guardando l'uscita…
-            </p>
-          ) : null}
-          {analysis && analysis.findings.length > 0 && (
-            <ul className="coach-findings" aria-label="Rilievi del coach">
-              {analysis.findings.map((f) => (
-                <li key={f.code} className={`coach-finding coach-finding--${f.severity}`}>
-                  {f.text}
-                </li>
-              ))}
-            </ul>
+            </Card>
           )}
         </div>
-      )}
 
-      {proposal && (
-        <CoachProposalCard
-          proposal={proposal}
-          busy={busy}
-          onApply={() => void applyProposal()}
-          onDismiss={dismissProposal}
-        />
-      )}
+        <div>
+          <DailyCheckinCard date={today} initial={checkin} readiness={readiness} onSave={(c) => void handleCheckin(c)} />
 
-      <div className="panel coach-pain">
-        <button type="button" className="btn btn--ghost btn--small" onClick={() => setPainOpen(true)}>
-          Ho male
-        </button>
-        {pains.length > 0 && (
-          <ul className="coach-pain__list">
-            {pains.map((p) => (
-              <li key={p.id}>
-                <span className="coach-pain__text">
-                  {zoneLabel(p.zone)} · {p.severity}/5 · dal {shortDate(p.since)}
-                  {p.status === "improving" ? " · va meglio" : ""}
-                </span>
-                <span className="coach-pain__actions">
-                  {p.status !== "improving" && (
-                    <button
-                      type="button"
-                      className="btn btn--ghost btn--small"
-                      aria-label={`${zoneLabel(p.zone)}: va meglio`}
-                      onClick={() => void setPainStatus(p.id, "improving")}
-                    >
-                      Va meglio
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn--ghost btn--small"
-                    aria-label={`${zoneLabel(p.zone)}: passato`}
-                    onClick={() => void setPainStatus(p.id, "resolved")}
-                  >
-                    Passato
-                  </button>
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {seeDoctor && (
-          <p className="coach-pain__doctor" role="note">
-            Parlane con un medico o un fisioterapista.
-          </p>
-        )}
+          {todayLife.length > 0 && (
+            <Card title="Impegni">
+              <ul className="chip-row life-block-list" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+                {todayLife.map((b) => (
+                  <li key={b.id} className="chip">
+                    {b.label}
+                    {b.kind === "window" ? " (fascia libera)" : ""}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
+          <Card
+            title="Dolori"
+            className="coach-pain"
+            actions={
+              <button type="button" className="btn btn--small" onClick={() => setPainOpen(true)}>
+                Ho male
+              </button>
+            }
+          >
+            {pains.length === 0 ? (
+              <p className="muted-copy" style={{ margin: 0 }}>
+                Nessuno segnalato.
+              </p>
+            ) : (
+              <ul className="coach-pain__list">
+                {pains.map((p) => (
+                  <li key={p.id}>
+                    <span className="coach-pain__text">
+                      {zoneLabel(p.zone)} · {p.severity}/5 · dal {shortDate(p.since)}
+                      {p.status === "improving" ? " · va meglio" : ""}
+                    </span>
+                    <span className="coach-pain__actions">
+                      {p.status !== "improving" && (
+                        <button
+                          type="button"
+                          className="btn btn--ghost btn--small"
+                          aria-label={`${zoneLabel(p.zone)}: va meglio`}
+                          onClick={() => void setPainStatus(p.id, "improving")}
+                        >
+                          Va meglio
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn--ghost btn--small"
+                        aria-label={`${zoneLabel(p.zone)}: passato`}
+                        onClick={() => void setPainStatus(p.id, "resolved")}
+                      >
+                        Passato
+                      </button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {seeDoctor && (
+              <p className="coach-pain__doctor" role="note">
+                Parlane con un medico o un fisioterapista.
+              </p>
+            )}
+          </Card>
+        </div>
       </div>
 
       {painOpen && (
@@ -338,13 +388,6 @@ export function TodayPage({ onStartGym, onOpenGym }: Props) {
           }}
         />
       )}
-
-      <DailyCheckinCard
-        date={today}
-        initial={checkin}
-        readiness={readiness}
-        onSave={(c) => void handleCheckin(c)}
-      />
     </section>
   );
 }

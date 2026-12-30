@@ -96,7 +96,7 @@ from .wattlab_strava import router as wattlab_strava_router
 from .wattlab_strava_read import router as wattlab_strava_read_router
 from .wattlab_sync import router as wattlab_sync_router
 from .wattlab_world import router as wattlab_world_router
-from .wattlab_download import resolve_wattlab_installer, wattlab_installer_info
+from .wattlab_download import download_filename, resolve_wattlab_installer, wattlab_installer_info
 from . import content
 from . import site_content
 from .gestionale import security as gestionale_security
@@ -3380,7 +3380,7 @@ def member_download_wattlab(
 
     return FileResponse(
         installer,
-        filename=installer.name,
+        filename=download_filename(installer),
         media_type="application/octet-stream",
     )
 
@@ -3390,7 +3390,7 @@ def member_open_companion(
     request: Request,
     session: Session = Depends(get_session),
 ):
-    """Porta il tesserato su Lupo Companion già autenticato (codice a vita breve)."""
+    """Porta il tesserato su Amaro Explore già autenticato (codice a vita breve)."""
     member = _member_from_session(request, session)
     if not member:
         return RedirectResponse(url="/area-tesserati", status_code=status.HTTP_303_SEE_OTHER)

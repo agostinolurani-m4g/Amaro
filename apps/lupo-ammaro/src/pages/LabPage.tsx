@@ -49,10 +49,10 @@ export function LabPage() {
       x: curve.map((p) => p.watts),
       yLabel: "mmol/l · g/h ÷ 10 (x = watt)",
       series: [
-        { label: "Lattato mmol/l", data: curve.map((p) => p.lactate), color: "#ff0a54" },
-        ...(tests.length ? [{ label: "Test misurato", data: measured, color: "#ffffff" }] : []),
-        { label: "CHO g/h ÷10", data: curve.map((p) => Math.round(p.choGh) / 10), color: "#facc15" },
-        { label: "Grassi g/h ÷10", data: curve.map((p) => Math.round(p.fatGh * 10) / 100), color: "#4ade80" },
+        { label: "Lattato mmol/l", data: curve.map((p) => p.lactate), color: "var(--c-red)" },
+        ...(tests.length ? [{ label: "Test misurato", data: measured, color: "var(--text)" }] : []),
+        { label: "CHO g/h ÷10", data: curve.map((p) => Math.round(p.choGh) / 10), color: "var(--c-yellow)" },
+        { label: "Grassi g/h ÷10", data: curve.map((p) => Math.round(p.fatGh * 10) / 100), color: "var(--c-green)" },
       ],
     };
   }, [model, tests]);
@@ -98,7 +98,7 @@ export function LabPage() {
     <section className="page lab-page">
       <header className="hero hero--compact">
         <p className="eyebrow">Fisiologia</p>
-        <h1>Laboratorio</h1>
+        <h1>Analisi</h1>
         <p className="muted-copy">
           Stime indirette dai tuoi dati di potenza ({entries.length} sessioni). Con un test del lattato reale la curva viene calibrata.
         </p>

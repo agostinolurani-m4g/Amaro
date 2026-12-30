@@ -27,7 +27,7 @@ FEATURES: dict[str, str] = {
     "acsi": "Tesseramento ACSI (Excel, invio automatico)",
     "sito": "Sito pubblico collegato (foto, blog, uscite, merch)",
     "m4g": "Move for Gaza (gestione evento dedicata)",
-    "lupo": "Lupo Ammaro (app allenamento soci)",
+    "lupo": "Amaro Lab (app allenamento soci)",
 }
 
 LEGAL_FORMS = ["ASD", "SSD", "APS", "ETS", "ODV", "Altro"]

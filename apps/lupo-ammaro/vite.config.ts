@@ -9,7 +9,7 @@ const appBase = process.env.VITE_APP_BASE || "/";
 // @ts-expect-error process is a nodejs global
 const withoutWorld = process.env.VITE_WORLD === "0";
 
-/** Build web: le pagine di Amaralta diventano vuote, altrimenti Vite copierebbe comunque i file della mappa. */
+/** Build web: le pagine dei Percorsi diventano vuote, altrimenti Vite copierebbe comunque i file della mappa. */
 const emptyWorld = {
   name: "senza-amaralta",
   enforce: "pre" as const,

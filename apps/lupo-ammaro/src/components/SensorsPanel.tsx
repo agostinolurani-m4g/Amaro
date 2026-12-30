@@ -8,6 +8,7 @@ import {
 } from "../hooks/useBle";
 import type { SensorKind, SensorScanResult, SensorState } from "../types";
 import "../styles/sensors.css";
+import { Alert, Switch } from "./ui";
 
 const STORAGE_KEY = "wattlab.sensors.known";
 
@@ -90,28 +91,30 @@ export function SensorsPanel({ trainerId }: { trainerId?: string }) {
   const hasPowerMeter = sensors.some((s) => s.kinds.includes("power"));
 
   return (
-    <div className="connect-panel sensors-panel">
-      <h2>Cardio e sensori</h2>
-      <div className="connect-panel__actions">
-        <button
-          type="button"
-          className="btn btn--primary"
-          disabled={scanning}
-          onClick={() => {
-            clearResults();
-            void run(startSensorScan);
-          }}
-        >
-          {scanning ? "Ricerca in corso..." : "Cerca sensori"}
-        </button>
-        {scanning && (
-          <button type="button" className="btn btn--ghost" onClick={() => void run(stopSensorScan)}>
-            Ferma ricerca
+    <div className="card sensors-panel">
+      <div className="card__head">
+        <h3>Cardio e sensori</h3>
+        <div className="connect-actions">
+          {scanning && (
+            <button type="button" className="btn btn--ghost btn--small" onClick={() => void run(stopSensorScan)}>
+              Ferma
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn--small"
+            disabled={scanning}
+            onClick={() => {
+              clearResults();
+              void run(startSensorScan);
+            }}
+          >
+            {scanning ? "Ricerca in corso..." : "Cerca sensori"}
           </button>
-        )}
+        </div>
       </div>
 
-      {error && <p className="error-banner">{error}</p>}
+      {error && <Alert>{error}</Alert>}
 
       {sensors.length > 0 && (
         <ul className="device-list">
@@ -132,7 +135,7 @@ export function SensorsPanel({ trainerId }: { trainerId?: string }) {
                 )}
                 <button
                   type="button"
-                  className="btn btn--small"
+                  className="btn btn--ghost btn--small"
                   onClick={() => void run(() => disconnectSensor(sensor.id))}
                 >
                   Scollega
@@ -144,20 +147,12 @@ export function SensorsPanel({ trainerId }: { trainerId?: string }) {
       )}
 
       {hasPowerMeter && (
-        <label className="sensors-panel__switch">
-          <input
-            type="checkbox"
-            checked={usePowerMeter}
-            onChange={(e) => {
-              const enabled = e.target.checked;
-              void run(() => choosePowerMeter(enabled));
-            }}
-          />
-          <span>
-            Usa la potenza del misuratore al posto di quella del rullo. In ERG il rullo continua a
-            regolarsi sulla propria misura.
-          </span>
-        </label>
+        <Switch
+          checked={usePowerMeter}
+          onChange={(enabled) => void run(() => choosePowerMeter(enabled))}
+          label="Potenza dal misuratore"
+          hint="Al posto di quella del rullo. In ERG il rullo continua a regolarsi sulla propria misura."
+        />
       )}
 
       {remembered.length > 0 && (
@@ -213,12 +208,13 @@ export function SensorsPanel({ trainerId }: { trainerId?: string }) {
         </ul>
       )}
 
-      <p className="sensors-panel__note">
+      <details className="sensors-panel__note">
+        <summary>Fascia, orologio e altri sensori</summary>
         Puoi collegare fascia cardio, sensore di cadenza e misuratore di potenza Bluetooth, anche
         senza rullo. Con l'orologio: molti Garmin, Polar, Coros e Suunto vanno di solito messi in
         modalità "trasmetti frequenza cardiaca" (dipende dal modello). Apple Watch da solo in genere
         non trasmette il battito in Bluetooth standard: serve un'app apposta.
-      </p>
+      </details>
     </div>
   );
 }

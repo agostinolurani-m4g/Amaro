@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from .config import settings
 from .database import get_session
 from .models import Member
-from .wattlab_download import resolve_wattlab_installer, wattlab_installer_info
+from .wattlab_download import download_filename, resolve_wattlab_installer, wattlab_installer_info
 
 router = APIRouter(prefix="/api/wattlab", tags=["wattlab"])
 
@@ -238,6 +238,6 @@ def wattlab_download_windows(
         )
     return FileResponse(
         installer,
-        filename=installer.name,
+        filename=download_filename(installer),
         media_type="application/octet-stream",
     )

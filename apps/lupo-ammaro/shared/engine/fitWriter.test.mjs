@@ -51,7 +51,7 @@ function firstMessage(file, global) {
   return undefined;
 }
 
-test("uscita di Amaralta: dislivello, attività virtuale e nessuna coordinata", () => {
+test("uscita dei Percorsi: dislivello, attività virtuale e nessuna coordinata", () => {
   const world = buildFit({ startMs: 0, distanceM: 12345, elevationM: 640.4, virtual: true, points });
   const lap = firstMessage(world, 19);
   const session = firstMessage(world, 18);

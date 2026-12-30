@@ -59,7 +59,7 @@ società e decide quali funzioni hanno attive.
    - `sito`: foto, blog, merch e uscite pubblicate su un sito collegato (oggi solo amarobici.it);
    - `acsi`: tesseramento ACSI automatico (Excel + email ad ACSI). **Usa le caselle e i dati
      di Amaro**: non attivarlo per altre società finché non ha una configurazione sua;
-   - `m4g`, `lupo`: Move for Gaza e Lupo Ammaro, specifici di Amaro.
+   - `m4g`, `lupo`: Move for Gaza e Amaro Lab, specifici di Amaro.
 
 ## Come funziona l'isolamento tra società
 

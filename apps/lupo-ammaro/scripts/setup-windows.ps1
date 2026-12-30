@@ -6,7 +6,7 @@ $Installer = Join-Path $ToolsDir "vs_buildtools.exe"
 $InstallPath = Join-Path $ToolsDir "vsbuild"
 $Url = "https://aka.ms/vs/17/release/vs_buildtools.exe"
 
-Write-Host "WattLab: installazione Visual C++ Build Tools (MSVC)"
+Write-Host "Amaro Lab: installazione Visual C++ Build Tools (MSVC)"
 Write-Host "Serve per compilare Tauri. Puo richiedere alcuni minuti."
 Write-Host ""
 

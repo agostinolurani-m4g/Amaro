@@ -1,7 +1,7 @@
-# apps/lupo-ammaro — Lupo Ammaro (ex WattLab)
+# apps/lupo-ammaro — Amaro Lab (ex Lupo Ammaro, ex WattLab)
 
 App di allenamento ciclismo per i tesserati: rulli smart via BLE (FTMS), workout ERG, calendario/piano, coach AI, classifica.
-Nome pubblico **Lupo Ammaro**; nel codice restano `wattlab` (package, API `/api/wattlab/*`, installer `WattLab_*.exe`) — non rinominare.
+Nome pubblico **Amaro Lab**; nel codice restano `wattlab` (package, API `/api/wattlab/*`, installer `WattLab_*.exe`) — non rinominare.
 
 Un unico frontend React gira in due modi (`src/lib/runtime.ts → isTauri()`):
 - **Desktop Tauri**: BLE, registrazione sessione, FIT, storage locale via `invoke(...)` Rust.
@@ -23,7 +23,7 @@ Un unico frontend React gira in due modi (`src/lib/runtime.ts → isTauri()`):
 | `src-tauri/src/` | Rust: `ble/` (scan, FTMS, controllo potenza), `session/` (recorder, `fit_writer`), `storage/` + `storage_commands.rs`, `strava/`, `commands.rs`; comandi registrati in `lib.rs` |
 | `scripts/` | `build-web.mjs` (build → `../web/app/static/lupo`, base `/lupo/`), `run-tauri.mjs`, `dev-all.mjs`, `free-vite-port.mjs` (libera :1420 su Windows), `check-text.mjs`, `fetch-climb-profiles.mjs`, `copy-release.mjs` |
 
-## Amaralta (mondo 3D)
+## Percorsi (mondo 3D)
 
 Salite vere in scala 1:1 (Alta Valtellina e "Salite Amaro"), solo desktop: `lib/worldFlag.ts` + `VITE_WORLD=0` in `build-web.mjs` la tolgono dalla build `/lupo/`.
 - Mappe: una cartella per zona in `src/world/data/<zona>/` (roads, places, terrain, cover), generate da `node scripts/bake-world.mjs [zona …]` (OSM + Terrain Tiles, cache in `.world-cache/`); non editare a mano. Dopo ogni modifica a mappa o `ground.ts`: `node scripts/check-world.mjs [zona …]` (il terreno non deve coprire l'asfalto).
@@ -61,6 +61,11 @@ L'agente gira **nell'app** (`shared/coach/agent.mjs` + `tools.mjs`); il server f
 - Schede `shared/knowledge/*.md`: ogni scheda chiude con `Fonti:`; non aggiungere citazioni non verificate.
 - Prove: `npm run test:engine` (motore) e `npm run coach:scenarios` (21 atleti finti, senza modello). `node scripts/coach-scenarios.mjs --live` chiama il modello vero e costa: chiedere prima.
 
+## Design
+
+Stesso stile di Amaro Explore: token in testa a `styles/global.css`, componenti in `styles/ui.css` e `components/ui/`, regole in `src/styles/README.md` (granata solo come firma, niente colori fissi nelle pagine). Tema chiaro/scuro in `lib/theme.ts`.
+Banco di prova senza login né server: `npx vite --port 1431 --strictPort --host 127.0.0.1` e `/lab.html` (`?screen=…&theme=light&mobile=1&w=1280&h=800`), fuori dalla build.
+
 ## Comandi
 
 ```powershell
@@ -79,6 +84,9 @@ Nessun test dell'interfaccia: verificare con `npx tsc --noEmit`, `npm run test:e
 - LLM configurato da `server/.env` (`LLM_PROVIDER`, `LLM_MODEL`, `ANTHROPIC_API_KEY`…); default Ollama locale.
 - Env frontend: `VITE_AMARO_API_URL`, `VITE_AMARO_DOWNLOAD_URL`. `.env` vale solo in sviluppo; ogni build prende gli indirizzi da `.env.production` (committato, `https://www.amarobici.it`), così un IP locale non finisce nell'installer.
 - L'app desktop può chiamare solo gli indirizzi in `src-tauri/capabilities/default.json` (`http:default`): `amarobici.it` reindirizza a `www`, servono entrambi.
+- Nomi: l'app è **Amaro Lab** (productName e titolo Tauri), l'app sorella è **Amaro Explore** (companion.amarobici.it), il mondo 3D nei testi è "Percorsi". `identifier` resta `com.agolu.wattlab`: lì stanno i dati.
+- Cambiando `productName` l'installer NSIS non riconosce la vecchia installazione: `src-tauri/windows/hooks.nsh` toglie in silenzio "Lupo Ammaro" e "WattLab" (mai i dati). A un altro cambio di nome aggiungere lì quello vecchio. Bundle solo `nsis`.
+- Icone: sorgente `public/icon.svg`, `npx tauri icon public/icon.svg`; se cambiano alzare `CACHE` in `public/sw.js`.
 - Nuovo installer: alzare la versione in `package.json`, `src-tauri/tauri.conf.json` e `src-tauri/Cargo.toml` (il sito serve il file con la versione più alta).
 - Testi UI in italiano; attenzione a mojibake (UTF-8) — usare `lib/textFix.ts` / `check:text`.
 - Nuovo comando Rust: implementarlo e aggiungerlo a `generate_handler!` in `src-tauri/src/lib.rs`, più permessi in `src-tauri/capabilities/default.json` se serve.

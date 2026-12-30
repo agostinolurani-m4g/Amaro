@@ -1,3 +1,4 @@
+import "../lib/worldFont";
 import { useEffect, useState } from "react";
 import { WorldOnRoad, WorldTogether } from "./WorldTogether";
 import { PACERS } from "../../shared/engine/worldPack.mjs";
@@ -154,7 +155,7 @@ export function WorldPage({ connected, riderKg, workout, onConnect, onStart }: W
               .join(" "),
           };
         } catch (e) {
-          if (hasMap(route.region)) console.warn(`Amaralta: ${route.id} non disponibile`, e);
+          if (hasMap(route.region)) console.warn(`Percorsi: ${route.id} non disponibile`, e);
           bad.push(route.id);
         }
       }
@@ -180,13 +181,13 @@ export function WorldPage({ connected, riderKg, workout, onConnect, onStart }: W
     <section className="page world-page">
       <header className="hero">
         <p className="eyebrow">Alta Valtellina e Salite Amaro</p>
-        <h1>Amaralta</h1>
+        <h1>Percorsi</h1>
         <p className="hero__copy">
           Strade vere, in scala reale: stesse curve, stesse pendenze. I tuoi watt fanno la velocità, la salita arriva sul rullo.
         </p>
       </header>
 
-      {!route && <p className="error-banner">Le mappe non si sono aperte: chiudi e riapri Amaralta.</p>}
+      {!route && <p className="error-banner">Le mappe non si sono aperte: chiudi e riapri Percorsi.</p>}
 
       {route && (
         <WorldOnRoad

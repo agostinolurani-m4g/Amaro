@@ -26,17 +26,17 @@ export function buildPmcChartArtifact(context: CoachContext, futureDays = 21): C
       {
         label: "CTL",
         data: recent.map((p) => Math.round(p.ctl * 10) / 10),
-        color: "#4ade80",
+        color: "var(--c-green)",
       },
       {
         label: "ATL",
         data: recent.map((p) => Math.round(p.atl * 10) / 10),
-        color: "#ff0a54",
+        color: "var(--c-red)",
       },
       {
         label: "TSB",
         data: recent.map((p) => Math.round(p.tsb * 10) / 10),
-        color: "#60a5fa",
+        color: "var(--c-blue)",
       },
     ],
   };
