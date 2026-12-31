@@ -513,7 +513,7 @@ def sitemap_xml(request: Request, session: Session = Depends(get_session)) -> Re
     urls += [(item["href"], None) for item in site.nav if item["href"].startswith("/")]
     for page in site.pages:
         urls.append((page["href"], None))
-    for event in session.query(Event).filter(Event.slug.isnot(None)).order_by(Event.id.desc()).limit(500):
+    for event in session.query(Event).filter(Event.slug.isnot(None), Event.is_draft.isnot(True)).order_by(Event.id.desc()).limit(500):
         urls.append((f"/eventi/{event.slug}", None))
     for post in (
         session.query(BlogPost)

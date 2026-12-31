@@ -133,6 +133,82 @@ class EventiTests(GestionaleTestCase):
 
             purge_org(other_id)
 
+    # --- bozze ------------------------------------------------------------------
+    def test_draft_preview_publish(self) -> None:
+        self.login("segreteria")
+        # a una bozza basta il titolo; senza titolo no
+        self.assertEqual(self.post(f"{P}/eventi/nuovo", {"title": "", "action": "draft"}).status_code, 400)
+        r = self.post(f"{P}/eventi/nuovo", {"title": "Gara Segreta", "is_amaro_event": "1", "action": "preview"})
+        with self.db() as db:
+            ev = db.query(Event).one()
+            eid = ev.id
+            self.assertTrue(ev.is_draft)
+        self.assertRedirect(r, f"{P}/eventi/{eid}/anteprima")
+        page = self.client.get(f"{P}/eventi/{eid}/anteprima")
+        self.assertOk(page, "Gara Segreta")
+        self.assertIn("bozza", page.text)
+        self.assertRegex(page.text, r"disabled>Invia iscrizione")
+        self.assertEqual(page.headers["cache-control"], "no-store")
+        self.assertIn("Gara Segreta", self.client.get(f"{P}/eventi?tab=bozze").text)
+        self.assertIn("Pubblica sul sito", self.client.get(f"{P}/eventi/{eid}").text)
+        # per pubblicare servono data, luogo e attività; l'errore non la pubblica
+        r = self.post(f"{P}/eventi/{eid}", {"title": "Gara Segreta", "action": "publish"})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Pubblica sul sito", r.text)
+        with self.db() as db:
+            self.assertTrue(db.get(Event, eid).is_draft)
+        self.assertRedirect(self.post(f"{P}/eventi/{eid}", event_form(title="Gara Segreta", action="draft")))
+        with self.db() as db:
+            self.assertTrue(db.get(Event, eid).is_draft)
+        self.assertRedirect(self.post(f"{P}/eventi/{eid}", event_form(title="Gara Segreta", action="publish")))
+        with self.db() as db:
+            self.assertFalse(db.get(Event, eid).is_draft)
+        # un salvataggio normale non la toglie dal sito; "Riporta in bozza" sì
+        self.post(f"{P}/eventi/{eid}", event_form(title="Gara Segreta", action="save"))
+        with self.db() as db:
+            self.assertFalse(db.get(Event, eid).is_draft)
+        self.assertRedirect(self.post(f"{P}/eventi/{eid}/bozza"))
+        with self.db() as db:
+            self.assertTrue(db.get(Event, eid).is_draft)
+
+    def test_draft_permissions(self) -> None:
+        eid = self.make_event(title="Riservata", is_draft=True)
+        self.assertNotIn("Riservata", self.client.get(f"{P}/eventi/{eid}/anteprima").text)
+        self.login("lettura")
+        self.assertOk(self.client.get(f"{P}/eventi/{eid}/anteprima"), "Riservata")
+        self.assertEqual(self.post(f"{P}/eventi/{eid}/bozza").status_code, 403)
+
+    def test_draft_hidden_on_site(self) -> None:
+        # società 1 = quella del dominio nei test; righe tolte alla fine
+        slug, today = f"bozza-{self.tag}", date.today()
+        with SessionLocal() as db:
+            ev = Event(title=f"Segreto {self.tag}", slug=slug, description="", date=today, is_featured=True,
+                       is_amaro_event=True, food_online_open=True, is_draft=True, organization_id=1,
+                       route_gpx_urls="corto|https://example.test/x.gpx|Corto")
+            db.add(ev)
+            db.commit()
+            eid = ev.id
+        try:
+            urls = [("get", ""), ("get", "/route-gpx/corto"), ("get", "/cibo"), ("post", "/cibo"),
+                    ("post", "/iscrizione"), ("post", "/lista-attesa")]
+            for method, path in urls:
+                self.assertEqual(getattr(self.client, method)(f"/eventi/{slug}{path}").status_code, 404, path)
+            for path in ("/", "/calendario", "/sitemap.xml"):
+                r = self.client.get(path)
+                self.assertEqual(r.status_code, 200, path)
+                self.assertNotIn(slug, r.text, path)
+                self.assertNotIn(f"Segreto {self.tag}", r.text, path)
+            with SessionLocal() as db:
+                db.get(Event, eid).is_draft = False
+                db.commit()
+            self.assertEqual(self.client.get(f"/eventi/{slug}").status_code, 200)
+            for path in ("/calendario", "/sitemap.xml"):
+                self.assertIn(slug, self.client.get(path).text, path)
+        finally:
+            with SessionLocal() as db:
+                db.delete(db.get(Event, eid))
+                db.commit()
+
     def test_duplicate(self) -> None:
         eid = self.make_event(title="Originale", is_featured=True, registration_capacity=50, date=date(2026, 6, 1))
         self.make_reg(eid, first_name="A", last_name="B")
@@ -143,6 +219,7 @@ class EventiTests(GestionaleTestCase):
             copy = db.query(Event).filter(Event.title == "Originale (copia)").one()
             self.assertEqual(copy.date, date(2027, 6, 1))
             self.assertFalse(copy.is_featured)
+            self.assertTrue(copy.is_draft)
             self.assertEqual(copy.registration_capacity, 50)
             self.assertNotEqual(copy.slug, db.get(Event, eid).slug)
             self.assertEqual(db.query(EventRegistration).filter(EventRegistration.event_id == copy.id).count(), 0)

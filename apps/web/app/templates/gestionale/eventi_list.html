@@ -5,7 +5,7 @@
   {% if ctx.can("eventi.edit") %}<a class="btn btn-primary" href="{{ PREFIX }}/eventi/nuovo">{{ ui.icon("plus", "icon-sm") }}Nuovo evento</a>{% endif %}
 {% endcall %}
 <div class="tabs">
-  {% for key, label in [("prossimi", "Prossimi"), ("passati", "Passati"), ("tutti", "Tutti")] %}
+  {% for key, label in [("prossimi", "Prossimi"), ("passati", "Passati"), ("bozze", "Bozze"), ("tutti", "Tutti")] %}
   <a href="?tab={{ key }}{% if q %}&q={{ q|urlencode }}{% endif %}" class="{% if tab == key %}active{% endif %}">{{ label }}<span class="count">{{ tab_counts[key] }}</span></a>
   {% endfor %}
 </div>
@@ -24,7 +24,7 @@
         {% set c = counts.get(e.id, {"total": 0, "paid": 0, "occupied": 0}) %}
         <tr>
           <td class="nowrap">{{ e.date|data }}</td>
-          <td><a class="cell-main" href="{{ PREFIX }}/eventi/{{ e.id }}">{{ e.title }}</a>{% if e.is_featured %} {{ ui.badge("In evidenza", "accent") }}{% endif %}<div class="cell-sub">{{ e.location or "" }}</div></td>
+          <td><a class="cell-main" href="{{ PREFIX }}/eventi/{{ e.id }}">{{ e.title }}</a>{% if e.is_draft %} {{ ui.badge("Bozza", "warn") }}{% endif %}{% if e.is_featured %} {{ ui.badge("In evidenza", "accent") }}{% endif %}<div class="cell-sub">{{ e.location or "" }}</div></td>
           <td>{{ e.activity or "" }}</td>
           <td>{% if e.is_amaro_event %}{{ ui.badge("Iscrizioni online", "ok") }}{% else %}<span class="faint">no</span>{% endif %}</td>
           <td class="num"><a href="{{ PREFIX }}/eventi/{{ e.id }}/iscrizioni">{{ c.total }}</a></td>
@@ -35,7 +35,7 @@
             <div class="cell-sub">{{ c.occupied }} / {{ e.registration_capacity }}</div>
             {% else %}<span class="faint">illimitata</span>{% endif %}
           </td>
-          <td class="actions-cell"><a class="btn btn-sm" href="{{ PREFIX }}/eventi/{{ e.id }}/iscrizioni">Iscrizioni</a></td>
+          <td class="actions-cell"><a class="btn btn-sm" href="{{ PREFIX }}/eventi/{{ e.id }}/anteprima" target="_blank" rel="noopener">Anteprima</a> <a class="btn btn-sm" href="{{ PREFIX }}/eventi/{{ e.id }}/iscrizioni">Iscrizioni</a></td>
         </tr>
       {% endfor %}
       </tbody>

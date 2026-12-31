@@ -122,6 +122,15 @@ salva la data (`members.privacy_consent_at`).
 Ogni società ha i suoi testi: il sito risponde con quelli della società del dominio
 (`hostnames`). I pagamenti online restano attivi solo per la società n. 1 (un solo conto Nexi).
 
+## Bozze degli eventi
+
+Un evento nuovo o duplicato può restare in **bozza** (`events.is_draft`): non compare su home,
+calendario, sitemap, pagina evento, iscrizioni e cibo online. Basta il titolo per salvarla;
+data, luogo e attività servono per **Pubblica sul sito**. **Anteprima**
+(`/gestionale/eventi/<id>/anteprima`) mostra la pagina vera con i moduli spenti. "Riporta in
+bozza" toglie dal sito un evento pubblicato: iscrizioni, pass e ordini già emessi restano validi.
+Nuove query pubbliche sugli eventi: usare `main._public_events`.
+
 ## Giornata evento (iscrizioni su misura, postazioni, cibo online)
 
 Pensata per eventi grandi (5° Giro d'Amaro), vale per qualsiasi evento. Tab **Giornata** e

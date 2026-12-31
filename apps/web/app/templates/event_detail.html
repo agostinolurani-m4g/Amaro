@@ -2,7 +2,15 @@
 
 {% block title %}{{ event.title }} · {{ site.name }}{% endblock %}
 
+{% block head %}{{ super() }}{% if preview %}<meta name="robots" content="noindex" />{% endif %}{% endblock %}
+
 {% block content %}
+  {% if preview %}
+    <p class="alert alert--warn">
+      Anteprima{% if event.is_draft %}: questo evento è una <strong>bozza</strong> e il pubblico non lo vede{% endif %}. I moduli qui sono spenti.
+      <a class="link" href="/gestionale/eventi/{{ event.id }}">Torna alla modifica</a>
+    </p>
+  {% endif %}
   {% set event_route_gpx = event_route_gpx|default([]) %}
   <section class="section">
     <article class="card card--spacious">
@@ -99,7 +107,7 @@
     <article class="card card--spacious gi-callout">
       <h2>Mangia senza fare la coda</h2>
       <p>Ordina online il cibo e le bevande, paga con carta e ritira allo stand mostrando il QR.</p>
-      <a class="btn btn-primary" href="/eventi/{{ event.slug }}/cibo">Ordina online</a>
+      {% if preview %}<span class="btn btn-primary" aria-disabled="true">Ordina online</span>{% else %}<a class="btn btn-primary" href="/eventi/{{ event.slug }}/cibo">Ordina online</a>{% endif %}
     </article>
   </section>
   {% endif %}
@@ -580,7 +588,7 @@
             />
           </div>
         </div>
-        <button class="btn btn-primary" type="submit">Iscriviti alla lista d'attesa</button>
+        <button class="btn btn-primary" type="submit"{% if preview %} disabled{% endif %}>Iscriviti alla lista d'attesa</button>
       </form>
       {% else %}
       <h2>Iscriviti all'evento</h2>
@@ -1121,7 +1129,7 @@
           </p>
         </fieldset>
 
-        <button class="btn btn-primary" type="submit">Invia iscrizione</button>
+        <button class="btn btn-primary" type="submit"{% if preview %} disabled{% endif %}>Invia iscrizione</button>
       </form>
       {% endif %}
     </article>

@@ -58,6 +58,7 @@ EXTRA_COLUMNS: dict[str, dict[str, str]] = {
     "events": {
         "food_online_open": "BOOLEAN NOT NULL DEFAULT 0",
         "food_note": "TEXT",
+        "is_draft": "BOOLEAN NOT NULL DEFAULT 0",  # gli eventi già presenti restano pubblicati
     },
 }
 

@@ -48,7 +48,7 @@
           <tbody>
           {% for row in events %}
             <tr>
-              <td><a class="cell-main" href="{{ PREFIX }}/eventi/{{ row.event.id }}/iscrizioni">{{ row.event.title }}</a><div class="cell-sub">{{ row.event.location or "" }}</div></td>
+              <td><a class="cell-main" href="{{ PREFIX }}/eventi/{{ row.event.id }}/iscrizioni">{{ row.event.title }}</a>{% if row.event.is_draft %} {{ ui.badge("Bozza", "warn") }}{% endif %}<div class="cell-sub">{{ row.event.location or "" }}</div></td>
               <td class="nowrap">{{ row.event.date|data }}<div class="cell-sub">{% if row.days == 0 %}oggi{% elif row.days == 1 %}domani{% else %}tra {{ row.days }} giorni{% endif %}</div></td>
               <td class="num">{{ row.total }}</td>
               <td class="num">{{ row.paid }}</td>

@@ -4,13 +4,19 @@
 {% block head %}<link rel="stylesheet" href="/static/gestionale/eventi.css?v=1">{% endblock %}
 {% block content %}
 {% call ui.page_head(event.title if event else "Nuovo evento", (event.date|data ~ " · " ~ (event.location or "")) if event else None, [("Eventi", PREFIX ~ "/eventi")]) %}
+  {% if event %}<a class="btn" href="{{ PREFIX }}/eventi/{{ event.id }}/anteprima" target="_blank" rel="noopener">{{ ui.icon("eye", "icon-sm") }}Anteprima</a>{% endif %}
   {% if event and can_edit %}
+    {% if not event.is_draft %}{{ ui.post_button(PREFIX ~ "/eventi/" ~ event.id ~ "/bozza", "Riporta in bozza", csrf_token, "Togliere l'evento dal sito? La pagina e il modulo d'iscrizione non saranno più raggiungibili. Le iscrizioni già ricevute restano.", "btn", "eye") }}{% endif %}
     {{ ui.post_button(PREFIX ~ "/eventi/" ~ event.id ~ "/duplica", "Duplica", csrf_token, "Creare una copia di questo evento (senza iscrizioni)?", "btn", "copy") }}
     {{ ui.post_button(PREFIX ~ "/eventi/" ~ event.id ~ "/elimina", "Elimina", csrf_token, "Eliminare l'evento e TUTTE le sue iscrizioni? Non si può annullare.", "btn btn-danger", "trash") }}
   {% endif %}
 {% endcall %}
 
 {% if event %}{% set section = "modifica" %}{% include "eventi_nav.html" %}{% endif %}
+
+{% if event and event.is_draft %}
+<div class="alert alert-warn">{{ ui.icon("eye") }}<div><strong>Bozza:</strong> sul sito non si vede. Quando la pubblichi l'indirizzo sarà <code>/eventi/{{ event.slug }}</code>.</div></div>
+{% endif %}
 
 {% if errors %}
 <div class="alert alert-bad">{{ ui.icon("alert") }}<div><strong>Controlla questi punti:</strong><ul>{% for err in errors %}<li>{{ err }}</li>{% endfor %}</ul></div></div>
@@ -122,10 +128,16 @@
 
   {% if can_edit %}
   <div class="form-actions sticky-actions">
-    <button class="btn btn-primary" type="submit">Salva evento</button>
+    {% if e.is_draft %}
+    <button class="btn" type="submit" name="action" value="draft" formnovalidate>Salva bozza</button>
+    <button class="btn" type="submit" name="action" value="preview" formnovalidate>{{ ui.icon("eye", "icon-sm") }}Salva e vedi anteprima</button>
+    <button class="btn btn-primary" type="submit" name="action" value="publish">Pubblica sul sito</button>
+    {% else %}
+    <button class="btn btn-primary" type="submit" name="action" value="save">Salva evento</button>
+    {% endif %}
     <a class="btn" href="{{ PREFIX }}/eventi">Annulla</a>
     <span class="spacer"></span>
-    {% if event and ctx.org.feature("sito") %}<a class="btn btn-ghost" href="/eventi/{{ event.slug }}" target="_blank" rel="noopener">{{ ui.icon("external", "icon-sm") }}Pagina pubblica</a>{% endif %}
+    {% if event and not event.is_draft and ctx.org.feature("sito") %}<a class="btn btn-ghost" href="/eventi/{{ event.slug }}" target="_blank" rel="noopener">{{ ui.icon("external", "icon-sm") }}Pagina pubblica</a>{% endif %}
   </div>
   {% endif %}
 </form>

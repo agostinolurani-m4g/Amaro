@@ -101,6 +101,14 @@ def _get_event(db: Session, slug: str) -> Event:
     return event
 
 
+def _get_public_event(db: Session, slug: str) -> Event:
+    """Come `_get_event`, ma le bozze non esistono. Pass e ordini già emessi restano invece validi."""
+    event = _get_event(db, slug)
+    if event.is_draft:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evento non trovato")
+    return event
+
+
 def _page(request: Request, template: str, context: dict[str, Any], status_code: int = 200, private: bool = True):  # type: ignore[no-untyped-def]
     main = _main()
     response = main.templates.TemplateResponse(
@@ -311,7 +319,7 @@ def _food_context(
 
 @router.get("/eventi/{slug}/cibo", response_class=HTMLResponse, name="giornata_food")
 def food_page(request: Request, slug: str, db: Session = Depends(get_session)):  # type: ignore[no-untyped-def]
-    event = _get_event(db, slug)
+    event = _get_public_event(db, slug)
     reg = _find_registration_by_pass(db, event, request.query_params.get("pass"))
     return _page(request, "giornata_food.html", _food_context(db, event, reg), private=False)
 
@@ -324,7 +332,7 @@ def food_checkout(  # type: ignore[no-untyped-def]
     db: Session = Depends(get_session),
 ):
     main = _main()
-    event = _get_event(db, slug)
+    event = _get_public_event(db, slug)
     reg = _find_registration_by_pass(db, event, str(form.get("pass") or ""))
     if not event.food_online_open:
         return _page(request, "giornata_food.html", _food_context(db, event, reg), private=False)

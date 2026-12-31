@@ -86,7 +86,7 @@ def _is_admin(ctx: Ctx) -> bool:
 def eventi_list(ctx: Ctx = Depends(get_ctx)):  # type: ignore[no-untyped-def]
     ctx.require("eventi.view")
     tab = ctx.request.query_params.get("tab", "prossimi")
-    if tab not in ("prossimi", "passati", "tutti"):
+    if tab not in ("prossimi", "passati", "bozze", "tutti"):
         tab = "prossimi"
     q = (ctx.request.query_params.get("q") or "").strip()
     today = date.today()
@@ -98,6 +98,8 @@ def eventi_list(ctx: Ctx = Depends(get_ctx)):  # type: ignore[no-untyped-def]
         query = query.filter(or_(Event.date >= today, Event.date.is_(None))).order_by(Event.date, Event.id)
     elif tab == "passati":
         query = query.filter(Event.date < today).order_by(Event.date.desc(), Event.id.desc())
+    elif tab == "bozze":
+        query = query.filter(Event.is_draft.is_(True)).order_by(Event.id.desc())
     else:
         query = query.order_by(Event.date.desc(), Event.id.desc())
     page = paginate(query, ctx.request, per_page=50)
@@ -105,6 +107,7 @@ def eventi_list(ctx: Ctx = Depends(get_ctx)):  # type: ignore[no-untyped-def]
     tab_counts = {
         "prossimi": ctx.db.query(Event).filter(or_(Event.date >= today, Event.date.is_(None))).count(),
         "passati": ctx.db.query(Event).filter(Event.date < today).count(),
+        "bozze": ctx.db.query(Event).filter(Event.is_draft.is_(True)).count(),
         "tutti": ctx.db.query(Event).count(),
     }
     return ctx.render(
@@ -212,12 +215,14 @@ def _new_event_defaults() -> SimpleNamespace:
             "jersey_price_cents": None,
             "id": None,
             "slug": None,
+            "is_draft": True,
         }
     )
     return SimpleNamespace(**values)
 
 
-def _parse_event_form(form) -> tuple[dict, list[str]]:  # type: ignore[no-untyped-def]
+def _parse_event_form(form, draft: bool = False) -> tuple[dict, list[str]]:  # type: ignore[no-untyped-def]
+    """Valori ed errori del modulo. A una bozza basta il titolo; il resto serve per pubblicare."""
     values: dict = {}
     errors: list[str] = []
     for name, limit in _TEXT_FIELDS.items():
@@ -249,10 +254,10 @@ def _parse_event_form(form) -> tuple[dict, list[str]]:  # type: ignore[no-untype
         values["jersey_sizes"] = ",".join(p.strip() for p in values["jersey_sizes"].split(",") if p.strip())[:140] or None
 
     for name, label in (("title", "Titolo"), ("location", "Luogo"), ("activity", "Attività")):
-        if not values[name]:
+        if not values[name] and (name == "title" or not draft):
             errors.append(f"{label}: campo obbligatorio.")
-    if not form.get("date"):
-        errors.append("Data: campo obbligatoria.")
+    if not form.get("date") and not draft:
+        errors.append("Data: campo obbligatorio.")
     for name in _URL_FIELDS:
         if svc.unsafe_url(values[name]):
             errors.append(f"{_URL_LABELS[name]}: indirizzo non valido.")
@@ -289,18 +294,57 @@ def evento_new(ctx: Ctx = Depends(get_ctx)):  # type: ignore[no-untyped-def]
 async def evento_create(ctx: Ctx = Depends(get_ctx)):  # type: ignore[no-untyped-def]
     ctx.require("eventi.edit")
     form = await ctx.form()
-    values, errors = _parse_event_form(form)
+    publish = form.get("action") == "publish"
+    values, errors = _parse_event_form(form, draft=not publish)
     if errors:
         draft = _new_event_defaults()
         draft.__dict__.update(values)
         return _event_form_page(ctx, draft, errors, 400)
     values["description"] = values["description"] or ""
-    event = Event(**values)
+    event = Event(**values, is_draft=not publish)
     event.slug = unique_slug(ctx.db, Event, slugify(values["title"], "evento"))
     ctx.db.add(event)
     ctx.db.flush()
-    ctx.audit("crea", "evento", event.id, f"{event.title} ({event.date:%d/%m/%Y})")
-    ctx.flash("Evento creato.")
+    ctx.audit("crea", "evento", event.id, f"{event.title} ({f'{event.date:%d/%m/%Y}' if event.date else 'senza data'})" + ("" if publish else " · bozza"))
+    ctx.flash("Evento pubblicato sul sito." if publish else "Bozza salvata: sul sito non si vede.")
+    return _after_save(ctx, event, form)
+
+
+def _after_save(ctx: Ctx, event: Event, form):  # type: ignore[no-untyped-def]
+    if form.get("action") == "preview":
+        return ctx.redirect(f"{PREFIX}/eventi/{event.id}/anteprima")
+    return ctx.redirect(f"{PREFIX}/eventi/{event.id}")
+
+
+@router.get("/eventi/{event_id}/anteprima")
+def evento_preview(event_id: int, ctx: Ctx = Depends(get_ctx)):  # type: ignore[no-untyped-def]
+    """La pagina com'è sul sito, anche se è una bozza. I moduli sono spenti."""
+    from .. import main
+
+    ctx.require("eventi.view")
+    response = main.render_event_page(ctx.request, _event(ctx, event_id), ctx.db, preview=True)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@router.get("/eventi/{event_id}/anteprima/gpx/{route_key}")
+def evento_preview_gpx(event_id: int, route_key: str, ctx: Ctx = Depends(get_ctx)):  # type: ignore[no-untyped-def]
+    from .. import main
+
+    ctx.require("eventi.view")
+    response = main.event_gpx_response(ctx.request, _event(ctx, event_id), route_key)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@router.post("/eventi/{event_id}/bozza")
+async def evento_unpublish(event_id: int, ctx: Ctx = Depends(get_ctx)):  # type: ignore[no-untyped-def]
+    ctx.require("eventi.edit")
+    event = _event(ctx, event_id)
+    await ctx.form()
+    event.is_draft = True
+    ctx.audit("bozza", "evento", event.id, f"{event.title}: tolto dal sito")
+    ctx.flash("Evento riportato in bozza: sul sito non si vede più.")
     return ctx.redirect(f"{PREFIX}/eventi/{event.id}")
 
 
@@ -315,9 +359,11 @@ async def evento_save(event_id: int, ctx: Ctx = Depends(get_ctx)):  # type: igno
     ctx.require("eventi.edit")
     event = _event(ctx, event_id)
     form = await ctx.form()
-    values, errors = _parse_event_form(form)
+    was_draft = bool(event.is_draft)
+    publish = was_draft and form.get("action") == "publish"
+    values, errors = _parse_event_form(form, draft=was_draft and not publish)
     if errors:
-        draft = SimpleNamespace(id=event.id, slug=event.slug, **values)
+        draft = SimpleNamespace(id=event.id, slug=event.slug, is_draft=was_draft, **values)
         ctx.db.rollback()
         return _event_form_page_draft(ctx, draft, event, errors)
     values["description"] = values["description"] or ""
@@ -325,9 +371,15 @@ async def evento_save(event_id: int, ctx: Ctx = Depends(get_ctx)):  # type: igno
         setattr(event, key, value)
     if not event.slug:
         event.slug = unique_slug(ctx.db, Event, slugify(event.title, "evento"), event.id)
-    ctx.audit("modifica", "evento", event.id, event.title)
-    ctx.flash("Evento salvato.")
-    return ctx.redirect(f"{PREFIX}/eventi/{event.id}")
+    if publish:
+        event.is_draft = False
+    ctx.audit("pubblica" if publish else "modifica", "evento", event.id, event.title)
+    ctx.flash(
+        "Evento pubblicato sul sito." if publish
+        else "Bozza salvata: sul sito non si vede." if was_draft
+        else "Evento salvato."
+    )
+    return _after_save(ctx, event, form)
 
 
 def _event_form_page_draft(ctx: Ctx, draft, event: Event, errors: list[str]):  # type: ignore[no-untyped-def]
@@ -349,13 +401,14 @@ async def evento_duplicate(event_id: int, ctx: Ctx = Depends(get_ctx)):  # type:
     ctx.require("eventi.edit")
     event = _event(ctx, event_id)
     await ctx.form()
-    skip = {"id", "slug", "organization_id", "is_featured", "title", "date"}
+    skip = {"id", "slug", "organization_id", "is_featured", "is_draft", "title", "date"}
     data = {c.name: getattr(event, c.name) for c in Event.__table__.columns if c.name not in skip}
     title = f"{event.title} (copia)"[:160]
     copy = Event(
         title=title,
         date=svc.add_years(event.date, 1) if event.date else None,
         is_featured=False,
+        is_draft=True,
         slug=unique_slug(ctx.db, Event, slugify(title, "evento")),
         **data,
     )
@@ -364,7 +417,7 @@ async def evento_duplicate(event_id: int, ctx: Ctx = Depends(get_ctx)):  # type:
     ctx.db.flush()
     gs.copy_config(ctx.db, event, copy)  # opzioni, postazioni, prodotti: mai iscrizioni o ordini
     ctx.audit("duplica", "evento", copy.id, f"Copia di «{event.title}»")
-    ctx.flash("Evento duplicato: controlla data e dettagli prima di pubblicarlo.", "info")
+    ctx.flash("Evento duplicato in bozza: controlla data e dettagli, poi pubblicalo.", "info")
     return ctx.redirect(f"{PREFIX}/eventi/{copy.id}")
 
 

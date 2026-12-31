@@ -1453,6 +1453,11 @@ def _month_label(month: int) -> str:
     return calendar.month_name[month]
 
 
+def _public_events(session: Session):  # type: ignore[no-untyped-def]
+    """Eventi visibili sul sito: le bozze esistono solo nel gestionale."""
+    return session.query(Event).filter(Event.is_draft.isnot(True))
+
+
 def _build_month_view(session: Session) -> dict[str, object]:
     today = date.today()
     month_name = _month_label(today.month)
@@ -1461,7 +1466,7 @@ def _build_month_view(session: Session) -> dict[str, object]:
     month_start = date(today.year, today.month, 1)
     month_end = date(today.year, today.month, calendar.monthrange(today.year, today.month)[1])
     events = (
-        session.query(Event)
+        _public_events(session)
         .filter(Event.date >= month_start, Event.date <= month_end)
         .order_by(Event.date.asc())
         .all()
@@ -1487,7 +1492,7 @@ def _build_calendar_months(session: Session) -> list[dict[str, object]]:
     year_start = date(year, 1, 1)
     year_end = date(year, 12, 31)
     events = (
-        session.query(Event)
+        _public_events(session)
         .filter(Event.date >= year_start, Event.date <= year_end)
         .order_by(Event.date.asc())
         .all()
@@ -1535,7 +1540,7 @@ def _build_featured_events(
     session: Session, limit: int = 3
 ) -> list[dict[str, str]]:
     today = date.today()
-    featured_query = session.query(Event).filter(Event.is_featured.is_(True))
+    featured_query = _public_events(session).filter(Event.is_featured.is_(True))
     events = (
         featured_query
         .filter(Event.date >= today)
@@ -1558,7 +1563,7 @@ def _build_featured_events(
         events.extend(extra)
     if not events:
         upcoming = (
-            session.query(Event)
+            _public_events(session)
             .filter(Event.date >= today)
             .order_by(Event.date.is_(None), Event.date.asc())
             .limit(limit)
@@ -1567,7 +1572,7 @@ def _build_featured_events(
         events = upcoming
         if len(events) < limit:
             events = (
-                session.query(Event)
+                _public_events(session)
                 .order_by(Event.date.is_(None), Event.date.asc())
                 .limit(limit)
                 .all()
@@ -1991,9 +1996,14 @@ def event_route_gpx_proxy(
     route_key: str,
     session: Session = Depends(get_session),
 ) -> Response:
-    event = session.query(Event).filter_by(slug=slug).first()
+    event = _public_events(session).filter_by(slug=slug).first()
     if not event:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evento non trovato.")
+    return event_gpx_response(request, event, route_key)
+
+
+def event_gpx_response(request: Request, event: Event, route_key: str) -> Response:
+    """Traccia GPX di un percorso (sito e anteprima del gestionale)."""
     route_key = route_key.strip().lower()
     if route_key not in _allowed_gpx_route_keys(event):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Percorso non valido.")
@@ -2010,7 +2020,7 @@ def event_route_gpx_proxy(
     try:
         content = _fetch_gpx_binary(target_url)
     except requests.RequestException:
-        logger.exception("GPX fetch failed for event %s route %s", slug, route_key)
+        logger.exception("GPX fetch failed for event %s route %s", event.slug, route_key)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Impossibile scaricare il file GPX.",
@@ -2042,9 +2052,16 @@ def event_route_gpx_proxy(
 def read_event(
     request: Request, slug: str, session: Session = Depends(get_session)
 ) -> HTMLResponse:
-    event = session.query(Event).filter_by(slug=slug).first()
+    event = _public_events(session).filter_by(slug=slug).first()
     if not event:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evento non trovato")
+    return render_event_page(request, event, session)
+
+
+def render_event_page(
+    request: Request, event: Event, session: Session, preview: bool = False
+) -> HTMLResponse:
+    """Pagina dell'evento; con `preview` è l'anteprima del gestionale: moduli spenti."""
     event_gallery = _parse_gallery_urls(event.gallery_urls)
     documents_links = _parse_gallery_urls(event.documents_urls)
     registration_notice = None
@@ -2057,6 +2074,11 @@ def read_event(
         )
     ctx = _event_registration_template_extras(request, event, session)
     ctx.update(giornata_public.option_context(session, event))
+    if preview:
+        # la rotta pubblica dei GPX non serve le bozze
+        for row in ctx["event_route_gpx"]:
+            row["fetch_url"] = f"/gestionale/eventi/{event.id}/anteprima/gpx/{row['key']}"
+            row["download_url"] = f"{row['fetch_url']}?dl=1"
     pass_url = None
     if request.query_params.get("registered") == "1":
         pass_reg = giornata_public._find_registration_by_pass(
@@ -2072,6 +2094,7 @@ def read_event(
             "event_gallery": event_gallery,
             "documents_links": documents_links,
             "pass_url": pass_url,
+            "preview": preview,
             "registration_notice": registration_notice,
             "waitlist_notice": waitlist_notice,
             "registration_errors": [],
@@ -2133,7 +2156,7 @@ def register_event(
     raw_form: FormData = Depends(giornata_public.raw_form),
     session: Session = Depends(get_session),
 ) -> HTMLResponse:
-    event = session.query(Event).filter_by(slug=slug).first()
+    event = _public_events(session).filter_by(slug=slug).first()
     if not event:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evento non trovato")
     if not event.is_amaro_event:
@@ -2451,7 +2474,7 @@ def register_event_waitlist(
     email: str = Form(""),
     session: Session = Depends(get_session),
 ) -> HTMLResponse:
-    event = session.query(Event).filter_by(slug=slug).first()
+    event = _public_events(session).filter_by(slug=slug).first()
     if not event:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evento non trovato")
     if not event.is_amaro_event:

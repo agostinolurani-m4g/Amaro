@@ -72,6 +72,8 @@ class Event(TenantMixin, Base):
     # Giornata evento (gestionale/models_giornata.py): cibo acquistabile online dal sito
     food_online_open: Mapped[bool] = Column(Boolean, default=False)
     food_note: Mapped[str | None] = Column(Text)
+    # bozza: visibile solo nel gestionale (con anteprima), mai sul sito
+    is_draft: Mapped[bool] = Column(Boolean, nullable=False, default=False, server_default="0")
 
     registrations: Mapped[list["EventRegistration"]] = relationship(
         "EventRegistration", back_populates="event", cascade="all, delete-orphan"
