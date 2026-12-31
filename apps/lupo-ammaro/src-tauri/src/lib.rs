@@ -5,6 +5,7 @@ mod state;
 mod storage;
 mod storage_commands;
 mod strava;
+mod web_cache;
 
 use state::AppState;
 use tauri::Manager;
@@ -12,6 +13,12 @@ use tauri::Manager;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     env_logger::init();
+
+    let context = tauri::generate_context!();
+    web_cache::clear_if_updated(
+        &context.config().identifier,
+        &context.package_info().version.to_string(),
+    );
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -72,6 +79,6 @@ pub fn run() {
             strava::commands::strava_set_auto_upload,
             strava::commands::strava_last_session_fit,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }
